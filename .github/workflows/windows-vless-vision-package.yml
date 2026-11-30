@@ -9,6 +9,7 @@ on:
       - ".github/release-dependencies.json"
       - ".github/scripts/**"
       - ".github/xray-fixtures/geo-routing-*.json"
+      - ".github/xray-fixtures/hysteria2-client.json"
       - "src/**"
       - "test/**"
       - "assets/**"
@@ -27,6 +28,7 @@ on:
       - ".github/scripts/install-pinned-geo-windows.ps1"
       - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/geo-routing-*.json"
+      - ".github/xray-fixtures/hysteria2-client.json"
   workflow_dispatch:
 
 permissions:
@@ -268,13 +270,14 @@ jobs:
         run: |
           & ./.github/scripts/install-pinned-geo-windows.ps1
 
-      - name: Validate pinned Geo routing fixtures with Xray
+      - name: Validate pinned Geo routing and Hysteria2 fixtures with Xray
         shell: pwsh
         run: |
           $env:XRAY_LOCATION_ASSET = $env:GEO_DIR
           $fixtures = @(
             '.github/xray-fixtures/geo-routing-full.json',
-            '.github/xray-fixtures/geo-routing-cn-private-ext.json'
+            '.github/xray-fixtures/geo-routing-cn-private-ext.json',
+            '.github/xray-fixtures/hysteria2-client.json'
           )
           foreach ($fixture in $fixtures) {
             Write-Host "Validating $fixture with $env:XRAY_VERSION"

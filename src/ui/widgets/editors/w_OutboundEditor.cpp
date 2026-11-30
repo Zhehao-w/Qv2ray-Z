@@ -4,6 +4,7 @@
 #include "core/connection/OutboundEditorPersistence.hpp"
 #include "core/connection/TlsPinCompatibility.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
+#include "plugins/protocols/ui/outbound/hysteria2.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
@@ -86,6 +87,16 @@ OutboundEditor::~OutboundEditor()
 void OutboundEditor::accept()
 {
     const auto candidate = generateConnectionJson();
+    if (candidate.value("protocol") == "hysteria")
+    {
+        const auto profile = Qv2ray::base::hysteria2::ReadProfile(candidate.value("settings").toObject(),
+                                                              candidate.value("streamSettings").toObject());
+        if (const auto error = Qv2ray::base::hysteria2::ValidationError(profile); !error.isEmpty())
+        {
+            QvMessageBoxWarn(this, tr("Invalid Hysteria2 settings"), error);
+            return;
+        }
+    }
     // Validate after restoring opaque TLS fields so a supported alternate
     // verifier can satisfy the same safety rule used by the launch boundary.
     if (const auto error = Qv2ray::core::connection::tls_pin::ValidateRuntimeTlsPins(QJsonObject{ { "outbounds", QJsonArray{ candidate } } }); error)
@@ -118,6 +129,17 @@ QString OutboundEditor::GetDisplayName() const
 
 OUTBOUND OutboundEditor::generateConnectionJson()
 {
+    if (auto editor = qobject_cast<Hysteria2OutboundEditor *>(pluginWidgets.value(outboundType)))
+    {
+        editor->SetHostAddress(serverAddress, serverPort);
+        auto result = originalConfig.value("protocol") == outboundType ? originalConfig : OUTBOUND{};
+        result.insert("tag", tag);
+        result.insert("protocol", outboundType);
+        result.insert("settings", editor->GetContent());
+        result.insert("streamSettings", editor->GetStreamSettings());
+        return result;
+    }
+
     OUTBOUNDSETTING settings;
     auto streaming = streamSettingsWidget->GetStreamSettings().toJson();
     Qv2ray::core::connection::tls_pin::FinalizeTlsPinForXray(originalConfig.value("streamSettings").toObject(), streaming);
@@ -149,21 +171,24 @@ OUTBOUND OutboundEditor::generateConnectionJson()
 void OutboundEditor::reloadGUI()
 {
     if (originalConfig.contains("tag"))
-        tag = originalConfig["tag"].toString();
+        tag = originalConfig.value("tag").toString();
     tagTxt->setText(tag);
-    outboundType = originalConfig["protocol"].toString("vmess");
-    muxConfig = originalConfig.contains("mux") ? originalConfig["mux"].toObject() : QJsonObject{};
-    useForwardProxy = originalConfig[QV2RAY_USE_FPROXY_KEY].toBool(false);
-    const auto originalStream = originalConfig["streamSettings"].toObject();
-    auto streamObject = StreamSettingsObject::fromJson(originalStream);
-    Qv2ray::core::connection::tls_pin::PrepareTlsPinEditorModel(originalStream, streamObject);
-    streamSettingsWidget->SetStreamObject(streamObject);
+    outboundType = originalConfig.value("protocol").toString("vmess");
+    muxConfig = originalConfig.value("mux").toObject();
+    useForwardProxy = originalConfig.value(QV2RAY_USE_FPROXY_KEY).toBool(false);
+    const auto originalStream = originalConfig.value("streamSettings").toObject();
+    if (outboundType != "hysteria")
+    {
+        auto streamObject = StreamSettingsObject::fromJson(originalStream);
+        Qv2ray::core::connection::tls_pin::PrepareTlsPinEditorModel(originalStream, streamObject);
+        streamSettingsWidget->SetStreamObject(streamObject);
+    }
     //
     useFPCB->setChecked(useForwardProxy);
     muxEnabledCB->setChecked(muxConfig["enabled"].toBool());
     muxConcurrencyTxt->setValue(muxConfig["concurrency"].toInt());
     //
-    const auto &settings = originalConfig["settings"].toObject();
+    const auto settings = originalConfig.value("settings").toObject();
     //
     bool processed = false;
     for (const auto &[protocol, widget] : pluginWidgets.toStdMap())
@@ -172,6 +197,8 @@ void OutboundEditor::reloadGUI()
         {
             outBoundTypeCombo->setCurrentIndex(outBoundTypeCombo->findData(protocol));
             widget->SetContent(settings);
+            if (auto editor = qobject_cast<Hysteria2OutboundEditor *>(widget))
+                editor->SetStreamSettings(originalStream);
             const auto &[_address, _port] = widget->GetHostAddress();
             serverAddress = _address;
             serverPort = _port;
@@ -229,6 +256,15 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
     if (!newWidget)
         return;
     outboundTypeStackView->setCurrentWidget(newWidget);
+    const auto isHysteria2 = outboundType == "hysteria";
+    streamSettingsGroupBox->setVisible(!isHysteria2);
+    groupBox->setVisible(!isHysteria2);
+    gridLayout_4->addWidget(outboundSettingsSection, 1, 0, 1, isHysteria2 ? 2 : 1);
+    if (isHysteria2 && portLineEdit->text().toInt() == 0)
+    {
+        serverPort = 443;
+        portLineEdit->setText(QString::number(serverPort));
+    }
     const auto hasStreamSettings = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
     const auto hasForwardProxy = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_FORWARD_PROXY");
     streamSettingsWidget->setEnabled(hasStreamSettings);

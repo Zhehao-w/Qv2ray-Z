@@ -47,7 +47,7 @@ class OutboundEditor
     OUTBOUND resultConfig;
     QJsonObject muxConfig;
     QString serverAddress;
-    int serverPort;
+    int serverPort = 0;
     //
     // Connection Configs
     QString outboundType;

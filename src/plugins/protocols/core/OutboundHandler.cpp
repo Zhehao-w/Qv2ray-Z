@@ -1,6 +1,7 @@
 #include "OutboundHandler.hpp"
 
 #include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/Hysteria2Config.hpp"
 #include "base/VLESSSettingsCompatibility.hpp"
 
 #include <QJsonDocument>
@@ -43,6 +44,11 @@ const Qv2rayPlugin::OutboundInfoObject BuiltinSerializer::GetOutboundInfo(const 
         obj[INFO_SERVER] = ss.address;
         obj[INFO_PORT] = ss.port;
     }
+    else if (protocol == "hysteria")
+    {
+        obj[INFO_SERVER] = outbound.value("address").toString();
+        obj[INFO_PORT] = outbound.value("port").toInt();
+    }
     return obj;
 }
 
@@ -62,11 +68,18 @@ const void BuiltinSerializer::SetOutboundInfo(const QString &protocol, const Qv2
     {
         outbound = Qv2ray::base::vless_settings::SetHostAddress(outbound, info[INFO_SERVER].toString(), info[INFO_PORT].toInt());
     }
+    else if (protocol == "hysteria")
+    {
+        outbound.insert("address", info[INFO_SERVER].toString());
+        outbound.insert("port", info[INFO_PORT].toInt());
+    }
 }
 
 const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, const QString &alias, const QString &, const QJsonObject &obj,
                                                    const QJsonObject &objStream) const
 {
+    if (protocol == "hysteria")
+        return Qv2ray::base::hysteria2::SerializeShareLink(alias, obj, objStream);
     if (protocol == "http" || protocol == "socks")
     {
         QUrl url;

@@ -188,11 +188,11 @@
     </layout>
    </item>
    <item row="1" column="0">
-    <widget class="QGroupBox" name="outboundSettingWrapper">
-     <property name="title">
-      <string>Outbound Settings</string>
-     </property>
-     <layout class="QGridLayout" name="gridLayout">
+    <widget class="QWidget" name="outboundSettingsSection">
+     <layout class="QVBoxLayout" name="outboundSettingsLayout">
+      <property name="spacing">
+       <number>10</number>
+      </property>
       <property name="leftMargin">
        <number>0</number>
       </property>
@@ -205,17 +205,42 @@
       <property name="bottomMargin">
        <number>0</number>
       </property>
-      <item row="0" column="0">
-       <widget class="QStackedWidget" name="outboundTypeStackView">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
+      <item>
+       <widget class="QLabel" name="outboundSettingsHeading">
+        <property name="text">
+         <string>Outbound Settings</string>
         </property>
-        <property name="currentIndex">
-         <number>-1</number>
-        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QGroupBox" name="outboundSettingWrapper">
+        <layout class="QGridLayout" name="gridLayout">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QStackedWidget" name="outboundTypeStackView">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="currentIndex">
+            <number>-1</number>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </widget>
       </item>
      </layout>

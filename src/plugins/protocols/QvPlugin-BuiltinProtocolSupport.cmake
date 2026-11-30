@@ -32,6 +32,8 @@ set(BUILTIN_PROTOCOL_PLUGIN_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/BuiltinProtocolPlugin.cpp
     ${CMAKE_CURRENT_LIST_DIR}/core/OutboundHandler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/core/OutboundHandler.hpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/outbound/hysteria2.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/outbound/hysteria2.hpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/Interface.hpp
     )
 

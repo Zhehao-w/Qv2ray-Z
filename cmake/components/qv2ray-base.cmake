@@ -10,6 +10,8 @@ set(QV2RAY_BASE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/Qv2rayPlatformApplication.hpp
     #
     ${QV2RAY_BASEDIR_BASE}/JsonHelpers.hpp
+    ${QV2RAY_BASEDIR_BASE}/Hysteria2Config.cpp
+    ${QV2RAY_BASEDIR_BASE}/Hysteria2Config.hpp
     ${QV2RAY_BASEDIR_BASE}/models/CoreObjectModels.hpp
     ${QV2RAY_BASEDIR_BASE}/models/QvComplexConfigModels.hpp
     ${QV2RAY_BASEDIR_BASE}/models/QvConfigIdentifier.hpp

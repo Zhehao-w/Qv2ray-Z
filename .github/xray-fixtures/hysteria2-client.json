@@ -1,0 +1,21 @@
+{
+  "outbounds": [
+    {
+      "tag": "proxy",
+      "protocol": "hysteria",
+      "settings": { "address": "example.com", "port": 443, "version": 2 },
+      "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "tlsSettings": { "serverName": "example.com" },
+        "hysteriaSettings": { "version": 2, "auth": "fixture" },
+        "finalmask": {
+          "udp": [
+            { "type": "salamander", "settings": { "password": "fixture-mask" } },
+            { "type": "udphop", "settings": { "mode": "intervalRemote", "remotePorts": "443,5000-5010" } }
+          ]
+        }
+      }
+    }
+  ]
+}

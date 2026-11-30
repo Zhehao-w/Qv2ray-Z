@@ -1,6 +1,7 @@
 #include "Serialization.hpp"
 
 #include "Generation.hpp"
+#include "base/Hysteria2Config.hpp"
 #include "base/VLESSShareLinkOpaque.hpp"
 #include "core/CoreUtils.hpp"
 #include "core/handler/ConfigHandler.hpp"
@@ -24,7 +25,7 @@ namespace Qv2ray::core::connection
                 const auto disableSystemRoot = GlobalConfig.advancedConfig.disableSystemRoot;
                 QJsonIO::SetValue(conf, disableSystemRoot, { "outbounds", 0, "streamSettings", "tlsSettings", "disableSystemRoot" });
             };
-            const auto parsedConfigIsUsable = [errMessage](const CONFIGROOT &conf)
+            const auto parsedConfigIsUsable = [errMessage](const QJsonObject &conf)
             {
                 if (!errMessage->isEmpty())
                     return false;
@@ -119,7 +120,19 @@ namespace Qv2ray::core::connection
             };
 
             QList<std::pair<QString, CONFIGROOT>> connectionConf;
-            if (link.startsWith("vmess://") && link.contains("@"))
+            if (Qv2ray::base::hysteria2::IsShareLink(link))
+            {
+                auto outbound = Qv2ray::base::hysteria2::ParseShareLink(link, aliasPrefix, errMessage);
+                if (!parsedConfigIsUsable(outbound))
+                    return {};
+                outbound.insert("tag", OUTBOUND_TAG_PROXY);
+                CONFIGROOT root;
+                root.insert("outbounds", QJsonArray{ outbound });
+                if (GlobalConfig.advancedConfig.disableSystemRoot)
+                    TLSOptionsFilter(root);
+                connectionConf << std::pair{ *aliasPrefix, root };
+            }
+            else if (link.startsWith("vmess://") && link.contains("@"))
             {
                 if (rejectRemovedKcpUrlFields(link, QStringLiteral("VMess")))
                     return {};

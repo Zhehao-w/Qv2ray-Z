@@ -21,6 +21,14 @@ QGroupBox::title {
     font-weight: 600;
 }
 
+QGroupBox#outboundSettingWrapper {
+    margin-top: 0;
+}
+
+QLabel#outboundSettingsHeading {
+    font-weight: 600;
+}
+
 QPushButton,
 QToolButton {
     min-height: 28px;

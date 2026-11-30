@@ -174,7 +174,8 @@ jobs:
             '.github/xray-fixtures/vless-tls-vision.json',
             '.github/xray-fixtures/vless-reality-vision.json',
             '.github/xray-fixtures/geo-routing-full.json',
-            '.github/xray-fixtures/geo-routing-cn-private-ext.json'
+            '.github/xray-fixtures/geo-routing-cn-private-ext.json',
+            '.github/xray-fixtures/hysteria2-client.json'
           )
 
           foreach ($fixture in $fixtures) {
