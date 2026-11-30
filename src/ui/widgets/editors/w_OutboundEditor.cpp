@@ -259,7 +259,7 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
     const auto isHysteria2 = outboundType == "hysteria";
     streamSettingsGroupBox->setVisible(!isHysteria2);
     groupBox->setVisible(!isHysteria2);
-    gridLayout_4->addWidget(outboundSettingWrapper, 1, 0, 1, isHysteria2 ? 2 : 1);
+    gridLayout_4->addWidget(outboundSettingsSection, 1, 0, 1, isHysteria2 ? 2 : 1);
     if (isHysteria2 && portLineEdit->text().toInt() == 0)
     {
         serverPort = 443;

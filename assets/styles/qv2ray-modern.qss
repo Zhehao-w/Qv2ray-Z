@@ -22,17 +22,11 @@ QGroupBox::title {
 }
 
 QGroupBox#outboundSettingWrapper {
-    margin-top: 28px;
-    padding-top: 24px;
+    margin-top: 0;
 }
 
-QGroupBox#outboundSettingWrapper::title {
-    subcontrol-origin: margin;
-    subcontrol-position: top left;
-    top: 2px;
-    left: 0;
-    padding: 0;
-    background: transparent;
+QLabel#outboundSettingsHeading {
+    font-weight: 600;
 }
 
 QPushButton,
