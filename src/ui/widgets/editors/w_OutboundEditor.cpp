@@ -171,12 +171,12 @@ OUTBOUND OutboundEditor::generateConnectionJson()
 void OutboundEditor::reloadGUI()
 {
     if (originalConfig.contains("tag"))
-        tag = originalConfig["tag"].toString();
+        tag = originalConfig.value("tag").toString();
     tagTxt->setText(tag);
-    outboundType = originalConfig["protocol"].toString("vmess");
-    muxConfig = originalConfig.contains("mux") ? originalConfig["mux"].toObject() : QJsonObject{};
-    useForwardProxy = originalConfig[QV2RAY_USE_FPROXY_KEY].toBool(false);
-    const auto originalStream = originalConfig["streamSettings"].toObject();
+    outboundType = originalConfig.value("protocol").toString("vmess");
+    muxConfig = originalConfig.value("mux").toObject();
+    useForwardProxy = originalConfig.value(QV2RAY_USE_FPROXY_KEY).toBool(false);
+    const auto originalStream = originalConfig.value("streamSettings").toObject();
     if (outboundType != "hysteria")
     {
         auto streamObject = StreamSettingsObject::fromJson(originalStream);
@@ -188,7 +188,7 @@ void OutboundEditor::reloadGUI()
     muxEnabledCB->setChecked(muxConfig["enabled"].toBool());
     muxConcurrencyTxt->setValue(muxConfig["concurrency"].toInt());
     //
-    const auto &settings = originalConfig["settings"].toObject();
+    const auto settings = originalConfig.value("settings").toObject();
     //
     bool processed = false;
     for (const auto &[protocol, widget] : pluginWidgets.toStdMap())
