@@ -117,11 +117,12 @@ namespace Qv2ray::core
         const auto outbound = root["outbounds"].toArray().first().toObject();
 
         QStringList result;
-        result << outbound["protocol"].toString();
+        const auto protocol = outbound["protocol"].toString();
+        result << (protocol == "hysteria" ? QStringLiteral("Hysteria2") : protocol);
 
         const auto streamSettings = outbound["streamSettings"].toObject();
 
-        if (streamSettings.contains("network"))
+        if (streamSettings.contains("network") && !(protocol == "hysteria" && streamSettings.value("network") == protocol))
             result << streamSettings["network"].toString();
 
         const auto security = streamSettings["security"].toString();

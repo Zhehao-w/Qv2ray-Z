@@ -87,7 +87,7 @@
           <enum>QPlainTextEdit::NoWrap</enum>
          </property>
          <property name="placeholderText">
-          <string>Paste share link here, one line for each.</string>
+          <string>Paste share links, one per line. VLESS and Hysteria2 links are supported.</string>
          </property>
         </widget>
        </item>

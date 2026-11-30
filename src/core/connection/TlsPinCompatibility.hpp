@@ -6,7 +6,7 @@ namespace Qv2ray::core::connection::tls_pin
 {
     inline QString NormalizeCurrentTlsPinForEditor(QString pin)
     {
-        // Xray v26.3.27 accepts OpenSSL-style SHA-256 fingerprints by
+        // Xray accepts OpenSSL-style SHA-256 fingerprints by
         // removing ':' before hex decoding. The retained chain editor only
         // accepts 64 hexadecimal characters, so mirror Xray's normalization
         // at the editor boundary. Exact persisted formatting is still kept on
@@ -110,7 +110,7 @@ namespace Qv2ray::core::connection::tls_pin
                 if (usesTls && pin.isString() && !ParseCurrentTlsPin(pin.toString()).isEmpty() && !HasEffectiveTlsVerificationName(tls))
                 {
                     return QObject::tr("Cannot start connection: %1 uses pinnedPeerCertSha256 without an effective certificate verification name. "
-                                       "The bundled Xray v26.3.27 is affected by GHSA-5wf9-h793-w73c. "
+                                       "This check protects connections using older Xray cores affected by GHSA-5wf9-h793-w73c. "
                                        "Set the intended name in tlsSettings.serverName (not fromMitm), or supply a non-empty name list in "
                                        "tlsSettings.verifyPeerCertByName.")
                         .arg(entry.second);

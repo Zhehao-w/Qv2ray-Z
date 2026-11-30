@@ -35,6 +35,7 @@ target_include_directories(parse_vless_url PRIVATE
     ${CMAKE_SOURCE_DIR}/src/plugins/protocols/core)
 ADD_QV2RAY_TEST(generation src/core/connection/TestGeneration.cpp)
 target_sources(generation PRIVATE
+    src/core/connection/TestHysteria2.cpp
     src/core/connection/TestTlsPinPersistence.cpp
     src/core/connection/TestTlsPinRuntimeSafety.cpp
     src/core/connection/TestConfigEditorPersistence.cpp)

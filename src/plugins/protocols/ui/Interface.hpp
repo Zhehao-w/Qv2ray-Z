@@ -8,6 +8,7 @@
 #include "outbound/dns.hpp"
 #include "outbound/freedom.hpp"
 #include "outbound/httpout.hpp"
+#include "outbound/hysteria2.hpp"
 #include "outbound/loopback.hpp"
 #include "outbound/shadowsocks.hpp"
 #include "outbound/socksout.hpp"
@@ -45,6 +46,7 @@ class ProtocolGUIInterface : public PluginGUIInterface
         return {
             MakeEditorInfoPair<VmessOutboundEditor>("vmess", "VMess"),                   //
             MakeEditorInfoPair<VlessOutboundEditor>("vless", "VLESS"),                   //
+            MakeEditorInfoPair<Hysteria2OutboundEditor>("hysteria", "Hysteria2"),        //
             MakeEditorInfoPair<ShadowsocksOutboundEditor>("shadowsocks", "Shadowsocks"), //
             MakeEditorInfoPair<HttpOutboundEditor>("http", "HTTP"),                      //
             MakeEditorInfoPair<SocksOutboundEditor>("socks", "SOCKS"),                   //

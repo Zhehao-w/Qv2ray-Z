@@ -54,6 +54,7 @@ The bundled Xray binary and assets are ready for normal use. Advanced users can 
 The maintained configuration paths currently include:
 
 - VLESS
+- Hysteria2 client connections
 - modern VLESS `encryption` values preserved verbatim through supported import/export and runtime generation
 - TLS
 - REALITY
@@ -109,7 +110,7 @@ In particular, FinalMask is a current Xray feature and is not treated as legacy 
 
 Qv2ray-Z keeps the familiar Qv2ray connection workflow while focusing the maintained UI on commonly used paths:
 
-- import modern VLESS share links
+- import modern VLESS and Hysteria2 share links
 - import supported configuration files through the advanced import flow
 - connect, disconnect, and switch connections from the main window or tray
 - use **System Proxy on Connect** as the persistent automatic proxy preference
@@ -120,6 +121,12 @@ Qv2ray-Z keeps the familiar Qv2ray connection workflow while focusing the mainta
 
 The maintained application UI is English-only.
 
+### Hysteria2
+
+Paste a `hy2://` or `hysteria2://` link in **Import**, or choose **Hysteria2** from the **Type** list in **New**. The editor includes authentication, the TLS server name, a SHA-256 certificate pin, a Salamander password, and optional hopping ports. Link-list subscriptions use the same importer.
+
+TLS verification is enabled by default. A share link that asks to skip it must supply a valid SHA-256 certificate pin. Use **Import → Advanced → Import as Complex Config** for full Xray JSON with additional settings such as Gecko or ECH. To measure latency through a Hysteria2 connection, connect first and use **Test Real Latency**.
+
 ### Windows AppContainer loopback exemptions
 
 If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, click **Loopback** next to **Groups** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
@@ -127,8 +134,6 @@ If a packaged Windows app such as Teams cannot connect while Windows uses a loca
 **Enable All** and **Disable All** apply to every detected AppContainer, including rows hidden by search or filters. Enabling all lets those apps reach local services and reduces their local network isolation. Exemptions without a detected app appear under **Unmatched exemptions**, where you can remove them explicitly.
 
 Windows may ask for administrator approval when you apply a change. Exemptions take effect immediately and stay in Windows after you disconnect or exit Qv2ray-Z. Use **Refresh** to detect newly installed apps before choosing whether to grant them an exemption.
-
-See the [v3.2.1 release notes](docs/release-notes/3.2.1.md).
 
 ## Desktop improvements
 
@@ -176,7 +181,7 @@ Qv2ray-Z is intentionally Windows-focused and conservative about new features. C
 
 Existing configuration data is handled conservatively: cleanup work avoids destructive automatic migration and avoids silently rewriting unrelated or unknown configuration fields.
 
-New protocol support is not a current project goal. Legacy features that are no longer supported by modern Xray-core or by the maintained Windows product may be unavailable even if they existed in historical Qv2ray releases.
+The maintained graphical connection types include VLESS and Hysteria2. Legacy features that are no longer supported by modern Xray-core or by the maintained Windows product may be unavailable even if they existed in historical Qv2ray releases.
 
 ## Based on Qv2ray
 
