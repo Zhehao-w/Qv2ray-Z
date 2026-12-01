@@ -1,9 +1,5 @@
 set(SUBSCRIPTION_PLUGIN_TARGET QvPlugin-BuiltinSubscriptionSupport)
 
-set(QVPLUGIN_INTERFACE_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/src/plugin-interface)
-
-include(${CMAKE_SOURCE_DIR}/src/plugin-interface/QvPluginInterface.cmake)
-
 set(BUILTIN_SUBSCRIPTION_PLUGIN_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/BuiltinSubscriptionAdapter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/BuiltinSubscriptionAdapter.hpp

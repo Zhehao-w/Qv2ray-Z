@@ -1,10 +1,5 @@
 set(PROTOCOL_PLUGIN_TARGET QvPlugin-BuiltinProtocolSupport)
 
-set(QVPLUGIN_INTERFACE_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/src/plugin-interface)
-
-include(${CMAKE_SOURCE_DIR}/src/plugin-interface/QvPluginInterface.cmake)
-include(${CMAKE_SOURCE_DIR}/src/plugin-interface/QvGUIPluginInterface.cmake)
-
 macro(ADD_SOURCE mode name)
     list(APPEND PLUGIN_UI_SOURCE "${CMAKE_CURRENT_LIST_DIR}/ui/${mode}/${name}.ui")
     list(APPEND PLUGIN_UI_SOURCE "${CMAKE_CURRENT_LIST_DIR}/ui/${mode}/${name}.cpp")

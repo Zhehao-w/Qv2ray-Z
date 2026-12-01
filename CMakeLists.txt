@@ -155,6 +155,7 @@ find_package(Qt6 ${qv2ray_qt_minimum} REQUIRED COMPONENTS Core Network Widgets S
 set(QV2RAY_QT_LIBS Qt6::Core Qt6::Network Qt6::Widgets Qt6::Svg Qt6::Gui)
 
 cmake_policy(SET CMP0071 NEW)
+set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
@@ -163,15 +164,25 @@ set(CMAKE_AUTOUIC ON)
 # Base library
 # ==================================================================================
 include(cmake/components/qv2ray-base.cmake)
-include(src/plugin-interface/QvPluginInterface.cmake)
-include(src/plugin-interface/QvGUIPluginInterface.cmake)
 include(cmake/singleapplication.cmake)
+
+set(QVPLUGIN_INTERFACE_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin-interface)
+set(QVPLUGIN_INTERFACE_HEADERS
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginBase.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginInterface.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginInterfaceModels.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginProcessor.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvGUIPluginInterface.hpp)
+if(QVPLUGIN_HAS_HTTP_TO_SOCKS_HELPER)
+    list(APPEND QVPLUGIN_INTERFACE_HEADERS
+        ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/utils/HttpProxy.hpp
+        ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/utils/SocketStream.hpp)
+endif()
 
 add_library(qv2ray_baselib STATIC
     ${QV2RAY_BASE_SOURCES}
     ${SINGLEAPPLICATION_SOURCES}
     ${QVPLUGIN_INTERFACE_HEADERS}
-    ${QVGUIPLUGIN_INTERFACE_HEADERS}
     ${QV2RAY_PROTO_SOURCES}
     )
 
