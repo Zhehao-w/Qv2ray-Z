@@ -60,6 +60,9 @@ jobs:
           Write-Host "Release notes: $releaseNotes"
           Write-Host "Release commit is contained in dev history."
 
+      - name: Prepare Windows SDK and compile Release dependencies
+        uses: ./.github/actions/windows-dependencies
+
       - name: Build and verify Windows package
         uses: ./.github/actions/windows-package
 

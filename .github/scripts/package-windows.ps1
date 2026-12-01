@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)]
     [string]$Deployment,
     [Parameter(Mandatory)]
-    [string]$VcpkgInstalled
+    [string]$VcpkgInstalled,
+    [Parameter(Mandatory)]
+    [string]$VcpkgTriplet
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,8 +37,9 @@ if ($env:VCToolsVersion -notmatch "^$([regex]::Escape($windowsPins.msvc_toolset)
 }
 
 $dependencyVersions = [ordered]@{}
+$architecturePattern = "(?m)^Architecture: $([regex]::Escape($VcpkgTriplet))\s*$"
 foreach ($package in ((Get-Content (Join-Path $VcpkgInstalled 'vcpkg/status') -Raw) -split '\r?\n\r?\n')) {
-    if ($package -notmatch '(?m)^Architecture: x64-windows\s*$' -or $package -match '(?m)^Feature:') { continue }
+    if ($package -notmatch $architecturePattern -or $package -match '(?m)^Feature:') { continue }
     if ($package -match '(?m)^Package: (curl|grpc|libuv|openssl|protobuf)\s*$') {
         $name = $Matches[1]
         if ($package -match '(?m)^Version: ([^\r\n]+)') {
@@ -97,6 +100,7 @@ $metadata = [ordered]@{
     runner_image = $env:ImageOS
     runner_image_version = $env:ImageVersion
     vcpkg_baseline = $vcpkgPin
+    vcpkg_triplet = $VcpkgTriplet
     windows_dependencies = $dependencyVersions
     component_model = 'in-process'
 }

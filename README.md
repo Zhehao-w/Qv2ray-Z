@@ -180,7 +180,7 @@ The tray **Bypass CN Mainland** action and the Preferences checkbox use the same
 
 ## Release integrity
 
-Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. Both run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
+Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
 
 The SDK and toolset pins are in `.github/release-dependencies.json`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 

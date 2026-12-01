@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / ".github" / "release-dependencies.json"
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
 ACTIONS_DIR = ROOT / ".github" / "actions"
+WINDOWS_DEPENDENCIES_ACTION = ACTIONS_DIR / "windows-dependencies" / "action.yml"
 WINDOWS_PACKAGE_ACTION = ACTIONS_DIR / "windows-package" / "action.yml"
 WINDOWS_PACKAGE_SCRIPT = ROOT / ".github" / "scripts" / "package-windows.ps1"
 XRAY_INSTALLER = ROOT / ".github" / "scripts" / "install-pinned-xray-windows.ps1"
@@ -115,12 +116,14 @@ for marker in (
     if marker not in geo_installer_text:
         fail(f"shared Windows Geo installer is missing required verification marker: {marker}")
 
+dependencies_action = WINDOWS_DEPENDENCIES_ACTION.read_text(encoding="utf-8")
 package_action = WINDOWS_PACKAGE_ACTION.read_text(encoding="utf-8")
 package_script = WINDOWS_PACKAGE_SCRIPT.read_text(encoding="utf-8")
 for name in ("windows-release.yml", "windows-vless-vision-package.yml"):
     text = (WORKFLOW_DIR / name).read_text(encoding="utf-8")
-    if "uses: ./.github/actions/windows-package" not in text:
-        fail(f"{name}: Windows packaging must use the shared action")
+    for shared_action in ("windows-dependencies", "windows-package"):
+        if f"uses: ./.github/actions/{shared_action}" not in text:
+            fail(f"{name}: Windows packaging must use the shared {shared_action} action")
 
 for marker in (
     SETUP_PYTHON_ACTION,
@@ -131,6 +134,12 @@ for marker in (
     "git+https://github.com/miurahr/aqtinstall.git@$env:QT_DOWNLOADER_REF",
     "py7zr==1.1.4",
     "python -m aqt install-qt",
+    "x64-windows-release",
+):
+    if marker not in dependencies_action:
+        fail(f"the shared Windows dependency action is missing {marker}")
+
+for marker in (
     "install-pinned-xray-windows.ps1",
     "install-pinned-geo-windows.ps1",
     "package-windows.ps1",
@@ -138,7 +147,7 @@ for marker in (
     if marker not in package_action:
         fail(f"the shared Windows action is missing {marker}")
 
-for source in (package_action, package_script):
+for source in (dependencies_action, package_action, package_script):
     if "releases/latest" in source or "releases download latest" in source:
         fail("release packaging must not resolve latest dependencies")
 

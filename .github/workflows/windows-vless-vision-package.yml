@@ -8,6 +8,8 @@ on:
       - ".github/workflows/windows-vless-vision-package.yml"
       - ".github/workflows/windows-release.yml"
       - ".github/actions/windows-package/**"
+      - ".github/actions/windows-dependencies/**"
+      - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
       - ".github/scripts/**"
       - ".github/xray-fixtures/**"
@@ -27,6 +29,8 @@ on:
       - ".github/workflows/windows-vless-vision-package.yml"
       - ".github/workflows/windows-release.yml"
       - ".github/actions/windows-package/**"
+      - ".github/actions/windows-dependencies/**"
+      - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
       - ".github/scripts/**"
       - ".github/xray-fixtures/**"
@@ -37,7 +41,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: windows-package-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,6 +74,9 @@ jobs:
             git diff-tree --check --root HEAD
           fi
 
+      - name: Prepare Windows SDK and compile Release dependencies
+        uses: ./.github/actions/windows-dependencies
+
       - name: Build and verify Windows package
         uses: ./.github/actions/windows-package
 
@@ -81,6 +88,7 @@ jobs:
           path: |
             verify-release-inputs.log
             qt-install.log
+            vcpkg-install.log
             configure.log
             build.log
             ctest.log

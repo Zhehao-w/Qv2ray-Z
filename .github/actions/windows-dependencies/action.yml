@@ -1,0 +1,117 @@
+name: Prepare the Windows toolchain and Release dependencies
+description: Install the pinned Qt SDK and compile the vcpkg Release triplet.
+runs:
+  using: composite
+  steps:
+    - name: Read Windows toolchain pins
+      id: toolchain
+      shell: pwsh
+      run: |
+        $toolchain = (Get-Content .github/release-dependencies.json -Raw | ConvertFrom-Json).windows_toolchain
+        "qt-version=$($toolchain.qt_version)" >> $env:GITHUB_OUTPUT
+        "qt-architecture=$($toolchain.qt_architecture)" >> $env:GITHUB_OUTPUT
+        "msvc-toolset=$($toolchain.msvc_toolset)" >> $env:GITHUB_OUTPUT
+        "qt-downloader-ref=$($toolchain.qt_downloader_commit)" >> $env:GITHUB_OUTPUT
+        "vcpkg-ref=$((Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline')" >> $env:GITHUB_OUTPUT
+
+    - name: Install MSVC 2022 environment
+      uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      with:
+        toolset: ${{ steps.toolchain.outputs.msvc-toolset }}
+        arch: x64
+
+    - name: Set up Python for pinned Qt installer
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.13.17'
+
+    - name: Verify pinned release inputs
+      shell: pwsh
+      run: |
+        $output = & python .github/scripts/verify-release-inputs.py 2>&1
+        $verifyExitCode = $LASTEXITCODE
+        $output | Tee-Object -FilePath verify-release-inputs.log
+        if ($verifyExitCode -ne 0) { exit $verifyExitCode }
+
+    - name: Cache pinned Qt 6 SDK
+      id: qt-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-qt
+        key: qv2ray-qt-${{ runner.os }}-${{ steps.toolchain.outputs.qt-version }}-${{ steps.toolchain.outputs.qt-architecture }}-${{ steps.toolchain.outputs.qt-downloader-ref }}
+
+    - name: Install pinned Qt 6 SDK
+      shell: pwsh
+      env:
+        QT_SDK_VERSION: ${{ steps.toolchain.outputs.qt-version }}
+        QT_SDK_ARCH: ${{ steps.toolchain.outputs.qt-architecture }}
+        QT_DOWNLOADER_REF: ${{ steps.toolchain.outputs.qt-downloader-ref }}
+      run: |
+        $sdk = Join-Path $env:RUNNER_TEMP 'qv2ray-qt'
+        $kit = Join-Path $sdk "$env:QT_SDK_VERSION/$($env:QT_SDK_ARCH -replace '^win64_', '')"
+        if (-not (Test-Path "$kit/bin/windeployqt.exe")) {
+            # Published aqt 3.3.0 predates the Qt 6.11+ SDK repository layout.
+            python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@$env:QT_DOWNLOADER_REF" 'py7zr==1.1.4'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Qt SDK downloader.' }
+            python -m aqt install-qt windows desktop $env:QT_SDK_VERSION $env:QT_SDK_ARCH `
+                --outputdir $sdk --archives qtbase qtsvg 2>&1 | Tee-Object qt-install.log
+            if ($LASTEXITCODE -ne 0) {
+                $reason = (Get-Content qt-install.log -Tail 16) -join '%0A'
+                Write-Host "::error title=Qt SDK installation::$reason"
+                exit 1
+            }
+        }
+        if (-not (Test-Path "$kit/bin/windeployqt.exe")) { throw "Qt SDK is incomplete at $kit." }
+        "Qt6_ROOT=$kit" >> $env:GITHUB_ENV
+        "$kit/bin" >> $env:GITHUB_PATH
+
+    - name: Save installed Qt SDK
+      if: steps.qt-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-qt
+        key: ${{ steps.qt-cache.outputs.cache-primary-key }}
+
+    - name: Check out the pinned vcpkg revision
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: microsoft/vcpkg
+        ref: ${{ steps.toolchain.outputs.vcpkg-ref }}
+        path: build/vcpkg
+        persist-credentials: false
+
+    - name: Restore Windows dependency binaries
+      id: vcpkg-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-vcpkg-cache
+        key: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg.json', '.github/vcpkg-triplets/*.cmake') }}
+
+    - name: Bootstrap vcpkg
+      shell: pwsh
+      run: |
+        $cache = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'qv2ray-vcpkg-cache')
+        "VCPKG_BINARY_SOURCES=clear;files,$($cache.FullName),readwrite" >> $env:GITHUB_ENV
+        & ./build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Build pinned vcpkg Release dependencies
+      shell: pwsh
+      run: |
+        $triplet = 'x64-windows-release'
+        "QV2RAY_VCPKG_TRIPLET=$triplet" >> $env:GITHUB_ENV
+        & ./build/vcpkg/vcpkg.exe install "--triplet=$triplet" "--host-triplet=$triplet" `
+            "--overlay-triplets=$PWD/.github/vcpkg-triplets" "--x-install-root=$PWD/build/vcpkg_installed" `
+            --disable-metrics 2>&1 | Tee-Object vcpkg-install.log
+        if ($LASTEXITCODE -ne 0) {
+            $reason = (Get-Content vcpkg-install.log -Tail 20) -join '%0A'
+            Write-Host "::error title=Windows Release dependencies::$reason"
+            exit 1
+        }
+
+    - name: Save compiled Windows dependency binaries
+      if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-vcpkg-cache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}

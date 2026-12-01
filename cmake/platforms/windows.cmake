@@ -1,8 +1,8 @@
 find_package(OpenSSL 3 REQUIRED)
 target_link_libraries(qv2ray_baselib wininet wsock32 ws2_32 user32 Rasapi32 Iphlpapi Dbghelp)
 
-if(NOT VCPKG_TARGET_TRIPLET STREQUAL "x64-windows" OR NOT VCPKG_INSTALLED_DIR)
-    message(FATAL_ERROR "Configure with the vcpkg toolchain and the x64-windows triplet.")
+if(NOT VCPKG_TARGET_TRIPLET MATCHES "^x64-windows(-release)?$" OR NOT VCPKG_INSTALLED_DIR)
+    message(FATAL_ERROR "Configure with the vcpkg toolchain and a supported Windows x64 triplet.")
 endif()
 set(qv2ray_dependency_bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/$<$<CONFIG:Debug>:debug/>bin")
 
