@@ -138,6 +138,12 @@ If a packaged Windows app such as Teams cannot connect while Windows uses a loca
 
 Windows may ask for administrator approval when you apply a change. Exemptions take effect immediately and stay in Windows after you disconnect or exit Qv2ray-Z. Use **Refresh** to detect newly installed apps before choosing whether to grant them an exemption.
 
+### Launch apps through the proxy
+
+Open **Launch Apps** in the main window, choose **Add App…**, and select the Windows executable. Select a saved app and click **Launch through Proxy**, or launch it directly from the tray's **Launch Apps through Proxy** menu. The list is saved in your Qv2ray-Z profile.
+
+Connect to a server with an HTTP inbound before launching. Qv2ray-Z passes the active HTTP proxy to the new process through `HTTP_PROXY` and `HTTPS_PROXY` and adds loopback addresses to `NO_PROXY`. This also works with Windows system proxy disabled. The app and any relevant child processes must honor these variables. For apps such as Antigravity, exit any running copy first so the new process can receive the settings.
+
 ## Desktop improvements
 
 Qv2ray-Z keeps the desktop workflow intentionally compact while modernizing the parts that matter for daily use:

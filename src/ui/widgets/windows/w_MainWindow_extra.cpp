@@ -318,6 +318,7 @@ void MainWindow::UpdateActionTranslations()
     tray_action_ClearSystemProxy->setText(tr("Disable System Proxy"));
 #ifdef Q_OS_WIN
     tray_action_AppContainerLoopback->setText(tr("AppContainer Loopback…"));
+    tray_ProxyAppsMenu->setTitle(tr("Launch Apps through Proxy"));
 #endif
     //
     action_RCM_Start->setText(tr("Connect to this"));

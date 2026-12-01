@@ -1,4 +1,5 @@
 #pragma once
+
 #include "core/CoreUtils.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 
@@ -25,6 +26,7 @@ namespace Qv2ray::core::handler
             return inboundInfo;
         }
         bool IsKernelRunning() const;
+        const QUrl &CurrentHttpProxyUrl() const { return httpProxyUrl; }
 
       signals:
         void OnConnected(const ConnectionGroupPair &id);
@@ -42,6 +44,7 @@ namespace Qv2ray::core::handler
         static std::optional<QString> CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &inbounds);
 
         QMap<QString, ProtocolSettingsInfoObject> inboundInfo;
+        QUrl httpProxyUrl;
         V2RayKernelInstance *vCoreInstance = nullptr;
         ConnectionGroupPair currentId = {};
         bool stoppingConnection = false;

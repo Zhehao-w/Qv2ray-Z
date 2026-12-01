@@ -64,6 +64,7 @@ namespace Qv2ray::core::handler
             StopConnection();
             return error;
         }
+        httpProxyUrl = GetHttpProxyUrl(fullConfig);
         emit OnConnected(id);
         return std::nullopt;
     }
@@ -106,6 +107,7 @@ namespace Qv2ray::core::handler
             emit OnDisconnected(currentId);
         }
         currentId.clear();
+        httpProxyUrl.clear();
         stoppingConnection = false;
     }
 
