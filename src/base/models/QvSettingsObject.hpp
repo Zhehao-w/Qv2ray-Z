@@ -41,9 +41,18 @@ namespace Qv2ray::base::config
         const static inline QvPair<QvGraphPenConfig> DirectPen{ { 0, 210, 240, 1.5f, Qt::DotLine }, { 235, 220, 42, 1.5f, Qt::DotLine } };
     };
 
+    struct ProxyAppEntry
+    {
+        QString name;
+        QString executable;
+        JSONSTRUCT_COMPARE(ProxyAppEntry, name, executable)
+        JSONSTRUCT_REGISTER(ProxyAppEntry, F(name, executable))
+    };
+
     struct Qv2rayConfig_UI
     {
         QList<ConnectionGroupPair> recentConnections;
+        QList<ProxyAppEntry> proxyApps;
         Qv2rayConfig_Graph graphConfig;
         // Routine tray notifications are opt-in for fresh configurations. A value
         // explicitly stored by an existing user is still loaded unchanged.
@@ -57,9 +66,10 @@ namespace Qv2ray::base::config
         bool startMinimized = true;
         bool exitByCloseEvent = false;
         JSONSTRUCT_COMPARE(Qv2rayConfig_UI, quietMode, groupedConnectionView, graphConfig, useDarkTrayIcon, useGlyphTrayIcon, maximumLogLines,
-                           maxJumpListCount, recentConnections, useOldShareLinkFormat, startMinimized, exitByCloseEvent)
+                           maxJumpListCount, recentConnections, useOldShareLinkFormat, startMinimized, exitByCloseEvent, proxyApps)
         JSONSTRUCT_REGISTER(Qv2rayConfig_UI, F(quietMode, groupedConnectionView, graphConfig, useDarkTrayIcon, useGlyphTrayIcon, maximumLogLines,
-                                               maxJumpListCount, recentConnections, useOldShareLinkFormat, startMinimized, exitByCloseEvent))
+                                               maxJumpListCount, recentConnections, useOldShareLinkFormat, startMinimized, exitByCloseEvent,
+                                               proxyApps))
     };
 
     struct Qv2rayConfig_Kernel

@@ -11,6 +11,7 @@
 #include <QHostAddress>
 #include <QMainWindow>
 #include <QMenu>
+#include <QPointer>
 #include <QSignalBlocker>
 
 namespace Qv2rayPlugin
@@ -65,6 +66,8 @@ class MainWindow
     void Action_Exit();
 #ifdef Q_OS_WIN
     void OpenAppContainerLoopback();
+    void OpenProxyApps();
+    void PopulateProxyAppsMenu();
 #endif
     void Action_Start();
     void Action_SetAutoConnection();
@@ -182,6 +185,8 @@ class MainWindow
     DECL_ACTION(tray_RootMenu, tray_action_ClearSystemProxy);
 #ifdef Q_OS_WIN
     DECL_ACTION(tray_RootMenu, tray_action_AppContainerLoopback);
+    QMenu *tray_ProxyAppsMenu = new QMenu(this);
+    QPointer<QDialog> proxyAppsDialog;
 #endif
     DECL_ACTION(connectionListRCM_Menu, action_RCM_Start);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_SetAutoConnection);

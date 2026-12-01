@@ -117,6 +117,19 @@
           </widget>
          </item>
          <item>
+          <widget class="QPushButton" name="proxyAppsButton">
+           <property name="accessibleName">
+            <string>Launch Apps through Proxy</string>
+           </property>
+           <property name="toolTip">
+            <string>Manage and launch apps through the current proxy</string>
+           </property>
+           <property name="text">
+            <string>Launch Apps</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <widget class="QPushButton" name="preferencesBtn">
            <property name="text">
             <string>Preferences</string>

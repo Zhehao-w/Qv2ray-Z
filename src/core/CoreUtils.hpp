@@ -3,6 +3,8 @@
 #include "base/models/QvConfigIdentifier.hpp"
 #include "base/models/QvSafeType.hpp"
 
+#include <QUrl>
+
 #define CurrentStatAPIType (GlobalConfig.uiConfig.graphConfig.useOutboundStats ? API_OUTBOUND_PROXY : API_INBOUND)
 
 namespace Qv2ray::core
@@ -60,6 +62,7 @@ namespace Qv2ray::core
 
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const CONFIGROOT &root);
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const ConnectionId &id);
+    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig);
 } // namespace Qv2ray::core
 
 using namespace Qv2ray::core;

@@ -16,10 +16,13 @@
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 
 #ifdef Q_OS_WIN
+#include "components/proxy/ProxyAppLauncher.hpp"
 #include "w_AppContainerLoopback.hpp"
+#include "w_ProxyAppLauncher.hpp"
 #endif
 
 #include <QClipboard>
+#include <QDir>
 #include <QInputDialog>
 #include <QScrollBar>
 
@@ -74,8 +77,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     setupUi(this);
 #ifdef Q_OS_WIN
     connect(appContainerLoopbackBtn, &QPushButton::clicked, this, &MainWindow::OpenAppContainerLoopback);
+    connect(proxyAppsButton, &QPushButton::clicked, this, &MainWindow::OpenProxyApps);
 #else
     appContainerLoopbackBtn->hide();
+    proxyAppsButton->hide();
 #endif
     addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
     addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
@@ -167,6 +172,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
 #ifdef Q_OS_WIN
     tray_RootMenu->addAction(tray_action_AppContainerLoopback);
     connect(tray_action_AppContainerLoopback, &QAction::triggered, this, &MainWindow::OpenAppContainerLoopback);
+    tray_RootMenu->addMenu(tray_ProxyAppsMenu);
+    tray_ProxyAppsMenu->setToolTipsVisible(true);
+    connect(tray_ProxyAppsMenu, &QMenu::aboutToShow, this, &MainWindow::PopulateProxyAppsMenu);
 #endif
     //
     tray_RootMenu->addSeparator();
@@ -497,6 +505,49 @@ void MainWindow::OpenAppContainerLoopback()
 {
     AppContainerLoopbackDialog dialog(isVisible() && !isMinimized() ? this : nullptr);
     dialog.exec();
+}
+
+void MainWindow::OpenProxyApps()
+{
+    if (proxyAppsDialog)
+    {
+        proxyAppsDialog->raise();
+        proxyAppsDialog->activateWindow();
+        return;
+    }
+    ProxyAppLauncherDialog dialog(isVisible() && !isMinimized() ? this : nullptr);
+    proxyAppsDialog = &dialog;
+    dialog.exec();
+}
+
+void MainWindow::PopulateProxyAppsMenu()
+{
+    namespace ProxyApps = Qv2ray::components::proxy::apps;
+    tray_ProxyAppsMenu->clear();
+    const auto &apps = GlobalConfig.uiConfig.proxyApps;
+    if (!apps.isEmpty())
+    {
+        const auto reason = ProxyApps::UnavailableReason();
+        for (const auto &app : apps)
+        {
+            auto name = app.name;
+            auto action = tray_ProxyAppsMenu->addAction(name.replace('&', "&&"), this, [this, executable = app.executable] {
+                const auto error = ProxyApps::Launch(executable);
+                if (!error.isEmpty())
+                    QvMessageBoxWarn(isVisible() && !isMinimized() ? this : nullptr, tr("Launch Apps through Proxy"), error);
+            });
+            action->setEnabled(reason.isEmpty());
+            action->setToolTip(reason.isEmpty() ? QDir::toNativeSeparators(app.executable) : reason);
+        }
+        if (!reason.isEmpty())
+        {
+            auto status = tray_ProxyAppsMenu->addAction(tr("HTTP proxy unavailable"));
+            status->setEnabled(false);
+            status->setToolTip(reason);
+        }
+        tray_ProxyAppsMenu->addSeparator();
+    }
+    tray_ProxyAppsMenu->addAction(tr("Manage Apps…"), this, &MainWindow::OpenProxyApps);
 }
 #endif
 

@@ -73,6 +73,21 @@ TEST_CASE("Retired plugin state stays backward compatible without being persiste
     REQUIRE_FALSE(config.toJson().contains("pluginConfig"));
 }
 
+TEST_CASE("Saved proxy apps round-trip in the existing settings version")
+{
+    Qv2rayConfigObject settings;
+    settings.loadJson(QJsonObject{ { "config_version", QV2RAY_CONFIG_VERSION }, { "uiConfig", QJsonObject{} } });
+    REQUIRE(settings.uiConfig.proxyApps.isEmpty());
+
+    const ProxyAppEntry app{ "Antigravity", "C:/Apps/Antigravity Editor/Antigravity.exe" };
+    settings.uiConfig.proxyApps.append(app);
+    Qv2rayConfigObject reloaded;
+    reloaded.loadJson(settings.toJson());
+    REQUIRE(reloaded.config_version == QV2RAY_CONFIG_VERSION);
+    REQUIRE(reloaded.uiConfig.proxyApps.size() == 1);
+    REQUIRE(reloaded.uiConfig.proxyApps.first() == app);
+}
+
 TEST_CASE("Retired UI appearance and language state stays backward compatible without being persisted")
 {
     Qv2rayConfigObject config;

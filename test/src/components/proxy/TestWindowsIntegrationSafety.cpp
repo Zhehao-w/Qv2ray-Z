@@ -1,10 +1,39 @@
+#include "src/components/proxy/ProxyAppLauncher.hpp"
 #include "src/components/proxy/ProxyStateSafety.hpp"
+#include "src/core/CoreUtils.hpp"
 #include "src/utils/WindowsCommandLine.hpp"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QTemporaryDir>
 
 #include "catch.hpp"
+
+TEST_CASE("App launcher uses the active HTTP inbound and keeps local traffic outside the proxy")
+{
+    const QJsonObject alternate{ { "protocol", "http" }, { "port", 18080 } };
+    const QJsonObject socks{ { "protocol", "socks" }, { "port", 1080 } };
+    const QJsonArray accounts{ QJsonObject{ { "user", "local user" }, { "pass", "p@ss%" } } };
+    const QJsonObject preferred{ { "protocol", "http" }, { "tag", "http_IN" }, { "listen", "::" }, { "port", 18889 },
+                                 { "settings", QJsonObject{ { "accounts", accounts } } } };
+
+    using Qv2ray::components::proxy::apps::ProxyEnvironment;
+    const CONFIGROOT runtime{ QJsonObject{ { "inbounds", QJsonArray{ socks, alternate, preferred } } } };
+    const auto url = GetHttpProxyUrl(runtime);
+    REQUIRE(url.toEncoded() == QByteArray("http://local%20user:p%40ss%25@[::1]:18889"));
+    REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ socks, alternate } } } }).toEncoded() ==
+            "http://127.0.0.1:18080");
+    REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ socks } } } }).isEmpty());
+
+    QProcessEnvironment parent;
+    parent.insert("HTTPS_PROXY", "http://previous.test:8888");
+    parent.insert("NO_PROXY", "local.test,localhost");
+    const auto child = ProxyEnvironment(parent, url);
+    REQUIRE(child.value("HTTP_PROXY") == QString::fromLatin1(url.toEncoded()));
+    REQUIRE(child.value("HTTPS_PROXY") == child.value("HTTP_PROXY"));
+    REQUIRE(child.value("NO_PROXY") == "local.test,localhost,127.0.0.1,::1");
+    REQUIRE(parent.value("HTTPS_PROXY") == "http://previous.test:8888");
+}
 
 TEST_CASE("System proxy ownership only restores unchanged owned state")
 {

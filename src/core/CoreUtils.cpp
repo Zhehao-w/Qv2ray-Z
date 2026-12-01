@@ -6,10 +6,51 @@
 #include "core/handler/ConfigHandler.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QHostAddress>
+
 #define QV_MODULE_NAME "CoreUtils"
 
 namespace Qv2ray::core
 {
+    namespace
+    {
+        QUrl HttpInboundUrl(const INBOUND &inbound)
+        {
+            const auto info = GetInboundInfo(inbound);
+            if (info.protocol != "http" || info.port < 1 || info.port > 65535)
+                return {};
+
+            const auto stream = inbound.value("streamSettings").toObject();
+            const auto network = stream.value("network").toString();
+            const auto security = stream.value("security").toString();
+            if ((!network.isEmpty() && network != "tcp" && network != "raw") ||
+                (!security.isEmpty() && security != "none" && security != "tls"))
+                return {};
+
+            auto host = info.address;
+            const QHostAddress address(host);
+            if (host.isEmpty() || address == QHostAddress::AnyIPv4)
+                host = QStringLiteral("127.0.0.1");
+            else if (address == QHostAddress::AnyIPv6)
+                host = QStringLiteral("::1");
+            else if (address.isNull() && host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) != 0)
+                return {};
+
+            QUrl url;
+            url.setScheme(security == "tls" ? QStringLiteral("https") : QStringLiteral("http"));
+            url.setHost(host);
+            url.setPort(info.port);
+            const auto accounts = inbound.value("settings").toObject().value("accounts").toArray();
+            if (!accounts.isEmpty())
+            {
+                const auto account = accounts.first().toObject();
+                url.setUserName(account.value("user").toString());
+                url.setPassword(account.value("pass").toString());
+            }
+            return url;
+        }
+    } // namespace
+
     bool IsComplexConfig(const ConnectionId &id)
     {
         return IsComplexConfig(ConnectionManager->GetConnectionRoot(id));
@@ -164,6 +205,24 @@ namespace Qv2ray::core
                 inboundPorts[getTag(in)] = { protocol, host, port };
         }
         return inboundPorts;
+    }
+
+    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig)
+    {
+        QUrl fallback;
+        const auto inbounds = runtimeConfig.value("inbounds").toArray();
+        for (const auto &value : inbounds)
+        {
+            const INBOUND inbound{ value.toObject() };
+            const auto url = HttpInboundUrl(inbound);
+            if (url.isEmpty())
+                continue;
+            if (getTag(inbound) == "http_IN")
+                return url;
+            if (fallback.isEmpty())
+                fallback = url;
+        }
+        return fallback;
     }
 
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const ConnectionId &id)
