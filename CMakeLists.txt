@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.25)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS makespec/VERSION makespec/BUILDVERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/VERSION" QV2RAY_VERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/BUILDVERSION" QV2RAY_BUILD_VERSION)
 
@@ -36,8 +37,8 @@ if(ANDROID OR APPLE)
 endif()
 
 if(WIN32)
-    if(NOT MSVC)
-        message(FATAL_ERROR "Qv2ray-Z Windows builds require MSVC.")
+    if(NOT MSVC OR MSVC_VERSION LESS 1930)
+        message(FATAL_ERROR "Qv2ray-Z Windows builds require MSVC 2022 or newer.")
     endif()
     if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(FATAL_ERROR "Qv2ray-Z Windows builds require x64.")
@@ -62,17 +63,10 @@ if(WIN32)
         )
     add_definitions(-DUNICODE -D_UNICODE -DNOMINMAX)
     add_compile_options("/utf-8")
-    add_compile_options("/std:c++17")
-    add_definitions(-D_WIN32_WINNT=0x600 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
+    add_definitions(-D_WIN32_WINNT=0x0A00 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
     set(GUI_TYPE WIN32)
-    set(QV2RAY_PLATFORM_LIBS_PREFIX ${CMAKE_SOURCE_DIR}/libs/x64-windows/)
-    include(cmake/platforms/prefixes.cmake)
 elseif(NOT (UNIX AND NOT APPLE))
     message(FATAL_ERROR "Unsupported Qv2ray-Z build platform.")
-endif()
-
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.17.0")
-    cmake_policy(SET CMP0100 NEW)
 endif()
 
 message(" ")
@@ -95,9 +89,6 @@ message(" ")
 # ==================================================================================
 # Qv2ray compile arguments
 # ==================================================================================
-option(QV2RAY_AUTO_DEPLOY "Automatically run deploy command after build" ON)
-QVLOG(QV2RAY_AUTO_DEPLOY)
-
 option(BUILD_TESTING "Build Tests" OFF)
 QVLOG(BUILD_TESTING)
 
@@ -109,11 +100,7 @@ QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
 option(QV2RAY_USE_V5_CORE "Use current Xray/V2Ray v5 API layout" ON)
 QVLOG(QV2RAY_USE_V5_CORE)
 
-# Maintained frontend/tooling choices are fixed instead of exposing dead build
-# combinations (Android, QML, CLI, Qt6, MinGW, x86, external providers).
-set(QV_QT_MAJOR_VERSION 5)
-set(QV_QT_MINOR_VERSION 11)
-set(QV_QT_LIBNAME Qt5)
+set(QV_QT_LIBNAME Qt6)
 
 # ==================================================================================
 # Default Core/Assets Path
@@ -154,13 +141,18 @@ message("Qv2ray Version: ${_QV2RAY_BUILD_INFO_STR_} - ${_QV2RAY_BUILD_EXTRA_INFO
 # Third-party and generated sources
 # ==================================================================================
 include(cmake/libuv.cmake)
-include(cmake/libcurl.cmake)
+find_package(CURL REQUIRED)
 include(cmake/backend.cmake)
 include(3rdparty/QJsonStruct/QJsonStruct.cmake)
 
 find_package(Threads REQUIRED)
-find_package(Qt5 ${QV_QT_MAJOR_VERSION}.${QV_QT_MINOR_VERSION} COMPONENTS Core Network Widgets Svg Gui REQUIRED)
-list(APPEND QV2RAY_QT_LIBS Qt5::Core Qt5::Network Qt5::Widgets Qt5::Svg Qt5::Gui)
+if(WIN32)
+    set(qv2ray_qt_minimum 6.12.1)
+else()
+    set(qv2ray_qt_minimum 6.4)
+endif()
+find_package(Qt6 ${qv2ray_qt_minimum} REQUIRED COMPONENTS Core Network Widgets Svg Gui)
+set(QV2RAY_QT_LIBS Qt6::Core Qt6::Network Qt6::Widgets Qt6::Svg Qt6::Gui)
 
 cmake_policy(SET CMP0071 NEW)
 set(CMAKE_AUTOMOC ON)
@@ -180,17 +172,14 @@ add_library(qv2ray_baselib STATIC
     ${SINGLEAPPLICATION_SOURCES}
     ${QVPLUGIN_INTERFACE_HEADERS}
     ${QVGUIPLUGIN_INTERFACE_HEADERS}
-    ${PROTO_SRCS}
-    ${PROTO_HDRS}
-    ${API_GRPC_SRCS}
-    ${API_PROTO_SRCS}
+    ${QV2RAY_PROTO_SOURCES}
     )
 
 target_link_libraries(qv2ray_baselib
     ${QV2RAY_QT_LIBS}
     ${QV2RAY_BACKEND_LIBRARY}
-    ${LibUV_LIBRARIES}
-    ${CURL_LIBRARIES}
+    UVW_LIB
+    CURL::libcurl
     ${SINGLEAPPLICATION_LIBRARY}
     Threads::Threads
     )
@@ -198,12 +187,9 @@ target_link_libraries(qv2ray_baselib
 target_include_directories(qv2ray_baselib PUBLIC
     ${CMAKE_BINARY_DIR}
     ${QV2RAY_BASEDIR_COMPONENTS}
-    ${LibUV_INCLUDE_DIR}
     ${SINGLEAPPLICATION_DIR}
-    ${CURL_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${Protobuf_INCLUDE_DIRS}
     )
 
 if(QV2RAY_USE_V5_CORE)

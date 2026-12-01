@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   package:
-    name: Build and publish Qt 5.15.2 / MSVC 14.2 package
-    runs-on: windows-2022
-    timeout-minutes: 45
+    name: Build and publish Qt 6 / MSVC 2022 package
+    runs-on: windows-2025
+    timeout-minutes: 75
     env:
       GH_TOKEN: ${{ github.token }}
       _QV2RAY_BUILD_INFO_: Qv2ray-Z official Windows release
-      _QV2RAY_BUILD_EXTRA_INFO_: qt5.15.2-${{ github.sha }}-windows-2022
+      _QV2RAY_BUILD_EXTRA_INFO_: qt6-${{ github.sha }}-windows-2025
 
     steps:
       - name: Check out source and recursive submodules

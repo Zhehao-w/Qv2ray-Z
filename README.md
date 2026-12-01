@@ -29,9 +29,9 @@ Qv2ray-Z is not intended to restore every historical Qv2ray platform, plugin, pr
 
 ## Platform
 
-**Supported release target:** Windows 10/11 x64
+**Supported release target:** Windows 10 version 1809 or later and Windows 11, x64
 
-Qv2ray-Z is maintained and packaged for Windows with Qt 5.15.2, MSVC 14.2, and an official Xray-core Windows x64 build. macOS is deprecated and is not packaged; Linux CI is diagnostic only and is not an authoritative release gate.
+Qv2ray-Z is maintained and packaged with Qt 6 Widgets, OpenSSL 3, MSVC 2022, and an official Xray-core Windows x64 build. Linux builds are available for diagnostics.
 
 ## Download and run
 
@@ -46,6 +46,8 @@ The release package includes:
 - `geosite.dat`
 - `geoip-only-cn-private.dat`
 - `release-manifest.json` with source, Xray, Geo, Qt, and toolchain metadata
+
+When upgrading from 3.x, exit Qv2ray-Z and extract the new ZIP into a fresh directory. Copy your existing `config/` directory if you use a portable profile. Keep a copy of the profile for rollback. On a machine without the current Visual C++ x64 runtime, install the Visual C++ Redistributable before launching.
 
 The bundled Xray binary and assets are ready for normal use. Advanced users can still point Qv2ray-Z at custom core or asset paths from Preferences when needed.
 
@@ -157,7 +159,7 @@ Qv2ray-Z keeps the desktop workflow intentionally compact while modernizing the 
 - stable Connect / Disconnect button width so connection state changes do not shift the header layout
 - consistent full-surface hover feedback for neutral actions while retaining semantic Connect / Disconnect colors
 - **System Proxy on Connect** surfaced under Preferences → General without changing the existing automatic proxy lifecycle semantics
-- modernized Qt5 visual styling
+- modernized Qt Widgets styling
 - reduced legacy and obsolete UI paths
 - quieter connection and proxy notifications for fresh configurations
 - existing realtime speed chart and traffic statistics retained
@@ -178,13 +180,29 @@ The tray **Bypass CN Mainland** action and the Preferences checkbox use the same
 
 ## Release integrity
 
-The authoritative release target is Windows x64 with Qt 5.15.2 and MSVC 14.2. Windows PR checks and tagged releases share the same build, regression tests, pinned Xray and Geo validation, and package smoke tests. The tagged workflow also creates the release ZIP and checksum and publishes them.
+Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. Both run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
 
-The `routing_ui_safety` suite is enabled for manually dispatched or rerun Windows package checks. Local diagnostic builds can opt in with `-DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON`.
+The SDK and toolset pins are in `.github/release-dependencies.json`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 
-For release changes, update `makespec/VERSION` and add the corresponding file in `docs/release-notes/`. After the commit lands on `dev`, push the matching `vX.Y.Z` tag to publish the Windows ZIP and SHA-256 checksum.
+### Build on Windows
 
-Pinned release metadata covers the official Xray binary, `geoip.dat`, `geosite.dat`, `geoip-only-cn-private.dat`, and the retained Windows dependency archives. The generated `release-manifest.json` records the source commit and verified release inputs used for the package.
+Use CMake 3.25 or later, Ninja, an x64 Developer PowerShell for MSVC 2022, and the pinned Qt MSVC 2022 x64 SDK. Initialize Git submodules, check out Microsoft vcpkg at the commit in `vcpkg.json`, and run `bootstrap-vcpkg.bat -disableMetrics` there. Set `QvVcpkgRoot` and `QvQtRoot` to those installations before running:
+
+```powershell
+cmake -S . -B build -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_TOOLCHAIN_FILE="$QvVcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_HOST_TRIPLET=x64-windows `
+  -DQt6_ROOT="$QvQtRoot" -DBUILD_TESTING=ON -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON
+cmake --build build
+$env:Path = "$QvQtRoot/bin;$PWD/build/vcpkg_installed/x64-windows/bin;$env:Path"
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$PWD/build/deployment"
+```
+
+The install step stages the Qt and dependency runtimes. The shared Windows packaging action adds and validates the pinned Xray and Geo assets.
+
+For a new release, update `makespec/VERSION` and add the corresponding file in `docs/release-notes/`. After the commit lands on `dev`, push the matching `vX.Y.Z` tag.
 
 ## Compatibility and scope
 

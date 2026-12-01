@@ -1,23 +1,28 @@
 name: Build and verify the Windows package
-description: Build Qt5/MSVC, run regressions, and stage the verified Windows deployment.
-inputs:
-  routing-ui-tests:
-    description: Enable the routing editor regression target (ON or OFF).
-    default: 'OFF'
-
+description: Build Qt 6/MSVC, run regressions, and stage the verified Windows deployment.
 runs:
   using: composite
   steps:
-    - name: Install MSVC 14.2 environment
+    - name: Read Windows toolchain pins
+      id: toolchain
+      shell: pwsh
+      run: |
+        $toolchain = (Get-Content .github/release-dependencies.json -Raw | ConvertFrom-Json).windows_toolchain
+        "qt-version=$($toolchain.qt_version)" >> $env:GITHUB_OUTPUT
+        "qt-architecture=$($toolchain.qt_architecture)" >> $env:GITHUB_OUTPUT
+        "msvc-toolset=$($toolchain.msvc_toolset)" >> $env:GITHUB_OUTPUT
+        "vcpkg-ref=$((Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline')" >> $env:GITHUB_OUTPUT
+
+    - name: Install MSVC 2022 environment
       uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
       with:
-        toolset: 14.2
+        toolset: ${{ steps.toolchain.outputs.msvc-toolset }}
         arch: x64
 
     - name: Set up Python for pinned Qt installer
       uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
-        python-version: '3.13.3'
+        python-version: '3.13.18'
 
     - name: Verify pinned release inputs
       shell: pwsh
@@ -27,67 +32,49 @@ runs:
         $output | Tee-Object -FilePath verify-release-inputs.log
         if ($verifyExitCode -ne 0) { exit $verifyExitCode }
 
-    - name: Install Qt 5.15.2
-      uses: jurplel/install-qt-action/action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1 internal action
+    - name: Install pinned Qt 6 SDK
+      uses: jurplel/install-qt-action/action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0 internal action
       with:
-        version: 5.15.2
-        arch: win64_msvc2019_64
+        version: ${{ steps.toolchain.outputs.qt-version }}
+        arch: ${{ steps.toolchain.outputs.qt-architecture }}
         cache: true
         aqtversion: '==3.3.0'
-        py7zrversion: '==1.0.0'
+        py7zrversion: '==1.1.4'
 
-    - name: Restore pinned Windows dependency archives
-      id: qv2ray-deps-cache
+    - name: Check out the pinned vcpkg revision
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: microsoft/vcpkg
+        ref: ${{ steps.toolchain.outputs.vcpkg-ref }}
+        path: build/vcpkg
+        persist-credentials: false
+
+    - name: Cache Windows dependency binaries
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: libs/deps/downloaded
-        key: qv2ray-deps-windows-x64-${{ hashFiles('.github/release-dependencies.json', 'libs/setup-libs.sh') }}
+        path: ${{ runner.temp }}/qv2ray-vcpkg-cache
+        key: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg.json') }}
 
-    - name: Prepare pinned historical Qv2ray Windows dependencies
-      shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        cd libs
-        ./setup-libs.sh windows x64
-
-    - name: Locate CURL and runtime dependencies
+    - name: Bootstrap vcpkg
       shell: pwsh
       run: |
-        $prefix = (Resolve-Path "libs/x64-windows").Path
-        $header = Get-ChildItem $prefix -Recurse -File -Filter curl.h |
-          Where-Object { $_.FullName -match '[\\/]curl[\\/]curl\.h$' } |
-          Select-Object -First 1
-        $library = Get-ChildItem $prefix -Recurse -File |
-          Where-Object { $_.Name -in @('libcurl.lib', 'curl.lib') -and $_.FullName -notmatch '[\\/]debug[\\/]' } |
-          Select-Object -First 1
-        $runtime = Join-Path $prefix "bin"
-
-        if (-not $header) { throw "CURL header was not found below $prefix" }
-        if (-not $library) { throw "CURL import library was not found below $prefix" }
-        if (-not (Test-Path $runtime)) { throw "Windows runtime dependency directory was not found at $runtime" }
-
-        $include = Split-Path (Split-Path $header.FullName -Parent) -Parent
-        "CURL_INCLUDE_DIR=$include" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-        "CURL_LIBRARY=$($library.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-        $runtime | Out-File $env:GITHUB_PATH -Append -Encoding utf8
-        Write-Host "CURL include directory: $include"
-        Write-Host "CURL library: $($library.FullName)"
+        $cache = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'qv2ray-vcpkg-cache')
+        "VCPKG_BINARY_SOURCES=clear;files,$($cache.FullName),readwrite" >> $env:GITHUB_ENV
+        & ./build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - name: Configure Windows build
       shell: pwsh
-      env:
-        ROUTING_UI_TESTS: ${{ inputs.routing-ui-tests }}
       run: |
         cmake -S . -B build -G Ninja `
           -DCMAKE_BUILD_TYPE=Release `
           -DCMAKE_INSTALL_PREFIX="$PWD/build/deployment" `
-          -DQV2RAY_AUTO_DEPLOY=OFF `
+          -DCMAKE_TOOLCHAIN_FILE="$PWD/build/vcpkg/scripts/buildsystems/vcpkg.cmake" `
+          -DVCPKG_TARGET_TRIPLET=x64-windows `
+          -DVCPKG_HOST_TRIPLET=x64-windows `
+          -DVCPKG_INSTALLED_DIR="$PWD/build/vcpkg_installed" `
           -DBUILD_TESTING=ON `
-          -DQV2RAY_BUILD_ROUTING_UI_SAFETY="$env:ROUTING_UI_TESTS" `
-          -DCURL_INCLUDE_DIR="$env:CURL_INCLUDE_DIR" `
-          -DCURL_LIBRARY="$env:CURL_LIBRARY"
+          -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - name: Build application and regression targets
@@ -99,6 +86,7 @@ runs:
     - name: Run configured regression tests
       shell: pwsh
       run: |
+        $env:PATH = "$(Resolve-Path build/vcpkg_installed/x64-windows/bin);$env:PATH"
         ctest --test-dir build --output-on-failure -C Release 2>&1 | Tee-Object -FilePath ctest.log
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -114,6 +102,6 @@ runs:
         & ./.github/scripts/install-pinned-xray-windows.ps1
         & ./.github/scripts/install-pinned-geo-windows.ps1
 
-    - name: Deploy Qt and verify the Windows package
+    - name: Verify the self-contained Windows package
       shell: pwsh
-      run: '& ./.github/scripts/package-windows.ps1 -Deployment build/deployment'
+      run: '& ./.github/scripts/package-windows.ps1 -Deployment build/deployment -VcpkgInstalled build/vcpkg_installed'

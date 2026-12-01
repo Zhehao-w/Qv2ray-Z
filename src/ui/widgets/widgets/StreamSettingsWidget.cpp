@@ -487,11 +487,7 @@ void StreamSettingsWidget::on_enableSessionResumptionCB_stateChanged(int arg1)
 
 void StreamSettingsWidget::on_alpnTxt_textEdited(const QString &arg1)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-    stream.tlsSettings.alpn = arg1.split('|', Qt::SplitBehaviorFlags::SkipEmptyParts);
-#else
-    stream.tlsSettings.alpn = arg1.split('|', QString::SkipEmptyParts);
-#endif
+    stream.tlsSettings.alpn = arg1.split('|', Qt::SkipEmptyParts);
 }
 
 void StreamSettingsWidget::on_disableSystemRoot_stateChanged(int arg1)

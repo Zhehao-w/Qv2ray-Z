@@ -19,17 +19,17 @@ const static inline QString QV2RAY_URL_SCHEME = "qv2ray";
 QStringList Qv2rayPlatformApplication::CheckPrerequisites()
 {
     QStringList errors;
+#ifdef Q_OS_WIN
+    const bool opensslAvailable = QSslSocket::setActiveBackend(QStringLiteral("openssl"));
+    const auto tlsVersion = opensslAvailable ? QSslSocket::sslLibraryVersionString() : QString{};
+    if (!opensslAvailable || !QSslSocket::supportsSsl() || !tlsVersion.startsWith(QLatin1String("OpenSSL 3.")))
+        errors << tr("OpenSSL 3 and the Qt OpenSSL backend are required. Extract the complete Windows package and try again.");
+    else
+        LOG("Qt TLS runtime: " + QSslSocket::activeBackend() + " / " + tlsVersion);
+#else
     if (!QSslSocket::supportsSsl())
-    {
-        // Subscriptions require TLS support.
-        const auto osslReqVersion = QSslSocket::sslLibraryBuildVersionString();
-        const auto osslCurVersion = QSslSocket::sslLibraryVersionString();
-        LOG("Current OpenSSL version: " + osslCurVersion);
-        LOG("Required OpenSSL version: " + osslReqVersion);
-        errors << "Qv2ray cannot run without OpenSSL.";
-        errors << "This is usually caused by using the wrong version of OpenSSL";
-        errors << "Required=" + osslReqVersion + "Current=" + osslCurVersion;
-    }
+        errors << tr("The Qt Network TLS backend is unavailable.");
+#endif
     return errors + checkPrerequisitesInternal();
 }
 
@@ -85,10 +85,6 @@ bool Qv2rayPlatformApplication::Initialize()
         SetExitReason(EXIT_SECONDARY_INSTANCE);
         return false;
     }
-#endif
-
-#ifdef Q_OS_LINUX
-    setFallbackSessionManagementEnabled(false);
 #endif
 
 #ifdef Q_OS_WIN

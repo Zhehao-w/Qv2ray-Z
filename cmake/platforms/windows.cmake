@@ -1,18 +1,27 @@
-find_package(OpenSSL REQUIRED)
-target_link_libraries(qv2ray_baselib wininet wsock32 ws2_32 user32 Rasapi32 Iphlpapi OpenSSL::SSL OpenSSL::Crypto Dbghelp)
+find_package(OpenSSL 3 REQUIRED)
+target_link_libraries(qv2ray_baselib wininet wsock32 ws2_32 user32 Rasapi32 Iphlpapi Dbghelp)
 
-install(TARGETS qv2ray RUNTIME DESTINATION .)
-
-if(QV2RAY_AUTO_DEPLOY)
-    install(DIRECTORY ${CMAKE_BINARY_DIR}/winqt/ DESTINATION .)
+if(NOT VCPKG_TARGET_TRIPLET STREQUAL "x64-windows" OR NOT VCPKG_INSTALLED_DIR)
+    message(FATAL_ERROR "Configure with the vcpkg toolchain and the x64-windows triplet.")
 endif()
+set(qv2ray_dependencies "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
 
-set(APPS "\${CMAKE_INSTALL_PREFIX}/Qv2ray-Z.exe")
+install(TARGETS qv2ray
+    RUNTIME_DEPENDENCIES
+        DIRECTORIES "${qv2ray_dependencies}/bin" "$<TARGET_FILE_DIR:Qt6::Core>"
+        PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-"
+        POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\]" "[/\\\\][Qq][Tt]6[^/\\\\]*\\.dll$"
+    RUNTIME DESTINATION .)
 
-include(cmake/deployment.cmake)
+# The Qt OpenSSL plugin loads the libraries by name at run time. Install that
+# pair explicitly even when the executable already links to it through curl.
+install(FILES "${qv2ray_dependencies}/bin/libssl-3-x64.dll" "${qv2ray_dependencies}/bin/libcrypto-3-x64.dll" DESTINATION .)
 
-if(QV2RAY_AUTO_DEPLOY)
-    add_custom_command(TARGET qv2ray
-        POST_BUILD
-        COMMAND ${Qt5_DIR}/../../../bin/windeployqt "$<TARGET_FILE:qv2ray>" --compiler-runtime --no-translations --verbose 2 --dir ${CMAKE_BINARY_DIR}/winqt/)
-endif()
+set(QT_DEPLOY_BIN_DIR .)
+set(QT_DEPLOY_PLUGINS_DIR .)
+qt_generate_deploy_app_script(
+    TARGET qv2ray
+    OUTPUT_SCRIPT qv2ray_deploy_script
+    NO_TRANSLATIONS
+    DEPLOY_TOOL_OPTIONS --force-openssl --openssl-root "${qv2ray_dependencies}")
+install(SCRIPT "${qv2ray_deploy_script}")

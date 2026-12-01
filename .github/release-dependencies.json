@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "xray": {
     "version": "v26.11.9",
     "assets": {
@@ -35,22 +35,9 @@
       }
     }
   },
-  "qv2ray_deps": {
-    "release_id": 23439661,
-    "release_tag": "release",
-    "assets": {
-      "curl-x64-windows.7z": {
-        "asset_id": 34781198,
-        "size": 1524878
-      },
-      "grpc-x64-windows.7z": {
-        "asset_id": 34782566,
-        "size": 119665448
-      },
-      "openssl-x64-windows.7z": {
-        "asset_id": 34781392,
-        "size": 8922788
-      }
-    }
+  "windows_toolchain": {
+    "qt_version": "6.12.1",
+    "qt_architecture": "win64_msvc2022_64",
+    "msvc_toolset": "14.44"
   }
 }

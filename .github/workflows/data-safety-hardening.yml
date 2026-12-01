@@ -12,8 +12,8 @@ concurrency:
 
 jobs:
   linux-tests:
-    name: Qt5 diagnostic regression tests
-    runs-on: ubuntu-22.04
+    name: Qt 6 diagnostic regression tests
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Check out source and recursive submodules
@@ -25,7 +25,7 @@ jobs:
       - name: Verify pinned release inputs
         run: python3 .github/scripts/verify-release-inputs.py
 
-      - name: Install Qt5 and build dependencies
+      - name: Install Qt 6 and build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
@@ -34,20 +34,21 @@ jobs:
             libcurl4-openssl-dev \
             libgrpc++-dev \
             libprotobuf-dev \
-            libqt5svg5-dev \
+            libuv1-dev \
+            qt6-svg-dev \
             ninja-build \
             pkg-config \
             protobuf-compiler \
             protobuf-compiler-grpc \
-            qtbase5-dev \
-            qttools5-dev
+            qt6-base-dev \
+            qt6-base-dev-tools
 
       - name: Configure
         run: |
           cmake -S . -B build -GNinja \
             -DBUILD_TESTING=ON \
             -DCMAKE_BUILD_TYPE=Release \
-            -DQV2RAY_AUTO_DEPLOY=OFF
+            -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON
 
       - name: Build application and supported regression targets
         shell: bash
@@ -64,7 +65,7 @@ jobs:
           if-no-files-found: error
 
       - name: Run supported regression tests
-        run: ctest --test-dir build --output-on-failure -L unit
+        run: ctest --test-dir build --output-on-failure
 
       - name: Check committed whitespace
         shell: bash

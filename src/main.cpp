@@ -203,18 +203,9 @@ int main(int argc, char *argv[])
     {
         LOG("Force set QT_SCALE_FACTOR to 1.");
         DEBUG("UI", "Original QT_SCALE_FACTOR was:", qEnvironmentVariable("QT_SCALE_FACTOR"));
+        qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
         qputenv("QT_SCALE_FACTOR", "1");
     }
-    else
-    {
-        DEBUG("High DPI scaling is enabled.");
-        QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-        QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-#endif
-    }
-
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
 
     Qv2rayApplication app(argc, argv);
 #ifndef Q_OS_WIN
