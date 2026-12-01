@@ -56,11 +56,14 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
 
     setupUi(this);
 #ifdef Q_OS_WIN
-    loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
+    auto *loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
     loopbackButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     loopbackButton->setAutoDefault(false);
     loopbackButton->setAccessibleName(tr("Manage AppContainer Loopback Exemptions"));
     loopbackButton->setToolTip(tr("Allow Windows Store apps to reach the local system proxy."));
+    formLayout_9->insertRow(3, tr("AppContainer Loopback"), loopbackButton);
+    QWidget::setTabOrder(setSysProxyCB, loopbackButton);
+    QWidget::setTabOrder(loopbackButton, exitByCloseEventCB);
     connect(loopbackButton, &QPushButton::clicked, this, [this] {
         AppContainerLoopbackDialog dialog(this);
         dialog.exec();
