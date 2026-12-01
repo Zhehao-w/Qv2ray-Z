@@ -138,6 +138,7 @@ try {
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    $start.Environment['QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES'] = '1'
     foreach ($name in @('QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'OPENSSL_CONF', 'OPENSSL_MODULES')) {
         [void]$start.Environment.Remove($name)
     }
