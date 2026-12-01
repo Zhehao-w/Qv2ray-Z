@@ -85,6 +85,20 @@ TEST_CASE("Atomic text writes report success and failure truthfully")
     REQUIRE_FALSE(StringToFile("must fail", directoryTarget));
 }
 
+TEST_CASE("Text files preserve UTF-8 and recover from malformed input")
+{
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    const auto path = QDir(root.path()).filePath(QStringLiteral("配置.json"));
+    const auto content = QStringLiteral("{\"name\":\"连接\"}");
+    writeBytes(path, QByteArray::fromHex("efbbbf") + content.toUtf8());
+    REQUIRE(StringFromFile(path) == content);
+
+    const auto malformed = QByteArray("truncated ") + QByteArray::fromHex("e4b8");
+    writeBytes(path, malformed);
+    REQUIRE(StringFromFile(path) == QString::fromUtf8(malformed));
+}
+
 TEST_CASE("Strict JSON object reads distinguish missing invalid and valid metadata")
 {
     QTemporaryDir temporaryRoot;

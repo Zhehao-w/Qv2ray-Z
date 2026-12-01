@@ -28,7 +28,7 @@ def fail(message: str) -> None:
 
 manifest_text = MANIFEST_PATH.read_text(encoding="utf-8")
 manifest = json.loads(manifest_text)
-if manifest.get("schema_version") != 3:
+if manifest.get("schema_version") != 2:
     fail("unsupported release dependency manifest schema")
 if "latest" in manifest_text.lower():
     fail("release dependency manifest must not contain floating latest references")

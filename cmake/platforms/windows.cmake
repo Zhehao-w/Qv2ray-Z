@@ -23,5 +23,5 @@ qt_generate_deploy_app_script(
     TARGET qv2ray
     OUTPUT_SCRIPT qv2ray_deploy_script
     NO_TRANSLATIONS
-    DEPLOY_TOOL_OPTIONS --force-openssl --openssl-root "${qv2ray_dependencies}")
+    DEPLOY_TOOL_OPTIONS --force-openssl)
 install(SCRIPT "${qv2ray_deploy_script}")
