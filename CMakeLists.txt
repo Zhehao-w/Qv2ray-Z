@@ -237,6 +237,11 @@ add_library(qv2ray_ui OBJECT ${QV2RAY_UI_SOURCES} ${QV2RAY_PLATFORM_SOURCES} ${Q
 target_include_directories(qv2ray_ui PUBLIC ${QNODEEDITOR_INCLUDE_PATH})
 target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib ${QNODEEDITOR_LIBRARY} ${QV2RAY_PLATFORM_LIBS} ${QV2RAY_QRENCODE_LIBRARY})
 
+if(MSVC)
+    target_precompile_headers(qv2ray_baselib PRIVATE <QtCore>)
+    target_precompile_headers(qv2ray_ui PRIVATE <QtCore>)
+endif()
+
 add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_RC} src/main.cpp)
 target_link_libraries(qv2ray PRIVATE qv2ray_ui)
 if(WIN32)

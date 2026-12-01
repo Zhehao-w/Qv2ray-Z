@@ -92,9 +92,9 @@ namespace Qv2ray::common
 
     QString StringFromFile(QFile &source)
     {
-        bool wasOpened = source.isOpen();
-        if (!wasOpened)
-            source.open(QFile::ReadOnly);
+        const bool wasOpened = source.isOpen();
+        if (!wasOpened && !source.open(QFile::ReadOnly))
+            return {};
         auto byteArray = source.readAll();
         if (!wasOpened)
             source.close();

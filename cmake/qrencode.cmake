@@ -41,6 +41,9 @@ target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
     -DMINOR_VERSION=9
     -DMICRO_VERSION=0
     -DVERSION="0.0.0")
+if(MSVC)
+    target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE HAVE_STRDUP=1 _CRT_NONSTDC_NO_WARNINGS)
+endif()
 target_link_libraries(${QV2RAY_QRENCODE_LIBRARY}
     ${QV_QT_LIBNAME}::Core
     ${QV_QT_LIBNAME}::Gui

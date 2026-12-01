@@ -14,11 +14,11 @@ runs:
         "qt-downloader-ref=$($toolchain.qt_downloader_commit)" >> $env:GITHUB_OUTPUT
         "vcpkg-ref=$((Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline')" >> $env:GITHUB_OUTPUT
 
-    - name: Install MSVC 2022 environment
-      uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-      with:
-        toolset: ${{ steps.toolchain.outputs.msvc-toolset }}
-        arch: x64
+    - name: Initialize the pinned MSVC environment
+      shell: pwsh
+      env:
+        MSVC_TOOLSET: ${{ steps.toolchain.outputs.msvc-toolset }}
+      run: '& ./.github/scripts/initialize-windows-msvc.ps1 -Toolset $env:MSVC_TOOLSET'
 
     - name: Verify the pinned MSVC compiler before building
       shell: pwsh
