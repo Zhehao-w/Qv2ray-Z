@@ -134,10 +134,14 @@ for marker in (
     "git+https://github.com/miurahr/aqtinstall.git@$env:QT_DOWNLOADER_REF",
     "py7zr==1.1.4",
     "python -m aqt install-qt",
-    "x64-windows-release",
+    "install-windows-dependencies.ps1",
 ):
     if marker not in dependencies_action:
         fail(f"the shared Windows dependency action is missing {marker}")
+
+dependencies_script = (ROOT / ".github" / "scripts" / "install-windows-dependencies.ps1").read_text(encoding="utf-8")
+if "x64-windows-release" not in dependencies_script:
+    fail("the Windows dependency installer must use the Release-only triplet")
 
 for marker in (
     "install-pinned-xray-windows.ps1",
@@ -147,7 +151,7 @@ for marker in (
     if marker not in package_action:
         fail(f"the shared Windows action is missing {marker}")
 
-for source in (dependencies_action, package_action, package_script):
+for source in (dependencies_action, dependencies_script, package_action, package_script):
     if "releases/latest" in source or "releases download latest" in source:
         fail("release packaging must not resolve latest dependencies")
 
