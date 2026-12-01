@@ -74,8 +74,10 @@ The maintained configuration paths currently include:
 
 ### Configuration safety
 
-Qv2ray-Z keeps editing and import/export conservative when a configuration contains data the maintained UI does not own:
+Qv2ray-Z preserves configuration data during startup, upgrades, and supported editing and import/export:
 
+- invalid or unsupported profile files are left untouched when startup stops
+- legacy profile upgrades save the new settings, groups, and connection files together
 - unmanaged connection-root and outbound JSON is preserved during supported graphical edits
 - unknown settings, extra server/user entries, and fields not owned by supported single-server editors are preserved instead of being flattened away
 - unknown and nested transport fields are preserved instead of being dropped by typed editor round-trips
@@ -99,8 +101,9 @@ The maintained product intentionally does not expose or generate several histori
 - legacy mKCP Seed
 - legacy SSD (`ssd://`) share-link import
 - obsolete MTProto outbound editor
-- inactive Android and historical Debian / Snap / RPM packaging paths
-- unreachable inbound placeholder editors that were never part of the maintained build
+- external plugin kernels and their Preferences controls
+- retired macOS and Android build paths and historical Debian / Snap / RPM packaging paths
+- unused inbound and certificate editor placeholders
 
 Some old persisted model fields are intentionally retained for backward compatibility and lossless loading. Their presence in the data model does **not** mean they can be newly created, exported, or passed to modern Xray at runtime. Unsupported runtime fields are rejected or stripped at the final runtime boundary rather than silently migrated to unrelated modern features.
 
@@ -131,7 +134,7 @@ TLS verification is enabled by default. A share link that asks to skip it must s
 
 If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, click **Loopback** next to **Groups** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
 
-**Enable All** and **Disable All** apply to every detected AppContainer, including rows hidden by search or filters. Enabling all lets those apps reach local services and reduces their local network isolation. Exemptions without a detected app appear under **Unmatched exemptions**, where you can remove them explicitly.
+**Enable All** and **Disable All** apply to every detected AppContainer, including rows hidden by search or filters. Enabling all lets those apps reach local services and reduces their local network isolation. Exemptions without a detected app appear under **Unmatched exemptions**, where you can remove them explicitly. If Windows cannot read the app list or the exemptions, use **Refresh** before making changes.
 
 Windows may ask for administrator approval when you apply a change. Exemptions take effect immediately and stay in Windows after you disconnect or exit Qv2ray-Z. Use **Refresh** to detect newly installed apps before choosing whether to grant them an exemption.
 
@@ -172,6 +175,8 @@ The tray **Bypass CN Mainland** action and the Preferences checkbox use the same
 The authoritative release target is Windows x64 with Qt 5.15.2 and MSVC 14.2. Windows PR checks and tagged releases share the same build, regression tests, pinned Xray and Geo validation, and package smoke tests. The tagged workflow also creates the release ZIP and checksum and publishes them.
 
 The `routing_ui_safety` suite is enabled for manually dispatched or rerun Windows package checks. Local diagnostic builds can opt in with `-DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON`.
+
+For release changes, update `makespec/VERSION` and add the corresponding file in `docs/release-notes/`. After the commit lands on `dev`, push the matching `vX.Y.Z` tag to publish the Windows ZIP and SHA-256 checksum.
 
 Pinned release metadata covers the official Xray binary, `geoip.dat`, `geosite.dat`, `geoip-only-cn-private.dat`, and the retained Windows dependency archives. The generated `release-manifest.json` records the source commit and verified release inputs used for the package.
 
