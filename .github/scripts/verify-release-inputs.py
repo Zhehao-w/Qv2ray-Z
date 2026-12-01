@@ -18,7 +18,6 @@ SHA_REF = re.compile(r"^[0-9a-f]{40}$")
 USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^\s#'\"]+)", re.MULTILINE)
 GEO_RELEASE = re.compile(r"^\d{12}$")
 
-QT_INTERNAL_ACTION = "jurplel/install-qt-action/action@"
 SETUP_PYTHON_ACTION = "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"
 
 
@@ -121,17 +120,15 @@ for name in ("windows-release.yml", "windows-vless-vision-package.yml"):
     if "uses: ./.github/actions/windows-package" not in text:
         fail(f"{name}: Windows packaging must use the shared action")
 
-if "jurplel/install-qt-action@" in package_action:
-    fail("the outer install-qt-action has nested floating references; use the pinned internal action")
 for marker in (
-    QT_INTERNAL_ACTION,
     SETUP_PYTHON_ACTION,
     "steps.toolchain.outputs.qt-version",
     "steps.toolchain.outputs.msvc-toolset",
     "steps.toolchain.outputs.vcpkg-ref",
     "bootstrap-vcpkg.bat",
-    "aqtversion: '==3.3.0'",
-    "py7zrversion: '==1.1.4'",
+    "aqtinstall==3.3.0",
+    "py7zr==1.1.4",
+    "python -m aqt install-qt",
     "install-pinned-xray-windows.ps1",
     "install-pinned-geo-windows.ps1",
     "package-windows.ps1",

@@ -32,14 +32,35 @@ runs:
         $output | Tee-Object -FilePath verify-release-inputs.log
         if ($verifyExitCode -ne 0) { exit $verifyExitCode }
 
-    - name: Install pinned Qt 6 SDK
-      uses: jurplel/install-qt-action/action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0 internal action
+    - name: Cache pinned Qt 6 SDK
+      id: qt-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        version: ${{ steps.toolchain.outputs.qt-version }}
-        arch: ${{ steps.toolchain.outputs.qt-architecture }}
-        cache: true
-        aqtversion: '==3.3.0'
-        py7zrversion: '==1.1.4'
+        path: ${{ runner.temp }}/qv2ray-qt
+        key: qv2ray-qt-${{ runner.os }}-${{ steps.toolchain.outputs.qt-version }}-${{ steps.toolchain.outputs.qt-architecture }}-aqt3.3.0
+
+    - name: Install pinned Qt 6 SDK
+      shell: pwsh
+      env:
+        QT_SDK_VERSION: ${{ steps.toolchain.outputs.qt-version }}
+        QT_SDK_ARCH: ${{ steps.toolchain.outputs.qt-architecture }}
+      run: |
+        $sdk = Join-Path $env:RUNNER_TEMP 'qv2ray-qt'
+        $kit = Join-Path $sdk "$env:QT_SDK_VERSION/$($env:QT_SDK_ARCH -replace '^win64_', '')"
+        if (-not (Test-Path "$kit/bin/windeployqt.exe")) {
+            python -m pip install 'aqtinstall==3.3.0' 'py7zr==1.1.4'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Qt SDK downloader.' }
+            python -m aqt install-qt windows desktop $env:QT_SDK_VERSION $env:QT_SDK_ARCH `
+                --outputdir $sdk --archives qtbase qtsvg 2>&1 | Tee-Object qt-install.log
+            if ($LASTEXITCODE -ne 0) {
+                $reason = (Get-Content qt-install.log -Tail 16) -join '%0A'
+                Write-Host "::error title=Qt SDK installation::$reason"
+                exit 1
+            }
+        }
+        if (-not (Test-Path "$kit/bin/windeployqt.exe")) { throw "Qt SDK is incomplete at $kit." }
+        "Qt6_ROOT=$kit" >> $env:GITHUB_ENV
+        "$kit/bin" >> $env:GITHUB_PATH
 
     - name: Check out the pinned vcpkg revision
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,14 +95,22 @@ runs:
           -DVCPKG_HOST_TRIPLET=x64-windows `
           -DVCPKG_INSTALLED_DIR="$PWD/build/vcpkg_installed" `
           -DBUILD_TESTING=ON `
-          -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON 2>&1 | Tee-Object configure.log
+        if ($LASTEXITCODE -ne 0) {
+            $reason = (Get-Content configure.log -Tail 20) -join '%0A'
+            Write-Host "::error title=Windows configuration::$reason"
+            exit 1
+        }
 
     - name: Build application and regression targets
       shell: pwsh
       run: |
         cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($LASTEXITCODE -ne 0) {
+            $reason = (Select-String -Path build.log -Pattern 'error (C|LNK)|fatal error' | Select-Object -First 8).Line -join '%0A'
+            Write-Host "::error title=Windows build::$reason"
+            exit 1
+        }
 
     - name: Run configured regression tests
       shell: pwsh

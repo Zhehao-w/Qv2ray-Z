@@ -79,6 +79,8 @@ jobs:
           name: windows-verification-logs
           path: |
             verify-release-inputs.log
+            qt-install.log
+            configure.log
             build.log
             ctest.log
           if-no-files-found: ignore
