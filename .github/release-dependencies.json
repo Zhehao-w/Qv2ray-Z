@@ -38,6 +38,7 @@
   "windows_toolchain": {
     "qt_version": "6.12.1",
     "qt_architecture": "win64_msvc2022_64",
-    "msvc_toolset": "14.44"
+    "msvc_toolset": "14.44",
+    "qt_downloader_commit": "f577008ecefe093928eef96ef44dbe198741b48f"
   }
 }

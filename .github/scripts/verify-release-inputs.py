@@ -73,6 +73,8 @@ if windows.get("qt_architecture") != "win64_msvc2022_64":
     fail("the Windows Qt SDK must use the MSVC 2022 x64 build")
 if not re.fullmatch(r"14\.\d{2}", windows.get("msvc_toolset", "")):
     fail("the Windows MSVC toolset must be pinned to a minor version")
+if not SHA_REF.fullmatch(windows.get("qt_downloader_commit", "")):
+    fail("the Qt SDK downloader must be pinned to a commit")
 
 vcpkg = json.loads((ROOT / "vcpkg.json").read_text(encoding="utf-8"))
 if not SHA_REF.fullmatch(vcpkg.get("builtin-baseline", "")):
@@ -126,7 +128,7 @@ for marker in (
     "steps.toolchain.outputs.msvc-toolset",
     "steps.toolchain.outputs.vcpkg-ref",
     "bootstrap-vcpkg.bat",
-    "aqtinstall==3.3.0",
+    "git+https://github.com/miurahr/aqtinstall.git@$env:QT_DOWNLOADER_REF",
     "py7zr==1.1.4",
     "python -m aqt install-qt",
     "install-pinned-xray-windows.ps1",

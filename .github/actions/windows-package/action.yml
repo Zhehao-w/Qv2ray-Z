@@ -11,6 +11,7 @@ runs:
         "qt-version=$($toolchain.qt_version)" >> $env:GITHUB_OUTPUT
         "qt-architecture=$($toolchain.qt_architecture)" >> $env:GITHUB_OUTPUT
         "msvc-toolset=$($toolchain.msvc_toolset)" >> $env:GITHUB_OUTPUT
+        "qt-downloader-ref=$($toolchain.qt_downloader_commit)" >> $env:GITHUB_OUTPUT
         "vcpkg-ref=$((Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline')" >> $env:GITHUB_OUTPUT
 
     - name: Install MSVC 2022 environment
@@ -37,18 +38,20 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qv2ray-qt
-        key: qv2ray-qt-${{ runner.os }}-${{ steps.toolchain.outputs.qt-version }}-${{ steps.toolchain.outputs.qt-architecture }}-aqt3.3.0
+        key: qv2ray-qt-${{ runner.os }}-${{ steps.toolchain.outputs.qt-version }}-${{ steps.toolchain.outputs.qt-architecture }}-${{ steps.toolchain.outputs.qt-downloader-ref }}
 
     - name: Install pinned Qt 6 SDK
       shell: pwsh
       env:
         QT_SDK_VERSION: ${{ steps.toolchain.outputs.qt-version }}
         QT_SDK_ARCH: ${{ steps.toolchain.outputs.qt-architecture }}
+        QT_DOWNLOADER_REF: ${{ steps.toolchain.outputs.qt-downloader-ref }}
       run: |
         $sdk = Join-Path $env:RUNNER_TEMP 'qv2ray-qt'
         $kit = Join-Path $sdk "$env:QT_SDK_VERSION/$($env:QT_SDK_ARCH -replace '^win64_', '')"
         if (-not (Test-Path "$kit/bin/windeployqt.exe")) {
-            python -m pip install 'aqtinstall==3.3.0' 'py7zr==1.1.4'
+            # Published aqt 3.3.0 predates the Qt 6.11+ SDK repository layout.
+            python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@$env:QT_DOWNLOADER_REF" 'py7zr==1.1.4'
             if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Qt SDK downloader.' }
             python -m aqt install-qt windows desktop $env:QT_SDK_VERSION $env:QT_SDK_ARCH `
                 --outputdir $sdk --archives qtbase qtsvg 2>&1 | Tee-Object qt-install.log
