@@ -1,6 +1,7 @@
 #include "core/CoreUtils.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/connection/Serialization.hpp"
+#include "core/connection/ShareLinkTransport.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "VMessImporter"
@@ -13,6 +14,12 @@ namespace Qv2ray::core::connection
         // From https://github.com/2dust/v2rayN/wiki/分享链接格式说明(ver-2)
         const QString Serialize(const StreamSettingsObject &transfer, const VMessServerObject &server, const QString &alias)
         {
+            if (IsRemovedShareLinkTransport(transfer.network))
+                return "(Unsupported VMess transport)";
+            if (transfer.network == "kcp" && (!transfer.kcpSettings.seed.isEmpty() || HasLegacyKcpHeader(transfer.kcpSettings.header.type)))
+                return "(Unsupported VMess mKCP header/seed)";
+            if (server.users.isEmpty())
+                return QObject::tr("(Empty Users)");
             QJsonObject vmessUriRoot;
             // Constant
             vmessUriRoot["v"] = 2;
@@ -23,7 +30,7 @@ namespace Qv2ray::core::connection
             vmessUriRoot["aid"] = server.users.front().alterId;
             const auto scy = server.users.front().security;
             vmessUriRoot["scy"] = (scy == "aes-128-gcm" || scy == "chacha20-poly1305" || scy == "none" || scy == "zero") ? scy : "auto";
-            vmessUriRoot["net"] = transfer.network == "http" ? "h2" : transfer.network;
+            vmessUriRoot["net"] = transfer.network;
             vmessUriRoot["tls"] = transfer.security == "tls" ? "tls" : "none";
             if (transfer.security == "tls")
             {
@@ -34,16 +41,6 @@ namespace Qv2ray::core::connection
             {
                 vmessUriRoot["type"] = transfer.tcpSettings.header.type;
             }
-            else if (transfer.network == "kcp")
-            {
-                vmessUriRoot["type"] = transfer.kcpSettings.header.type;
-            }
-            else if (transfer.network == "quic")
-            {
-                vmessUriRoot["type"] = transfer.quicSettings.header.type;
-                vmessUriRoot["host"] = transfer.quicSettings.security;
-                vmessUriRoot["path"] = transfer.quicSettings.key;
-            }
             else if (transfer.network == "ws")
             {
                 auto x = transfer.wsSettings.headers;
@@ -53,11 +50,6 @@ namespace Qv2ray::core::connection
                 //
                 vmessUriRoot["host"] = realHost;
                 vmessUriRoot["path"] = transfer.wsSettings.path;
-            }
-            else if (transfer.network == "h2" || transfer.network == "http")
-            {
-                vmessUriRoot["host"] = transfer.httpSettings.host.join(",");
-                vmessUriRoot["path"] = transfer.httpSettings.path;
             }
             else if (transfer.network == "grpc")
             {
@@ -77,7 +69,6 @@ namespace Qv2ray::core::connection
         // This generates global config containing only one outbound....
         CONFIGROOT Deserialize(const QString &vmessStr, QString *alias, QString *errMessage)
         {
-#define default CONFIGROOT()
             QString vmess = vmessStr;
 
             if (vmess.trimmed() != vmess)
@@ -92,31 +83,41 @@ namespace Qv2ray::core::connection
             if (!vmess.toLower().startsWith("vmess://"))
             {
                 *errMessage = QObject::tr("VMess string should start with 'vmess://'");
-                return default;
+                return CONFIGROOT{};
             }
 
             const auto b64Str = vmess.mid(8, vmess.length() - 8);
             if (b64Str.isEmpty())
             {
                 *errMessage = QObject::tr("VMess string should be a valid base64 string");
-                return default;
+                return CONFIGROOT{};
             }
 
-            auto vmessString = SafeBase64Decode(b64Str);
-            auto jsonErr = VerifyJsonString(vmessString);
-
-            if (!jsonErr.isEmpty())
+            QJsonParseError parseError;
+            const auto document = QJsonDocument::fromJson(SafeBase64Decode(b64Str).toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError)
             {
-                *errMessage = jsonErr;
-                return default;
+                *errMessage = parseError.errorString();
+                return CONFIGROOT{};
             }
-
-            auto vmessConf = JsonFromString(vmessString);
-
+            auto vmessConf = document.object();
             if (vmessConf.isEmpty())
             {
                 *errMessage = QObject::tr("JSON should not be empty");
-                return default;
+                return CONFIGROOT{};
+            }
+
+            const auto requestedNetwork = vmessConf.value("net").toVariant().toString();
+            if (IsRemovedShareLinkTransport(requestedNetwork))
+            {
+                *errMessage = QObject::tr("Unsupported VMess transport: %1").arg(requestedNetwork);
+                return CONFIGROOT{};
+            }
+            if (requestedNetwork == "kcp")
+            {
+                *errMessage = LegacyKcpLinkError("VMess", vmessConf.contains("seed"), vmessConf.value("type").toVariant().toString());
+                if (!errMessage->isEmpty())
+                    return CONFIGROOT{};
             }
 
             // --------------------------------------------------------------------------------------
@@ -162,7 +163,7 @@ namespace Qv2ray::core::connection
             if (!vmessConf.contains("v"))
             {
                 LOG("Detected deprecated vmess v1. Trying to upgrade...");
-                if (const auto network = vmessConf["net"].toString(); network == "ws" || network == "h2")
+                if (const auto network = vmessConf["net"].toString(); network == "ws")
                 {
                     const QStringList hostComponents = vmessConf["host"].toString().replace(" ", "").split(";");
                     if (const auto nParts = hostComponents.length(); nParts == 1)
@@ -193,35 +194,14 @@ namespace Qv2ray::core::connection
                                            << "none"                                                                                    //
                                            << "zero");                                                                                  //
                                                                                                                                         //
-                __vmess_checker__func(type, << "none"                                                                                   //
-                                            << "http"                                                                                   //
-                                            << "srtp"                                                                                   //
-                                            << "utp"                                                                                    //
-                                            << "wechat-video");                                                                         //
-                                                                                                                                        //
-                __vmess_checker__func(net, << "tcp"                                                                                     //
-                                           << "http"                                                                                    //
-                                           << "h2"                                                                                      //
-                                           << "ws"                                                                                      //
-                                           << "kcp"                                                                                     //
-                                           << "quic"                                                                                    //
-                                           << "grpc");                                                                                  //
-                                                                                                                                        //
+                __vmess_checker__func(type, << "none" << "http");
+                net = IsVMessShareLinkTransport(requestedNetwork) ? requestedNetwork : QStringLiteral("tcp");
+
                 __vmess_checker__func(tls, << "none"                                                                                    //
                                            << "tls");                                                                                   //
                                                                                                                                         //
-                path = vmessConf.contains("path") ? vmessConf["path"].toVariant().toString() : (net == "quic" ? "" : "/");
-                host = vmessConf.contains("host") ? vmessConf["host"].toVariant().toString() : (net == "quic" ? "none" : "");
-            }
-
-            // Respect connection type rather than obfs type
-            if (QStringList{ "srtp", "utp", "wechat-video" }.contains(type)) //
-            {                                                                //
-                if (net != "quic" && net != "kcp")                           //
-                {                                                            //
-                    LOG("Reset obfs settings from " + type + " to none");    //
-                    type = "none";                                           //
-                } //
+                path = vmessConf.contains("path") ? vmessConf["path"].toVariant().toString() : "/";
+                host = vmessConf.contains("host") ? vmessConf["host"].toVariant().toString() : "";
             }
 
             port = vmessConf["port"].toVariant().toInt();
@@ -248,34 +228,11 @@ namespace Qv2ray::core::connection
             {
                 streaming.tcpSettings.header.type = type;
             }
-            else if (net == "http" || net == "h2")
-            {
-                // Fill hosts for HTTP
-                for (const auto &_host : host.split(','))
-                {
-                    if (!_host.isEmpty())
-                    {
-                        streaming.httpSettings.host << _host.trimmed();
-                    }
-                }
-
-                streaming.httpSettings.path = path;
-            }
             else if (net == "ws")
             {
                 if (!host.isEmpty())
                     streaming.wsSettings.headers["Host"] = host;
                 streaming.wsSettings.path = path;
-            }
-            else if (net == "kcp")
-            {
-                streaming.kcpSettings.header.type = type;
-            }
-            else if (net == "quic")
-            {
-                streaming.quicSettings.security = host;
-                streaming.quicSettings.header.type = type;
-                streaming.quicSettings.key = path;
             }
             else if (net == "grpc")
             {
@@ -290,10 +247,6 @@ namespace Qv2ray::core::connection
                 streaming.tlsSettings.serverName = sni;
             }
             //
-            // Network type
-            // NOTE(DuckSoft): Damn vmess:// just don't write 'http' properly
-            if (net == "h2")
-                net = "http";
             streaming.network = net;
             //
             // VMess root config
@@ -304,7 +257,6 @@ namespace Qv2ray::core::connection
             // If previous alias is empty, just the PS is needed, else, append a "_"
             *alias = alias->trimmed().isEmpty() ? ps : *alias + "_" + ps;
             return root;
-#undef default
         }
     } // namespace serialization::vmess
 } // namespace Qv2ray::core::connection

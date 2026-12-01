@@ -2,10 +2,6 @@
 
 #include "base/Qv2rayBase.hpp"
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-#include <QStringConverter>
-#endif
-
 #define QV_MODULE_NAME "Utils"
 
 namespace
@@ -100,17 +96,6 @@ namespace Qv2ray::common
         auto byteArray = source.readAll();
         if (!wasOpened)
             source.close();
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        for (const auto &encoding : { QStringDecoder::Utf8, QStringDecoder::Utf16, QStringDecoder::System })
-        {
-            auto converter = QStringDecoder(encoding, QStringConverter::Flag::ConvertInvalidToNull);
-            const auto data = converter(byteArray).data;
-            if (!data.contains('\0'))
-                return data;
-        }
-        Q_ASSERT_X(false, Q_FUNC_INFO, "Unsupported File Encoding");
-        return "";
-#else
         QTextCodec *codec = QTextCodec::codecForName("UTF-8");
         QTextCodec::ConverterState state;
         const QString text = codec->toUnicode(byteArray.constData(), byteArray.size(), &state);
@@ -119,7 +104,7 @@ namespace Qv2ray::common
             LOG("Not a valid UTF-8 sequence: " + source.fileName());
         }
         return state.invalidChars > 0 ? byteArray : text;
-#endif
+
     }
 
     bool StringToFile(const QString &text, const QString &targetpath)
@@ -165,7 +150,10 @@ namespace Qv2ray::common
             return { JsonObjectFileStatus::Invalid, {}, file.errorString() };
 
         QJsonParseError parseError;
-        const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
+        const auto bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError)
+            return { JsonObjectFileStatus::Invalid, {}, file.errorString() };
+        const auto document = QJsonDocument::fromJson(bytes, &parseError);
         if (parseError.error != QJsonParseError::NoError)
             return { JsonObjectFileStatus::Invalid, {}, parseError.errorString() };
 

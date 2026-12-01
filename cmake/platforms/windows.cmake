@@ -12,12 +12,7 @@ set(APPS "\${CMAKE_INSTALL_PREFIX}/Qv2ray-Z.exe")
 include(cmake/deployment.cmake)
 
 if(QV2RAY_AUTO_DEPLOY)
-    if(QV2RAY_QT6)
-        set(QV2RAY_QtX_DIR ${Qt6_DIR})
-    else()
-        set(QV2RAY_QtX_DIR ${Qt5_DIR})
-    endif()
     add_custom_command(TARGET qv2ray
         POST_BUILD
-        COMMAND ${QV2RAY_QtX_DIR}/../../../bin/windeployqt ${CMAKE_BINARY_DIR}/Qv2ray-Z.exe --compiler-runtime --no-translations --verbose 2 --dir ${CMAKE_BINARY_DIR}/winqt/)
+        COMMAND ${Qt5_DIR}/../../../bin/windeployqt "$<TARGET_FILE:qv2ray>" --compiler-runtime --no-translations --verbose 2 --dir ${CMAKE_BINARY_DIR}/winqt/)
 endif()

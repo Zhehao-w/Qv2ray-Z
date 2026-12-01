@@ -1,7 +1,6 @@
 #include "3rdparty/QJsonStruct/QJsonIO.hpp"
 #include "Common.hpp"
 #include "src/core/connection/Serialization.hpp"
-#define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 using namespace Qv2ray::core::connection::serialization;
 

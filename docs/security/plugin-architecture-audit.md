@@ -46,7 +46,7 @@ The following items remain because they are active compile-time APIs or persiste
 1. `QvPluginHost`, plugin-interface types, and several paths/APIs still use historical plugin naming even though their runtime role is now internal component dispatch.
 2. `QV2RAY_PLUGIN_SETTINGS_DIR` and `plugin_settings/` remain the settings location for the built-in components. Renaming that persistent path would require an explicit migration and is not part of this cleanup.
 3. The pinned `src/plugin-interface` dependency remains because protocol/subscription implementations still consume its active compile-time contracts.
-4. `Qv2rayConfig_Plugin` remains because `v2rayIntegration` and `portAllocationStart` are still active kernel settings despite the historical struct name.
+4. The built-in components provide protocol editing, link serialization, and subscription parsing. The former plugin kernel and event dispatch paths have been removed. Legacy `pluginConfig` keys are ignored on load.
 
 Renaming active/persistent structures should be handled separately and only with an explicit compatibility plan.
 

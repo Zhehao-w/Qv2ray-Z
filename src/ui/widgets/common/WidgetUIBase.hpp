@@ -1,6 +1,5 @@
 #pragma once
 
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
 
 #include <QDialog>
@@ -102,8 +101,6 @@ class QvDialog
     virtual void processCommands(QString command, QStringList commands, QMap<QString, QString> args) = 0;
 
   protected:
-    virtual QvMessageBusSlotDecl = 0;
-    virtual void updateColorScheme() = 0;
     void showEvent(QShowEvent *event) override
     {
         QWidget::showEvent(event);

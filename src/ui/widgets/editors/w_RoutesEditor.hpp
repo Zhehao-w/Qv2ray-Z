@@ -2,7 +2,6 @@
 
 #include "base/Qv2rayBase.hpp"
 #include "base/models/QvComplexConfigModels.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui_w_RoutesEditor.h"
 #include "utils/QvHelpers.hpp"
@@ -39,8 +38,7 @@ class RouteEditor
     void processCommands(QString, QStringList, QMap<QString, QString>) override{};
 
   private:
-    void updateColorScheme() override;
-    QvMessageBusSlotDecl override;
+    void updateColorScheme();
 
   private slots:
     void on_addBalancerBtn_clicked();

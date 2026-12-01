@@ -9,18 +9,6 @@ ChainSha256Editor::ChainSha256Editor(QWidget *parent, const QList<QString> &chai
 {
     setupUi(this);
     chainSha256Edit->setPlainText(chain.join("\r\n"));
-    QvMessageBusConnect(ChainSha256Editor);
-}
-
-QvMessageBusSlotImpl(ChainSha256Editor)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        case UPDATE_COLORSCHEME: break;
-    }
 }
 
 void ChainSha256Editor::accept()

@@ -161,40 +161,6 @@ namespace Qv2ray::components::plugins
         clearPlugins();
     }
 
-    // ================== BEGIN SEND EVENTS ==================
-    void QvPluginHost::SendEvent(const Events::ConnectionStats::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_ConnectionStats(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::Connectivity::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_Connectivity(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::ConnectionEntry::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_ConnectionEntry(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::SystemProxy::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_SystemProxy(object);
-        }
-    }
-
     const QList<std::tuple<QString, QString, QJsonObject>> QvPluginHost::TryDeserializeShareLink(const QString &sharelink, //
                                                                                                  QString *aliasPrefix,     //
                                                                                                  QString *errMessage,      //

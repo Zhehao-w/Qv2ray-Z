@@ -1,5 +1,7 @@
 #include "w_ImportConfig.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
@@ -24,7 +26,7 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog("ImportWindow
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
 
     setupUi(this);
-    QvMessageBusConnect(ImportConfigWindow);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ImportConfigWindow::updateColorScheme);
     //
     auto defaultItemIndex = 0;
     for (const auto &gid : ConnectionManager->AllGroups())
@@ -39,17 +41,6 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog("ImportWindow
 void ImportConfigWindow::updateColorScheme()
 {
     // Stub
-}
-
-QvMessageBusSlotImpl(ImportConfigWindow)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl;
-    }
 }
 
 ImportConfigWindow::~ImportConfigWindow()

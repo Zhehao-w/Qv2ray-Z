@@ -1,6 +1,7 @@
 #include "core/CoreUtils.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/connection/Serialization.hpp"
+#include "core/connection/ShareLinkTransport.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QByteArray>
@@ -131,8 +132,7 @@ namespace Qv2ray::core::connection
             // its compatibility alias. Keep Qv2ray storage and share links on
             // `tcp`, while accepting either spelling on import.
             const auto type = linkType == "raw" ? QStringLiteral("tcp") : linkType;
-            const static QStringList supportedTransports{ "tcp", "http", "ws", "kcp", "quic", "grpc", "xhttp" };
-            if (!supportedTransports.contains(type))
+            if (!IsVLESSShareLinkTransport(type))
             {
                 *errMessage = QObject::tr("Unsupported VLESS transport: %1").arg(type);
                 return CONFIGROOT();
@@ -148,28 +148,9 @@ namespace Qv2ray::core::connection
             // type-wise settings
             if (type == "kcp")
             {
-                const auto hasSeed = query.hasQueryItem("seed");
-                if (hasSeed)
-                    QJsonIO::SetValue(stream, query.queryItemValue("seed"), { "kcpSettings", "seed" });
-
-                const auto hasHeaderType = query.hasQueryItem("headerType");
-                const auto headerType = hasHeaderType ? query.queryItemValue("headerType") : "none";
-                if (headerType != "none")
-                    QJsonIO::SetValue(stream, headerType, { "kcpSettings", "header", "type" });
-            }
-            else if (type == "http")
-            {
-                const auto hasPath = query.hasQueryItem("path");
-                const auto path = hasPath ? QUrl::fromPercentEncoding(query.queryItemValue("path").toUtf8()) : "/";
-                if (path != "/")
-                    QJsonIO::SetValue(stream, path, { "httpSettings", "path" });
-
-                const auto hasHost = query.hasQueryItem("host");
-                if (hasHost)
-                {
-                    const auto hosts = QJsonArray::fromStringList(query.queryItemValue("host").split(","));
-                    QJsonIO::SetValue(stream, hosts, { "httpSettings", "host" });
-                }
+                *errMessage = LegacyKcpLinkError("VLESS", query.hasQueryItem("seed"), query.queryItemValue("headerType"));
+                if (!errMessage->isEmpty())
+                    return CONFIGROOT{};
             }
             else if (type == "ws")
             {
@@ -183,26 +164,6 @@ namespace Qv2ray::core::connection
                 {
                     QJsonIO::SetValue(stream, query.queryItemValue("host"), { "wsSettings", "headers", "Host" });
                 }
-            }
-            else if (type == "quic")
-            {
-                const auto hasQuicSecurity = query.hasQueryItem("quicSecurity");
-                if (hasQuicSecurity)
-                {
-                    const auto quicSecurity = query.queryItemValue("quicSecurity");
-                    QJsonIO::SetValue(stream, quicSecurity, { "quicSettings", "security" });
-
-                    if (quicSecurity != "none")
-                    {
-                        const auto key = query.queryItemValue("key");
-                        QJsonIO::SetValue(stream, key, { "quicSettings", "key" });
-                    }
-                }
-
-                const auto hasHeaderType = query.hasQueryItem("headerType");
-                const auto headerType = hasHeaderType ? query.queryItemValue("headerType") : "none";
-                if (headerType != "none")
-                    QJsonIO::SetValue(stream, headerType, { "quicSettings", "header", "type" });
             }
             else if (type == "grpc")
             {

@@ -6,21 +6,10 @@
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/QvHelpers.hpp"
 
-#ifndef QV2RAY_NO_SINGLEAPPLICATON
-#ifdef Q_OS_ANDROID
-// No SingleApplication on Android platform
-#define QV2RAY_NO_SINGLEAPPLICATON
-#elif QV2RAY_WORKAROUND_MACOS_MEMLOCK
-// No SingleApplication on macOS locking error
-#define QV2RAY_NO_SINGLEAPPLICATON
-#endif
-#endif
-
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
 
-#ifdef QV2RAY_GUI
 #include <QApplication>
 #include <QMessageBox>
 const static inline QMap<MessageOpt, QMessageBox::StandardButton> MessageBoxButtonMap //
@@ -29,9 +18,6 @@ const static inline QMap<MessageOpt, QMessageBox::StandardButton> MessageBoxButt
         { Yes, QMessageBox::Yes },
         { Cancel, QMessageBox::Cancel },
         { Ignore, QMessageBox::Ignore } };
-#else
-#include <QCoreApplication>
-#endif
 
 #ifndef QV2RAY_NO_SINGLEAPPLICATON
 #include <SingleApplication>

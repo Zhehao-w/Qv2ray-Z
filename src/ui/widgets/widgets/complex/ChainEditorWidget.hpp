@@ -1,6 +1,5 @@
 #pragma once
 
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui_ChainEditorWidget.h"
 
@@ -45,11 +44,9 @@ class ChainEditorWidget
 
   private:
     void BeginEditChain(const QString &chain);
-    void updateColorScheme(){};
     void ShowChainLinkedList();
     std::tuple<bool, QString, QStringList> VerifyChainLinkedList(const QUuid &ignoredConnectionId);
     void TrySaveChainOutboudData(const QUuid &ignoredConnectionId = QUuid());
-    QvMessageBusSlotDecl;
 
   private:
     bool connectionSignalBlocked = false;

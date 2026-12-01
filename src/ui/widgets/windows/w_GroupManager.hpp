@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui_w_GroupManager.h"
 
@@ -35,7 +34,6 @@ class GroupManager
     }
 
   private:
-    QvMessageBusSlotDecl override;
   private slots:
     void on_addGroupButton_clicked();
     void on_updateButton_clicked();
@@ -60,7 +58,7 @@ class GroupManager
     void on_subscriptionTypeCB_currentIndexChanged(int arg1);
 
   private:
-    void updateColorScheme() override;
+    void updateColorScheme();
     void reloadConnectionsList(const GroupId &group);
     void onRCMActionTriggered_Move();
     void onRCMActionTriggered_Copy();

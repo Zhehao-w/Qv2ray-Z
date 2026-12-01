@@ -1,5 +1,7 @@
 #include "Hysteria2Config.hpp"
 
+#include "TlsCertificatePin.hpp"
+
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QMap>
@@ -12,11 +14,6 @@ namespace Qv2ray::base::hysteria2
 {
     namespace
     {
-        QString PinHex(QString pin)
-        {
-            return pin.trimmed().remove(QLatin1Char(':'));
-        }
-
         int FirstPort(const QString &ports)
         {
             static const QRegularExpression portRange(QStringLiteral("^([0-9]{1,5})(?:-([0-9]{1,5}))?$"));
@@ -125,7 +122,7 @@ namespace Qv2ray::base::hysteria2
         {
             static const QRegularExpression hash(QStringLiteral("^[0-9a-fA-F]{64}$"));
             for (const auto &pin : profile.certificatePin.split(QLatin1Char(',')))
-                if (!hash.match(PinHex(pin)).hasMatch())
+                if (!hash.match(tls::NormalizeCertificatePin(pin)).hasMatch())
                     return QCoreApplication::translate("Hysteria2", "A certificate pin must contain a 64-digit hexadecimal SHA-256 fingerprint.");
         }
         return {};
@@ -257,7 +254,7 @@ namespace Qv2ray::base::hysteria2
         *error = ValidationError(profile);
         if (!error->isEmpty())
             return {};
-        profile.certificatePin = PinHex(profile.certificatePin);
+        profile.certificatePin = tls::NormalizeCertificatePin(profile.certificatePin);
 
         const auto fragment = uri.fragment(QUrl::FullyDecoded);
         if (!fragment.isEmpty())
@@ -292,7 +289,7 @@ namespace Qv2ray::base::hysteria2
             query.addQueryItem("sni", profile.serverName);
         if (!profile.certificatePin.isEmpty())
         {
-            query.addQueryItem("pinSHA256", PinHex(profile.certificatePin));
+            query.addQueryItem("pinSHA256", tls::NormalizeCertificatePin(profile.certificatePin));
             query.addQueryItem("insecure", "1");
         }
         if (!profile.salamanderPassword.isEmpty())

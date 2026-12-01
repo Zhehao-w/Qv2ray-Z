@@ -53,5 +53,6 @@ class AppContainerLoopbackDialog final : public QDialog
     QSet<QString> exemptSids;
     QSet<QString> detectedSids;
     bool busy = false;
+    bool inventoryKnown = false;
     bool stateKnown = false;
 };

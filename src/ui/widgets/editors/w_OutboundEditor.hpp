@@ -2,7 +2,6 @@
 #include "base/Qv2rayBase.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "core/connection/OutboundEditorPersistence.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/widgets/StreamSettingsWidget.hpp"
 #include "ui_w_OutboundEditor.h"
 
@@ -26,7 +25,6 @@ class OutboundEditor
 
   private:
     explicit OutboundEditor(QWidget *parent = nullptr);
-    QvMessageBusSlotDecl;
 
   private slots:
     void on_ipLineEdit_textEdited(const QString &arg1);

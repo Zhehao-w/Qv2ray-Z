@@ -1,13 +1,10 @@
 #include "Qv2rayPlatformApplication.hpp"
 
+#include "components/plugins/QvPluginHost.hpp"
 #include "components/proxy/QvProxyConfigurator.hpp"
 #include "components/proxy/ProxyStateSafety.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/WindowsCommandLine.hpp"
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-#include <QSessionManager>
-#endif
 
 #include <QFile>
 #include <QSslSocket>
@@ -90,11 +87,8 @@ bool Qv2rayPlatformApplication::Initialize()
     }
 #endif
 
-#ifdef QV2RAY_GUI
 #ifdef Q_OS_LINUX
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     setFallbackSessionManagementEnabled(false);
-#endif
 #endif
 
 #ifdef Q_OS_WIN
@@ -104,7 +98,6 @@ bool Qv2rayPlatformApplication::Initialize()
     font.setPointSize(9);
     font.setFamily("Microsoft YaHei");
     setFont(font);
-#endif
 #endif
 
     if (!LocateConfiguration())
@@ -210,7 +203,6 @@ Qv2rayExitReason Qv2rayPlatformApplication::RunQv2ray()
     // succeeded and all state managers exist. Initialization failures and
     // secondary instances therefore cannot enter normal shutdown persistence.
     connect(this, &Qv2rayPlatformApplication::aboutToQuit, this, &Qv2rayPlatformApplication::quitInternal);
-#ifdef QV2RAY_GUI
 #ifdef Q_OS_LINUX
     connect(this, &QGuiApplication::commitDataRequest, [] {
         RouteManager->SaveRoutes();
@@ -218,7 +210,6 @@ Qv2rayExitReason Qv2rayPlatformApplication::RunQv2ray()
         PluginHost->SavePluginSettings();
         SaveGlobalSettings();
     });
-#endif
 #endif
 
     return runQv2rayInternal();
@@ -255,10 +246,6 @@ bool Qv2rayPlatformApplication::parseCommandLine(QString *errorMessage, bool *ca
     QStringList filteredArgs;
     for (const auto &arg : arguments())
     {
-#ifdef Q_OS_MACOS
-        if (arg.contains("-psn"))
-            continue;
-#endif
         filteredArgs << arg;
     }
     QCommandLineParser parser;

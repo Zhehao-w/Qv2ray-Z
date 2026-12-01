@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui_w_PreferencesWindow.h"
 
@@ -82,8 +81,6 @@ class PreferencesWindow
 #ifdef Q_OS_WIN
     QPushButton *loopbackButton;
 #endif
-    void updateColorScheme() override{};
-    QvMessageBusSlotDecl override;
 
   private slots:
     void on_buttonBox_accepted();
@@ -127,8 +124,6 @@ class PreferencesWindow
     void on_maxLogLinesSB_valueChanged(int arg1);
     void on_enableAPI_stateChanged(int arg1);
     void on_startWithLoginCB_stateChanged(int arg1);
-    void on_pluginKernelV2RayIntegrationCB_stateChanged(int arg1);
-    void on_pluginKernelPortAllocateCB_valueChanged(int arg1);
     void on_qvProxyAddressTxt_textEdited(const QString &arg1);
     void on_qvProxyTypeCombo_currentTextChanged(const QString &arg1);
     void on_qvProxyPortCB_valueChanged(int arg1);

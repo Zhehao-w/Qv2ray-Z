@@ -1,6 +1,5 @@
 #pragma once
 #include "ui/common/LogHighlighter.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/common/speedchart/speedwidget.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/models/ConnectionModelHelper.hpp"
@@ -16,7 +15,6 @@
 
 namespace Qv2rayPlugin
 {
-    class QvPluginMainWindowWidget;
 }
 
 class MainWindow
@@ -36,7 +34,6 @@ class MainWindow
     void RestartConnection() const;
 
   private:
-    QvMessageBusSlotDecl;
   private slots:
     void on_activatedTray(QSystemTrayIcon::ActivationReason reason);
     void on_preferencesBtn_clicked();
@@ -103,7 +100,6 @@ class MainWindow
     void OnLogScrollbarValueChanged(int value);
     //
     void UpdateActionTranslations();
-    void OnPluginButtonClicked();
     void EnsureBypassCNTrayToggle()
     {
         if (!property("bypassCNTrayToggleConfigured").toBool())
@@ -232,7 +228,6 @@ class MainWindow
     //
     void updateColorScheme();
     //
-    QList<Qv2rayPlugin::QvPluginMainWindowWidget *> pluginWidgets;
     //
     Qv2ray::ui::widgets::models::ConnectionListHelper *modelHelper;
 };

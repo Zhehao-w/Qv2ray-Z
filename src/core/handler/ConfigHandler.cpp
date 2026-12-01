@@ -231,7 +231,6 @@ namespace Qv2ray::core::handler
         CheckValidId(id.connectionId, nothing);
         connections[id.connectionId].stats.Clear();
         emit OnStatsAvailable(id, {});
-        PluginHost->SendEvent({ GetDisplayName(id.connectionId), 0, 0, 0, 0 });
     }
 
     const QList<GroupId> QvConfigHandler::GetConnectionContainedIn(const ConnectionId &connId) const
@@ -257,7 +256,6 @@ namespace Qv2ray::core::handler
             return tr("Failed to save connection metadata.");
         }
         emit OnConnectionRenamed(id, originalName, newName);
-        PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, newName, originalName });
         return {};
     }
 
@@ -283,7 +281,6 @@ namespace Qv2ray::core::handler
         const auto oldLastConnectedId = GlobalConfig.lastConnectedId;
         const bool hadRoot = connectionRootCache.contains(id);
         const auto oldRoot = connectionRootCache.value(id);
-        const auto displayName = connections[id].displayName;
 
         const auto removedEntries = groups[gid].connections.removeAll(id);
         connections[id].__qvConnectionRefCount -= removedEntries;
@@ -317,7 +314,6 @@ namespace Qv2ray::core::handler
             return false;
         }
 
-        PluginHost->SendEvent({ Events::ConnectionEntry::RemovedFromGroup, displayName, "" });
         emit OnConnectionRemovedFromGroup({ id, gid });
         return true;
     }
@@ -345,7 +341,6 @@ namespace Qv2ray::core::handler
             return false;
         }
 
-        PluginHost->SendEvent({ Events::ConnectionEntry::LinkedWithGroup, connections[id].displayName, "" });
         emit OnConnectionLinkedWithGroup({ id, newGroupId });
         return true;
     }
@@ -446,7 +441,6 @@ namespace Qv2ray::core::handler
                 GlobalConfig.lastConnectedId.clear();
         }
 
-        const auto deletedName = groups[id].displayName;
         groups.remove(id);
         if (!SaveConnectionConfig())
         {
@@ -463,7 +457,6 @@ namespace Qv2ray::core::handler
             if (newlyLinkedToDefault.contains(conn))
                 emit OnConnectionLinkedWithGroup({ conn, DefaultGroupId });
         }
-        PluginHost->SendEvent({ Events::ConnectionEntry::FullyRemoved, deletedName, "" });
         emit OnGroupDeleted(id, list);
         return {};
     }
@@ -526,7 +519,6 @@ namespace Qv2ray::core::handler
     {
         LOG("Kernel crashed: " + errMessage);
         emit OnDisconnected(id);
-        PluginHost->SendEvent({ GetDisplayName(id.connectionId), QMap<QString, int>{}, Events::Connectivity::Disconnected });
         emit OnKernelCrashed(id, errMessage);
     }
 
@@ -568,7 +560,6 @@ namespace Qv2ray::core::handler
 
         connectionRootCache[id] = root;
         emit OnConnectionModified(id);
-        PluginHost->SendEvent({ Events::ConnectionEntry::Edited, connections[id].displayName, "" });
         if (!skipRestart && kernelHandler->CurrentConnection().connectionId == id)
             RestartConnection();
         return true;
@@ -594,7 +585,6 @@ namespace Qv2ray::core::handler
             return NullGroupId;
         }
 
-        PluginHost->SendEvent({ Events::ConnectionEntry::Created, displayName, "" });
         emit OnGroupCreated(id, displayName);
         return id;
     }
@@ -621,7 +611,6 @@ namespace Qv2ray::core::handler
         }
 
         emit OnGroupRenamed(id, oldName, newName);
-        PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, newName, oldName });
         return {};
     }
 
@@ -1052,24 +1041,19 @@ namespace Qv2ray::core::handler
             if (plan.isNew)
             {
                 emit OnConnectionCreated({ plan.id, id }, plan.alias);
-                PluginHost->SendEvent({ Events::ConnectionEntry::Created, plan.alias, "" });
             }
             else
             {
                 if (plan.rename)
                 {
                     emit OnConnectionRenamed(plan.id, plan.oldName, plan.alias);
-                    PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, plan.alias, plan.oldName });
                 }
                 emit OnConnectionModified(plan.id);
-                PluginHost->SendEvent({ Events::ConnectionEntry::Edited, connections[plan.id].displayName, "" });
             }
         }
 
         for (const auto &connectionId : membership.removed)
         {
-            const auto oldName = oldConnections.value(connectionId).displayName;
-            PluginHost->SendEvent({ Events::ConnectionEntry::RemovedFromGroup, oldName, "" });
             emit OnConnectionRemovedFromGroup({ connectionId, id });
         }
 
@@ -1092,11 +1076,6 @@ namespace Qv2ray::core::handler
         }
 
         emit OnStatsAvailable(id, result);
-        PluginHost->SendEvent({ GetDisplayName(cid),
-                                result[CurrentStatAPIType].first.first,
-                                result[CurrentStatAPIType].first.second,
-                                result[CurrentStatAPIType].second.first,
-                                result[CurrentStatAPIType].second.second });
     }
 
     const ConnectionGroupPair QvConfigHandler::CreateConnection(const CONFIGROOT &root, const QString &displayName, const GroupId &groupId,
@@ -1145,7 +1124,6 @@ namespace Qv2ray::core::handler
         }
 
         emit OnConnectionCreated({ newId, groupId }, displayName);
-        PluginHost->SendEvent({ Events::ConnectionEntry::Created, displayName, "" });
         return { newId, groupId };
     }
 

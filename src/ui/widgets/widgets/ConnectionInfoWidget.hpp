@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/handler/ConfigHandler.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui_ConnectionInfoWidget.h"
 
 #include <QWidget>
@@ -39,7 +38,6 @@ class ConnectionInfoWidget
     void updateColorScheme();
     void setConnectionAction(bool connected);
     void updateConnectionAction();
-    QvMessageBusSlotDecl;
     ConnectionId connectionId = NullConnectionId;
     GroupId groupId = NullGroupId;
 };

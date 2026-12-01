@@ -3,19 +3,37 @@
 // from old to newer versions of Qv2ray.
 //
 
-#include "base/Qv2rayBase.hpp"
+#include "SettingsBackend.hpp"
+
+#include "core/handler/PersistenceTransaction.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "SettingsUpgrade"
 
 #define UPGRADELOG(msg) LOG("[" + QSTRN(fromVersion) + "-" + QSTRN(fromVersion + 1) + "] --> " + msg)
 
-namespace Qv2ray
+namespace Qv2ray::core::config
 {
-    // Private member
-    QJsonObject UpgradeConfig_Inc(int fromVersion, const QJsonObject &original)
+    using namespace Qv2ray::core::handler::data_safety;
+
+    static bool IsFileName(const QString &name)
     {
-        auto root = original;
+        return !name.isEmpty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\') &&
+               !name.contains(':');
+    }
+
+    static QString ReadLegacyNode(const QString &relativePath, QJsonObject &node)
+    {
+        const auto source = ReadJsonObjectFile(QV2RAY_CONFIG_DIR + relativePath);
+        if (source.status != JsonObjectFileStatus::Valid)
+            return QObject::tr("Cannot read legacy node %1: %2").arg(relativePath, source.error);
+        node = source.object;
+        return {};
+    }
+
+    static QString UpgradeConfigStep(int fromVersion, QJsonObject &root, QMap<QString, QJsonObject> &stagedNodes,
+                              QSet<QString> &sources, QList<PersistenceFileMutation> &mutations)
+    {
         switch (fromVersion)
         {
             // Qv2ray version 2, RC 4
@@ -48,113 +66,66 @@ namespace Qv2ray
                 defaultGroup["displayName"] = QObject::tr("Default Group");
                 QString defaultGroupId = "000000000000";
 
-                if (!QDir(QV2RAY_CONNECTIONS_DIR + defaultGroupId).exists())
-                {
-                    QDir().mkpath(QV2RAY_CONNECTIONS_DIR + defaultGroupId);
-                }
-
                 QString autoStartId;
-                UPGRADELOG("Upgrading connections...");
                 QJsonObject rootConnections;
+                const auto autoStart = root.value("autoStartConfig").toObject();
+                const auto rememberNode = [&](const QString &source, const QString &destination, const QJsonObject &node) {
+                    sources.insert(source);
+                    stagedNodes.insert(destination, node);
+                };
 
-                for (auto config : root["configs"].toArray())
+                for (const auto &config : root.value("configs").toArray())
                 {
-                    UPGRADELOG("Migrating: " + config.toString());
-                    //
-                    // MOVE FILES.
-                    // OLD PATH is at QV2RAY_CONFIG_DIR
-                    auto filePath = QV2RAY_CONFIG_DIR + config.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
-                    auto configFile = QFile(filePath);
-                    auto newUuid = GenerateUuid();
-                    DEBUG("Generated new UUID: " + newUuid);
+                    const auto name = config.toString();
+                    if (!IsFileName(name))
+                        return QObject::tr("Invalid legacy connection name: %1").arg(name);
+                    const auto source = name + QV2RAY_CONFIG_FILE_EXTENSION;
+                    QJsonObject node;
+                    if (const auto error = ReadLegacyNode(source, node); !error.isEmpty())
+                        return error;
 
-                    // Check Autostart Id
-                    if (root["autoStartConfig"].toObject()["subscriptionName"].toString().isEmpty())
-                    {
-                        if (root["autoStartConfig"].toObject()["connectionName"].toString() == config.toString())
-                        {
-                            autoStartId = newUuid;
-                        }
-                    }
-
-                    if (configFile.exists())
-                    {
-                        auto newPath = QV2RAY_CONNECTIONS_DIR + defaultGroupId + "/" + newUuid + QV2RAY_CONFIG_FILE_EXTENSION;
-                        configFile.rename(newPath);
-                        UPGRADELOG("Moved: " + filePath + " to " + newPath);
-                    }
-                    else
-                    {
-                        UPGRADELOG("WARNING! This file is not found, possible loss of data!");
-                        continue;
-                    }
-
-                    QJsonObject connectionObject;
-                    connectionObject["displayName"] = config.toString();
-                    defaultGroupConnectionId << newUuid;
-                    DEBUG("Pushed uuid: " + newUuid + " to default group.");
-                    rootConnections[newUuid] = connectionObject;
+                    const auto id = GenerateUuid();
+                    rememberNode(source, "connections/" + defaultGroupId + "/" + id + QV2RAY_CONFIG_FILE_EXTENSION, node);
+                    if (autoStart.value("subscriptionName").toString().isEmpty() && autoStart.value("connectionName") == name)
+                        autoStartId = id;
+                    defaultGroupConnectionId << id;
+                    rootConnections[id] = QJsonObject{ { "displayName", name } };
                 }
 
-                // Upgrading subscriptions.
-                QJsonObject rootSubscriptions = root.take("subscriptions").toObject();
+                const auto oldSubscriptions = root.take("subscriptions").toObject();
                 QJsonObject newSubscriptions;
-
-                for (auto i = 0; i < rootSubscriptions.count(); i++)
+                for (auto entry = oldSubscriptions.constBegin(); entry != oldSubscriptions.constEnd(); ++entry)
                 {
-                    auto key = rootSubscriptions.keys().at(i);
-                    auto value = rootSubscriptions.value(key);
-                    //
-                    UPGRADELOG("Upgrading subscription: " + key);
-                    QString subsUuid = GenerateUuid();
-                    QJsonObject subs;
-                    QStringList subsConnectionIds;
-                    subs["address"] = value["address"].toString();
-                    subs["lastUpdated"] = value["lastUpdated"];
-                    subs["updateInterval"] = value["updateInterval"];
-                    subs["displayName"] = key;
-                    //
-                    auto baseDirPath = QV2RAY_CONFIG_DIR + "/subscriptions/" + key;
-                    auto newDirPath = QV2RAY_CONFIG_DIR + "/subscriptions/" + subsUuid;
-                    QDir newDir(newDirPath);
-
-                    if (!newDir.exists())
+                    const auto &name = entry.key();
+                    if (!IsFileName(name))
+                        return QObject::tr("Invalid legacy subscription name: %1").arg(name);
+                    const auto id = GenerateUuid();
+                    const auto settings = entry.value().toObject();
+                    const auto sourceDirectory = "subscriptions/" + name;
+                    const auto destination = "subscriptions/" + id + "/";
+                    QStringList connectionIds;
+                    for (const auto &fileName : GetFileList(QV2RAY_CONFIG_DIR + sourceDirectory))
                     {
-                        newDir.mkpath(newDirPath);
+                        if (!fileName.endsWith(QV2RAY_CONFIG_FILE_EXTENSION))
+                            continue;
+                        const auto source = sourceDirectory + "/" + fileName;
+                        QJsonObject node;
+                        if (const auto error = ReadLegacyNode(source, node); !error.isEmpty())
+                            return error;
+
+                        const auto connectionId = GenerateUuid();
+                        const auto displayName = fileName.chopped(QString(QV2RAY_CONFIG_FILE_EXTENSION).size());
+                        rememberNode(source, destination + connectionId + QV2RAY_CONFIG_FILE_EXTENSION, node);
+                        connectionIds << connectionId;
+                        rootConnections[connectionId] = QJsonObject{ { "displayName", displayName } };
+                        if (autoStart.value("subscriptionName") == name && autoStart.value("connectionName") == displayName)
+                            autoStartId = connectionId;
                     }
-
-                    // With extensions
-                    auto fileList = GetFileList(baseDirPath);
-
-                    // Copy every file within a subscription.
-                    for (const auto &fileName : fileList)
-                    {
-                        auto subsConnectionId = GenerateUuid();
-                        auto baseFilePath = baseDirPath + "/" + fileName;
-                        auto newFilePath = newDirPath + "/" + subsConnectionId + QV2RAY_CONFIG_FILE_EXTENSION;
-                        //
-                        QJsonObject subsConnection;
-                        subsConnection["displayName"] = fileName.chopped(QString(QV2RAY_CONFIG_FILE_EXTENSION).count());
-                        QFile(baseFilePath).rename(newFilePath);
-                        UPGRADELOG("Moved subscription file from: " + baseFilePath + " to: " + newFilePath);
-                        subsConnectionIds << subsConnectionId;
-                        rootConnections[subsConnectionId] = subsConnection;
-
-                        //
-
-                        // Check Autostart Id
-                        if (root["autoStartConfig"].toObject()["subscriptionName"].toString() == key)
-                        {
-                            if (root["autoStartConfig"].toObject()["connectionName"].toString() == subsConnection["displayName"].toString())
-                            {
-                                autoStartId = subsConnectionId;
-                            }
-                        }
-                    }
-
-                    subs["connections"] = QJsonArray::fromStringList(subsConnectionIds);
-                    newSubscriptions[subsUuid] = subs;
-                    QDir().rmdir(baseDirPath);
+                    newSubscriptions[id] = QJsonObject{ { "address", settings.value("address").toString() },
+                                                       { "lastUpdated", settings.value("lastUpdated") },
+                                                       { "updateInterval", settings.value("updateInterval") },
+                                                       { "displayName", name },
+                                                       { "connections", QJsonArray::fromStringList(connectionIds) } };
                 }
 
                 defaultGroup["connections"] = QJsonArray::fromStringList(defaultGroupConnectionId);
@@ -172,193 +143,98 @@ namespace Qv2ray
             case 9:
             {
                 QJsonObject kernelConfig;
-#ifdef Q_OS_LINUX
-#define _VARNAME_VCOREPATH_ kernelConfig["v2CorePath_linux"]
-#define _VARNAME_VASSETSPATH_ kernelConfig["v2AssetsPath_linux"]
-                UPGRADELOG("Update kernel and assets paths for linux");
-#elif defined(Q_OS_MACOS)
-#define _VARNAME_VCOREPATH_ kernelConfig["v2CorePath_macx"]
-#define _VARNAME_VASSETSPATH_ kernelConfig["v2AssetsPath_macx"]
-                UPGRADELOG("Update kernel and assets paths for macOS");
-#elif defined(Q_OS_WIN)
-#define _VARNAME_VCOREPATH_ kernelConfig["v2CorePath_win"]
-#define _VARNAME_VASSETSPATH_ kernelConfig["v2AssetsPath_win"]
-                UPGRADELOG("Update kernel and assets paths for Windows");
+#ifdef Q_OS_WIN
+                kernelConfig["v2CorePath_win"] = root.value("v2CorePath").toString();
+                kernelConfig["v2AssetsPath_win"] = root.value("v2AssetsPath").toString();
+#else
+                kernelConfig["v2CorePath_linux"] = root.value("v2CorePath").toString();
+                kernelConfig["v2AssetsPath_linux"] = root.value("v2AssetsPath").toString();
 #endif
-                _VARNAME_VCOREPATH_ = root["v2CorePath"].toString();
-                _VARNAME_VASSETSPATH_ = root["v2AssetsPath"].toString();
-                //
                 root["kernelConfig"] = kernelConfig;
-#undef _VARNAME_VCOREPATH_
-#undef _VARNAME_VASSETSPATH_
                 break;
             }
             case 10:
-            {
-                // It's worth that use a seperated config number to notify all users about the deprecation of PAC
-
-                if (root["inboundConfig"].toObject()["pacConfig"].toObject()["enablePAC"].toBool(false))
-                {
-                    QvMessageBoxWarn(
-                        nullptr, QObject::tr("Deprecated"),
-                        QObject::tr("PAC is now deprecated and is not encouraged to be used anymore.") + NEWLINE +
-                            QObject::tr("It will be removed or be provided as a plugin in the future.") + NEWLINE + NEWLINE +
-                            QObject::tr("PAC will still work currently, but please switch to the V2Ray built-in routing as soon as possible."));
-                }
-                else
-                {
-                    UPGRADELOG("It's a wise choice not to use PAC.");
-                }
+                // PAC settings have no equivalent in the current application.
                 break;
-            }
 
-            // Splitted Qv2ray.conf,
             case 11:
             {
-                // Process AutoStartSettings
-                ConnectionGroupPair autoStartIdPair{ ConnectionId{ root["autoStartId"].toString() }, NullGroupId };
-
-                // Process connection entries.
-                //
+                const auto now = static_cast<qint64>(system_clock::to_time_t(system_clock::now()));
+                const auto oldConnections = root.value("connections").toObject();
+                QJsonObject connections;
+                for (auto entry = oldConnections.constBegin(); entry != oldConnections.constEnd(); ++entry)
                 {
-                    // Moved root["connections"] into separated file: $QV2RAY_CONFIG_PATH/connections.json
-                    QDir connectionsDir(QV2RAY_CONNECTIONS_DIR);
-                    if (!connectionsDir.exists())
-                    {
-                        connectionsDir.mkpath(QV2RAY_CONNECTIONS_DIR);
-                    }
-                    const auto connectionsArray = root["connections"].toObject().keys();
-                    QJsonObject newConnectionsArray;
-                    ///
-                    /// Connection.json
-                    /// {
-                    ///     "connections" : [
-                    ///         {ID1, connectionObject 1},
-                    ///         {ID2, connectionObject 2},
-                    ///         {ID3, connectionObject 3},
-                    ///         {ID4, connectionObject 4},
-                    ///      ]
-                    /// }
-                    ///
-                    for (const auto &connectionVal : connectionsArray)
-                    {
-                        // Config file migrations:
-                        // Connection Object:
-                        //      importDate --> creationDate
-                        //      lastUpdatedDate --> now
-                        //
-                        auto connection = root["connections"].toObject()[connectionVal].toObject();
-                        connection["creationDate"] = connection.take("importDate");
-                        connection["lastUpdatedDate"] = (qint64) system_clock::to_time_t(system_clock::now());
-                        UPGRADELOG("Migrating connection: " + connectionVal + " -- " + connection["displayName"].toString());
-                        newConnectionsArray[connectionVal] = connection;
-                    }
-                    QJsonObject ConnectionJsonObject;
-                    root["connections"] = QJsonArray::fromStringList(connectionsArray);
-                    //
-                    // Store Connection.json
-                    StringToFile(JsonToString(newConnectionsArray), QV2RAY_CONFIG_DIR + "connections.json");
-                }
-                // Merged groups and subscriptions. $QV2RAY_GROUPS_PATH + groupId.json
-                {
-                    // Susbcription Object
-                    //      Doesn't exist anymore, convert into normal group Object.
-                    //
-                    QMap<QString, QJsonObject> ConnectionsCache;
-                    QJsonObject allGroupsObject;
-                    const auto subscriptionKeys = root["subscriptions"].toObject().keys();
-                    for (const auto &key : subscriptionKeys)
-                    {
-                        auto aSubscription = root["subscriptions"].toObject()[key].toObject();
-                        QJsonObject subscriptionSettings;
-                        subscriptionSettings["address"] = aSubscription.take("address");
-                        subscriptionSettings["updateInterval"] = aSubscription.take("updateInterval");
-                        aSubscription["lastUpdatedDate"] = (qint64) system_clock::to_time_t(system_clock::now());
-                        aSubscription["creationDate"] = (qint64) system_clock::to_time_t(system_clock::now());
-                        aSubscription["subscriptionOption"] = subscriptionSettings;
-                        UPGRADELOG("Migrating subscription: " + key + " -- " + aSubscription["displayName"].toString());
-                        //
-                        if (autoStartIdPair.groupId != NullGroupId &&
-                            aSubscription["connections"].toArray().contains(autoStartIdPair.connectionId.toString()))
-                        {
-                            autoStartIdPair.groupId = GroupId{ key };
-                        }
-                        //
-                        for (const auto &cid : aSubscription["connections"].toArray())
-                        {
-                            ConnectionsCache[cid.toString()] = JsonFromString(
-                                StringFromFile(QV2RAY_CONFIG_DIR + "subscriptions/" + key + "/" + cid.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
-                        }
-                        //
-                        allGroupsObject[key] = aSubscription;
-                    }
-                    //
-                    root.remove("subscriptions");
-                    //
-                    const auto groupKeys = root["groups"].toObject().keys();
-                    for (const auto &key : groupKeys)
-                    {
-                        // Group Object
-                        //      connections ---> ConnectionID
-                        //      idSubscription ---> if the group is a subscription
-                        //      subscriptionSettings ---> Originally SubscriptionObject
-                        //      creationDate ---> Now
-                        //      lastUpdateDate ---> Now
-                        auto aGroup = root["groups"].toObject()[key].toObject();
-                        aGroup["lastUpdatedDate"] = (qint64) system_clock::to_time_t(system_clock::now());
-                        aGroup["creationDate"] = (qint64) system_clock::to_time_t(system_clock::now());
-                        UPGRADELOG("Migrating group: " + key + " -- " + aGroup["displayName"].toString());
-                        //
-                        if (autoStartIdPair.groupId != NullGroupId &&
-                            aGroup["connections"].toArray().contains(autoStartIdPair.connectionId.toString()))
-                        {
-                            autoStartIdPair.groupId = GroupId{ key };
-                        }
-                        for (const auto &cid : aGroup["connections"].toArray())
-                        {
-                            ConnectionsCache[cid.toString()] = JsonFromString(
-                                StringFromFile(QV2RAY_CONFIG_DIR + "connections/" + key + "/" + cid.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
-                        }
-                        //
-                        allGroupsObject[key] = aGroup;
-                    }
-                    //
-                    StringToFile(JsonToString(allGroupsObject), QV2RAY_CONFIG_DIR + "groups.json");
-                    //
-                    root.remove("groups"); //
-                    UPGRADELOG("Removing unused directory");
-                    QDir(QV2RAY_CONFIG_DIR + "subscriptions/").removeRecursively();
-                    QDir(QV2RAY_CONFIG_DIR + "connections/").removeRecursively();
-                    //
-                    QDir().mkpath(QV2RAY_CONFIG_DIR + "connections/");
-                    //
-                    //
-                    // FileSystem Migrations
-                    //      Move all files in GROUPS / SUBSCRIPTION subfolders into CONNECTIONS.
-                    //      Only Store (connections.json in CONFIG_PATH) and ($groupID.json in GROUP_PATH)
-                    for (const auto &cid : ConnectionsCache.keys())
-                    {
-                        StringToFile(JsonToString(ConnectionsCache[cid]), QV2RAY_CONFIG_DIR + "connections/" + cid + QV2RAY_CONFIG_FILE_EXTENSION);
-                    }
-                    //
+                    auto connection = entry.value().toObject();
+                    connection["creationDate"] = connection.take("importDate");
+                    connection["lastUpdatedDate"] = now;
+                    connections[entry.key()] = connection;
                 }
 
-                //
-                // Main Object
-                //      Drop recentConnections since it's ill-formed and not supported yet.
-                //      convert autoStartId into ConnectionGroupPair / instead of QString
-                //      Remove subscriptions item.
+                ConnectionGroupPair autoStart{ ConnectionId{ root.value("autoStartId").toString() }, NullGroupId };
+                QJsonObject groups;
+                QMap<QString, QJsonObject> nodes;
+                for (const auto &field : { QStringLiteral("subscriptions"), QStringLiteral("groups") })
+                {
+                    const auto oldGroups = root.take(field).toObject();
+                    const auto sourceDirectory = field == "groups" ? QStringLiteral("connections") : field;
+                    for (auto entry = oldGroups.constBegin(); entry != oldGroups.constEnd(); ++entry)
+                    {
+                        const auto &key = entry.key();
+                        if (!IsFileName(key) || groups.contains(key))
+                            return QObject::tr("Invalid or duplicate legacy group ID: %1").arg(key);
+
+                        auto group = entry.value().toObject();
+                        if (field == "subscriptions")
+                        {
+                            const auto address = group.take("address");
+                            const auto interval = group.take("updateInterval");
+                            group["subscriptionOption"] = QJsonObject{ { "address", address }, { "updateInterval", interval } };
+                        }
+                        group["lastUpdatedDate"] = now;
+                        group["creationDate"] = now;
+
+                        for (const auto &value : group.value("connections").toArray())
+                        {
+                            const auto id = value.toString();
+                            if (!IsFileName(id))
+                                return QObject::tr("Invalid legacy connection ID: %1").arg(id);
+                            if (id == autoStart.connectionId.toString() && autoStart.groupId == NullGroupId)
+                                autoStart.groupId = GroupId{ key };
+
+                            const auto path = sourceDirectory + "/" + key + "/" + id + QV2RAY_CONFIG_FILE_EXTENSION;
+                            QJsonObject node;
+                            if (stagedNodes.contains(path))
+                                node = stagedNodes.value(path);
+                            else
+                            {
+                                if (const auto error = ReadLegacyNode(path, node); !error.isEmpty())
+                                    return error;
+                                sources.insert(path);
+                            }
+                            if (nodes.contains(id) && nodes.value(id) != node)
+                                return QObject::tr("Legacy groups contain different configurations for connection %1.").arg(id);
+                            nodes.insert(id, node);
+                        }
+                        groups.insert(key, group);
+                    }
+                }
+
+                for (auto node = nodes.constBegin(); node != nodes.constEnd(); ++node)
+                    mutations.append(PersistenceFileMutation::Write("connections/" + node.key() + QV2RAY_CONFIG_FILE_EXTENSION,
+                                                                   JsonToString(node.value()).toUtf8()));
+                mutations.append(PersistenceFileMutation::Write("connections.json", JsonToString(connections).toUtf8()));
+                mutations.append(PersistenceFileMutation::Write("groups.json", JsonToString(groups).toUtf8()));
+
+                root["connections"] = QJsonArray::fromStringList(oldConnections.keys());
                 root.remove("recentConnections");
-                root["autoStartId"] = autoStartIdPair.toJson();
-                // 1 here means FIXED
+                root["autoStartId"] = autoStart.toJson();
                 root["autoStartBehavior"] = 1;
 
-                // Moved apiConfig into kernelConfig
-                auto kernelConfig = root["kernelConfig"].toObject();
-                kernelConfig["enableAPI"] = root["apiConfig"].toObject()["enableAPI"];
-                kernelConfig["statsPort"] = root["apiConfig"].toObject()["statsPort"];
+                auto kernelConfig = root.value("kernelConfig").toObject();
+                const auto apiConfig = root.value("apiConfig").toObject();
+                kernelConfig["enableAPI"] = apiConfig.value("enableAPI");
+                kernelConfig["statsPort"] = apiConfig.value("statsPort");
                 root["kernelConfig"] = kernelConfig;
-                UPGRADELOG("Finished upgrading config file for Qv2ray Group Routing update.");
                 break;
             }
             case 12:
@@ -416,35 +292,43 @@ namespace Qv2ray
                 break;
             }
             default:
-            {
-                //
-                // Due to technical issue, we cannot maintain all of those upgrade processes anymore. Check
-                // https://github.com/Qv2ray/Qv2ray/issues/353#issuecomment-586117507
-                // for more information, see commit 2f716a9a443b71ddb96aaab081de73c0095cb637
-                //
-                QvMessageBoxWarn(nullptr, QObject::tr("Configuration Upgrade Failed"),
-                                 QObject::tr("Unsupported config version number: ") + QSTRN(fromVersion) + NEWLINE + NEWLINE +
-                                     QObject::tr("Please upgrade firstly up to Qv2ray v2.0/v2.1 and try again."));
-                LOG("The configuration version of your old Qv2ray installation is out-of-date and that"
-                    " version is not supported anymore, please try to update to an intermediate version of Qv2ray first.");
-                qApp->exit(1);
-            }
+                return QObject::tr("Unsupported configuration version: %1").arg(fromVersion);
         }
-        root["config_version"] = root["config_version"].toInt() + 1;
-        return root;
+        root["config_version"] = fromVersion + 1;
+        return {};
     }
 
-    // Exported function
-    QJsonObject UpgradeSettingsVersion(int fromVersion, int toVersion, const QJsonObject &original)
+    QString UpgradeSettingsVersion(QJsonObject &config, int fromVersion)
     {
-        auto root = original;
-        LOG("Migrating config from version ", fromVersion, "to", toVersion);
-
-        for (int i = fromVersion; i < toVersion; i++)
+        auto upgraded = config;
+        QMap<QString, QJsonObject> stagedNodes;
+        QSet<QString> sources;
+        QList<PersistenceFileMutation> mutations;
+        for (int version = fromVersion; version < QV2RAY_CONFIG_VERSION; ++version)
         {
-            root = UpgradeConfig_Inc(i, root);
+            if (const auto error = UpgradeConfigStep(version, upgraded, stagedNodes, sources, mutations); !error.isEmpty())
+                return error;
         }
 
-        return root;
+        mutations.append(PersistenceFileMutation::Write("Qv2ray.conf", JsonToString(upgraded).toUtf8()));
+        for (const auto &source : sources)
+            mutations.append(PersistenceFileMutation::Delete(source));
+
+        const auto result = CommitPersistenceTransaction(QV2RAY_CONFIG_DIR, mutations);
+        if (!result.committed)
+            return result.error;
+        if (!result.error.isEmpty())
+            LOG(result.error);
+
+        // Clean only empty legacy directories. Unreferenced files remain recoverable.
+        const QDir configDirectory(QV2RAY_CONFIG_DIR);
+        for (const auto &source : sources)
+        {
+            if (source.contains('/'))
+                configDirectory.rmdir(source.section('/', 0, -2));
+        }
+        configDirectory.rmdir("subscriptions");
+        config = upgraded;
+        return {};
     }
-} // namespace Qv2ray
+} // namespace Qv2ray::core::config

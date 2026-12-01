@@ -169,9 +169,9 @@ The tray **Bypass CN Mainland** action and the Preferences checkbox use the same
 
 ## Release integrity
 
-The authoritative release target is Windows x64 with Qt 5.15.2 and MSVC 14.2. The Windows release pipeline builds and runs the maintained regression targets, installs and deploys the application, verifies pinned release inputs, downloads and verifies the pinned official Xray binary and Geo assets, validates routing fixtures with Xray, and smoke-tests the packaged output.
+The authoritative release target is Windows x64 with Qt 5.15.2 and MSVC 14.2. Windows PR checks and tagged releases share the same build, regression tests, pinned Xray and Geo validation, and package smoke tests. The tagged workflow also creates the release ZIP and checksum and publishes them.
 
-The heavyweight `routing_ui_safety` regression is part of explicit Windows release validation. A manually dispatched authoritative Windows workflow enables it directly; rerunning the same workflow at a later attempt also enables it. Linux remains diagnostic-only.
+The `routing_ui_safety` suite is enabled for manually dispatched or rerun Windows package checks. Local diagnostic builds can opt in with `-DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON`.
 
 Pinned release metadata covers the official Xray binary, `geoip.dat`, `geosite.dat`, `geoip-only-cn-private.dat`, and the retained Windows dependency archives. The generated `release-manifest.json` records the source commit and verified release inputs used for the package.
 

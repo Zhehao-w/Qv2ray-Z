@@ -170,9 +170,11 @@ void AppContainerLoopbackDialog::run(const QString &message, std::function<Opera
         if (result->inventory)
         {
             inventory = std::move(*result->inventory);
+            inventoryKnown = !inventory.error;
             detectedSids.clear();
-            for (const auto &app : inventory.apps)
-                detectedSids.insert(app.sid);
+            if (inventoryKnown)
+                for (const auto &app : inventory.apps)
+                    detectedSids.insert(app.sid);
         }
         stateKnown = !result->exemptions.error;
         exemptSids = std::move(result->exemptions.sids);
@@ -207,7 +209,8 @@ void AppContainerLoopbackDialog::rebuildList()
     const auto query = search->text().trimmed();
     const auto matches = [&](const QString &text) { return text.contains(query, Qt::CaseInsensitive); };
     const auto historical = tabs->currentIndex() == 1;
-    const auto unmatched = exemptSids - detectedSids;
+    const bool classificationKnown = inventoryKnown && stateKnown;
+    const auto unmatched = classificationKnown ? exemptSids - detectedSids : QSet<QString>{};
 
     const auto addItem = [&](QTreeWidgetItem *parent, const QString &key, const QString &name, const QString &package,
                              const QString &details, const QStringList &sids) {
@@ -218,7 +221,7 @@ void AppContainerLoopbackDialog::rebuildList()
         item->setToolTip(1, details);
         item->setData(0, ItemKeyRole, key);
         item->setData(ExemptionColumn, SidsRole, sids);
-        if (stateKnown)
+        if (classificationKnown)
         {
             const auto enabled = std::count_if(sids.cbegin(), sids.cend(), [&](const QString &sid) { return exemptSids.contains(sid); });
             const auto check = enabled == 0 ? Qt::Unchecked : enabled == sids.size() ? Qt::Checked : Qt::PartiallyChecked;
@@ -298,17 +301,23 @@ void AppContainerLoopbackDialog::rebuildList()
         }
     }
     tree->sortItems(0, Qt::AscendingOrder);
-    tabs->setTabText(0, tr("Detected apps (%1)").arg(detectedSids.size()));
-    tabs->setTabText(1, stateKnown ? tr("Unmatched exemptions (%1)").arg(unmatched.size()) : tr("Unmatched exemptions"));
+    tabs->setTabText(0, inventoryKnown ? tr("Detected apps (%1)").arg(detectedSids.size()) : tr("Detected apps"));
+    tabs->setTabText(1, classificationKnown ? tr("Unmatched exemptions (%1)").arg(unmatched.size()) : tr("Unmatched exemptions"));
 
     if (historical)
     {
-        if (!stateKnown || unmatched.isEmpty())
-            summary->setText(stateKnown ? tr("No unmatched exemptions.") : QString());
+        if (!classificationKnown)
+            summary->setText(tr("Refresh after Windows can read both the app list and the exemptions."));
+        else if (unmatched.isEmpty())
+            summary->setText(tr("No unmatched exemptions."));
         else if (visible == 0)
             summary->setText(tr("No unmatched exemptions match the search."));
         else
             summary->setText(tr("These exemptions have no match in the detected list. Select them to disable them individually or together."));
+    }
+    else if (!inventoryKnown)
+    {
+        summary->clear();
     }
     else if (!busy && visible == 0)
     {
@@ -334,7 +343,7 @@ void AppContainerLoopbackDialog::updateActions()
 {
     const bool historical = tabs->currentIndex() == 1;
     const auto selected = selectedSids();
-    const bool canChange = !busy && stateKnown;
+    const bool canChange = !busy && inventoryKnown && stateKnown;
     refreshButton->setEnabled(!busy);
     closeButton->setEnabled(!busy);
     search->setEnabled(!busy);
@@ -352,7 +361,7 @@ void AppContainerLoopbackDialog::updateActions()
 
 void AppContainerLoopbackDialog::change(const QSet<QString> &targets, bool enable, bool all)
 {
-    if (busy || !stateKnown || targets.isEmpty())
+    if (busy || !inventoryKnown || !stateKnown || targets.isEmpty())
         return;
 
     const auto changed = enable ? targets - exemptSids : targets & exemptSids;

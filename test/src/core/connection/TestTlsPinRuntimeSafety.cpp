@@ -1,3 +1,4 @@
+#include "components/plugins/QvPluginHost.hpp"
 #include "Common.hpp"
 #include "catch.hpp"
 #include "core/connection/TlsPinCompatibility.hpp"
@@ -414,7 +415,7 @@ TEST_CASE("Connection handler rejects unsafe TLS pins before dispatch or connect
         REQUIRE(error.has_value());
         REQUIRE(error->contains("GHSA-5wf9-h793-w73c"));
         REQUIRE(handler.CurrentConnection().isEmpty());
-        REQUIRE(handler.ActivePluginKernelsCount() == 0);
+        REQUIRE_FALSE(handler.IsKernelRunning());
         REQUIRE(handler.GetCurrentConnectionInboundInfo().isEmpty());
         REQUIRE(connected == 0);
         REQUIRE(disconnected == 0);

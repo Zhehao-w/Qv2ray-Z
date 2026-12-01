@@ -62,7 +62,6 @@ set(QV2RAY_BASE_SOURCES
     ${QV2RAY_BASEDIR_CORE}/connection/ConnectionIO.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/ConnectionIO.hpp
     ${QV2RAY_BASEDIR_CORE}/connection/Generation.hpp
-    ${QV2RAY_BASEDIR_CORE}/connection/generation/final.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/generation/inbounds.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/generation/outbounds.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/generation/filters.cpp

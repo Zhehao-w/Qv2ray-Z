@@ -5,13 +5,13 @@
 #include <QElapsedTimer>
 #include <QThread>
 
-#define CATCH_CONFIG_RUNNER
+#include "CatchRunner.hpp"
 #include "catch.hpp"
 
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    return Catch::Session().run(argc, argv);
+    return RunCatchTests(argc, argv);
 }
 
 TEST_CASE("API worker shutdown stays bounded")

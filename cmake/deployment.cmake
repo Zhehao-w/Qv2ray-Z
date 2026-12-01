@@ -44,17 +44,6 @@ if(WIN32)
     endif()
 endif()
 
-if(APPLE)
-    set(CPACK_GENERATOR "DragNDrop")
-    if(DS_STORE_SCRIPT)
-        set(CPACK_DMG_DS_STORE_SETUP_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/CMakeDMGSetup.scpt")
-    else()
-        set(CPACK_DMG_DS_STORE "${CMAKE_SOURCE_DIR}/assets/DS_Store")
-    endif()
-    set(CPACK_DMG_BACKGROUND_IMAGE "${CMAKE_SOURCE_DIR}/assets/CMakeDMGBackground.png")
-    configure_file("${CMAKE_SOURCE_DIR}/assets/package_dmg.json.in" "${CMAKE_SOURCE_DIR}/assets/package_dmg.json" @ONLY)
-endif()
-
 include(CPack)
 
 # Directories to look for dependencies
@@ -68,11 +57,7 @@ if(CMAKE_PREFIX_PATH)
 endif()
 
 # Append Qt's lib folder which is two levels above Qt5Widgets_DIR
-if(QV2RAY_QT6)
-    list(APPEND DIRS "${Qt6Core_DIR}/../..")
-else()
-    list(APPEND DIRS "${Qt5Core_DIR}/../..")
-endif()
+list(APPEND DIRS "${Qt5Core_DIR}/../..")
 
 list(APPEND DIRS "/usr/local/lib")
 list(APPEND DIRS "/usr/lib")

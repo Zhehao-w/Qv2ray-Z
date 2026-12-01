@@ -47,31 +47,13 @@ jobs:
           cmake -S . -B build -GNinja \
             -DBUILD_TESTING=ON \
             -DCMAKE_BUILD_TYPE=Release \
-            -DQV2RAY_AUTO_DEPLOY=OFF \
-            -DQV2RAY_HAS_BUILTIN_THEMES=OFF \
-            -DQV2RAY_USE_V5_CORE=ON
+            -DQV2RAY_AUTO_DEPLOY=OFF
 
       - name: Build application and supported regression targets
         shell: bash
         run: |
           set -o pipefail
-          cmake --build build --target \
-            qv2ray \
-            parse_ss_url \
-            parse_vmess_url \
-            parse_vless_url \
-            generation \
-            qjsonio \
-            kernel_path_resolver \
-            kernel_process_lifecycle \
-            threading_hygiene \
-            windows_integration_safety \
-            data_safety \
-            connection_context_resolver \
-            http_request_safety \
-            crash_diagnostic_safety \
-            settings_compatibility \
-            --parallel 2 2>&1 | tee build.log
+          cmake --build build --parallel 2 2>&1 | tee build.log
 
       - name: Upload Linux build log on failure
         if: failure()
@@ -82,9 +64,7 @@ jobs:
           if-no-files-found: error
 
       - name: Run supported regression tests
-        run: >-
-          ctest --test-dir build --output-on-failure
-          -R 'QV2RAY_TEST_(parse_ss_url|parse_vmess_url|parse_vless_url|generation|qjsonio|kernel_path_resolver|kernel_process_lifecycle|threading_hygiene|windows_integration_safety|data_safety|connection_context_resolver|http_request_safety|crash_diagnostic_safety|settings_compatibility)'
+        run: ctest --test-dir build --output-on-failure -L unit
 
       - name: Check committed whitespace
         shell: bash

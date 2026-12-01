@@ -1,5 +1,7 @@
 #include "DnsSettingsWidget.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "components/geosite/QvGeositeReader.hpp"
 #include "core/connection/Generation.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
@@ -42,7 +44,7 @@ void DnsSettingsWidget::updateColorScheme()
 DnsSettingsWidget::DnsSettingsWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
-    QvMessageBusConnect(DnsSettingsWidget);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &DnsSettingsWidget::updateColorScheme);
     //
     auto sourceStringsDomain = ReadGeoSiteFromFile(GlobalConfig.kernelConfig.AssetsPath() + "/geosite.dat");
     auto sourceStringsIP = ReadGeoSiteFromFile(GlobalConfig.kernelConfig.AssetsPath() + "/geoip.dat");
@@ -68,21 +70,6 @@ DnsSettingsWidget::DnsSettingsWidget(QWidget *parent) : QWidget(parent)
     detailsSettingsGB->setChecked(false);
     UPDATE_UI_ENABLED_STATE;
     updateColorScheme();
-}
-
-QvMessageBusSlotImpl(DnsSettingsWidget)
-{
-    switch (msg)
-    {
-        MBRetranslateDefaultImpl;
-        case HIDE_WINDOWS:
-        case SHOW_WINDOWS: break;
-        case UPDATE_COLORSCHEME:
-        {
-            updateColorScheme();
-            break;
-        }
-    }
 }
 
 void DnsSettingsWidget::SetDNSObject(const DNSObject &_dns, const FakeDNSObject &_fakeDNS)
