@@ -1,5 +1,7 @@
 #include "w_MainWindow.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "core/handler/ConfigHandler.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
@@ -31,24 +33,6 @@
 
 #define GetIndexWidget(item) (qobject_cast<ConnectionItemWidget *>(connectionTreeView->indexWidget(item)))
 #define NumericString(i) (QString("%1").arg(i, 30, 10, QLatin1Char('0')))
-
-#define PLUGIN_BUTTON_PROPERTY_KEY "plugin_list_index"
-
-QvMessageBusSlotImpl(MainWindow)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl;
-        case RETRANSLATE:
-        {
-            retranslateUi(this);
-            UpdateActionTranslations();
-            break;
-        }
-    }
-}
 
 void MainWindow::SortConnectionList(ConnectionInfoRole byCol, bool asending)
 {
@@ -112,7 +96,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     splitter->setSizes({ (int) (width() * sizeRatioA), (int) (width() * sizeRatioB) });
 #endif
 
-    QvMessageBusConnect(MainWindow);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &MainWindow::updateColorScheme);
     //
     infoWidget = new ConnectionInfoWidget(this);
     connectionInfoLayout->addWidget(infoWidget);
@@ -348,46 +332,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     //
     CheckSubscriptionsUpdate();
     qvLogTimerId = startTimer(1000);
-    //
-    for (const auto &name : PluginHost->UsablePlugins())
-    {
-        const auto &plugin = PluginHost->GetPlugin(name);
-        if (!plugin->hasComponent(COMPONENT_GUI))
-            continue;
-        const auto guiInterface = plugin->pluginInterface->GetGUIInterface();
-        if (!guiInterface)
-            continue;
-        if (!guiInterface->GetComponents().contains(GUI_COMPONENT_MAINWINDOW_WIDGET))
-            continue;
-        auto mainWindowWidgetPtr = guiInterface->GetMainWindowWidget();
-        if (!mainWindowWidgetPtr)
-            continue;
-        const auto index = pluginWidgets.count();
-        {
-            // Let Qt manage the ownership.
-            auto widget = mainWindowWidgetPtr.release();
-            pluginWidgets.append(widget);
-        }
-        auto btn = new QPushButton(plugin->metadata.Name, this);
-        connect(btn, &QPushButton::clicked, this, &MainWindow::OnPluginButtonClicked);
-        btn->setProperty(PLUGIN_BUTTON_PROPERTY_KEY, index);
-        topButtonsLayout->addWidget(btn);
-    }
-}
-
-void MainWindow::OnPluginButtonClicked()
-{
-    const auto senderWidget = qobject_cast<QPushButton *>(sender());
-    if (!senderWidget)
-        return;
-    bool ok = false;
-    const auto index = senderWidget->property(PLUGIN_BUTTON_PROPERTY_KEY).toInt(&ok);
-    if (!ok)
-        return;
-    const auto widget = pluginWidgets.at(index);
-    if (!widget)
-        return;
-    widget->setVisible(!widget->isVisible());
 }
 
 void MainWindow::ProcessCommand(QString command, QStringList commands, QMap<QString, QString> args)
@@ -516,8 +460,6 @@ MainWindow::~MainWindow()
     SaveState();
 #endif
     delete modelHelper;
-    for (auto &widget : pluginWidgets)
-        widget->accept();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -535,12 +477,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::on_activatedTray(QSystemTrayIcon::ActivationReason reason)
 {
-#ifndef __APPLE__
-    const auto toggleTriggerEvent = QSystemTrayIcon::Trigger;
-#else
-    const auto toggleTriggerEvent = QSystemTrayIcon::DoubleClick;
-#endif
-    if (reason == toggleTriggerEvent)
+    if (reason == QSystemTrayIcon::Trigger)
         MWToggleVisibility();
 }
 

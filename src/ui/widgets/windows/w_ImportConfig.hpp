@@ -28,7 +28,6 @@ class ImportConfigWindow
     }
 
   private:
-    QvMessageBusSlotDecl override;
 
   private slots:
     void on_errorsList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
@@ -39,7 +38,7 @@ class ImportConfigWindow
     void on_selectFileBtn_clicked();
 
   private:
-    void updateColorScheme() override;
+    void updateColorScheme();
     QMap<QString, QString> linkErrors;
     //
     // Use hash here since the order is not important.

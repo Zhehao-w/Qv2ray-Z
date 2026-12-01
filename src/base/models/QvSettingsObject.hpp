@@ -62,14 +62,6 @@ namespace Qv2ray::base::config
                                                maxJumpListCount, recentConnections, useOldShareLinkFormat, startMinimized, exitByCloseEvent))
     };
 
-    struct Qv2rayConfig_Plugin
-    {
-        bool v2rayIntegration = true;
-        int portAllocationStart = 15000;
-        JSONSTRUCT_COMPARE(Qv2rayConfig_Plugin, v2rayIntegration, portAllocationStart)
-        JSONSTRUCT_REGISTER(Qv2rayConfig_Plugin, F(v2rayIntegration, portAllocationStart))
-    };
-
     struct Qv2rayConfig_Kernel
     {
         bool enableAPI = true;
@@ -85,9 +77,6 @@ namespace Qv2ray::base::config
 #ifdef Q_OS_LINUX
 #define _VARNAME_VCOREPATH_ v2CorePath_linux
 #define _VARNAME_VASSETSPATH_ v2AssetsPath_linux
-#elif defined(Q_OS_MACOS)
-#define _VARNAME_VCOREPATH_ v2CorePath_macx
-#define _VARNAME_VASSETSPATH_ v2AssetsPath_macx
 #elif defined(Q_OS_WIN)
 #define _VARNAME_VCOREPATH_ v2CorePath_win
 #define _VARNAME_VASSETSPATH_ v2AssetsPath_win
@@ -169,7 +158,6 @@ namespace Qv2ray::base::config
         Qv2rayAutoConnectionBehavior autoStartBehavior = AUTO_CONNECTION_NONE;
         //
         Qv2rayConfig_UI uiConfig;
-        Qv2rayConfig_Plugin pluginConfig;
         Qv2rayConfig_Kernel kernelConfig;
         Qv2rayConfig_Network networkConfig;
         QvConfig_Inbounds inboundConfig;
@@ -186,11 +174,11 @@ namespace Qv2ray::base::config
 #else
         Q_DISABLE_COPY_MOVE(Qv2rayConfigObject);
 #endif
-        JSONSTRUCT_COMPARE(Qv2rayConfigObject, config_version, logLevel, autoStartId, lastConnectedId, autoStartBehavior, uiConfig, pluginConfig,
+        JSONSTRUCT_COMPARE(Qv2rayConfigObject, config_version, logLevel, autoStartId, lastConnectedId, autoStartBehavior, uiConfig,
                            kernelConfig, networkConfig, inboundConfig, outboundConfig, advancedConfig, defaultRouteConfig)
         JSONSTRUCT_REGISTER_NOCOPYMOVE(Qv2rayConfigObject,                                                                   //
                                        A(config_version, autoStartId, lastConnectedId, autoStartBehavior, logLevel),         //
-                                       A(uiConfig, advancedConfig, pluginConfig, kernelConfig, networkConfig),               //
+                                       A(uiConfig, advancedConfig, kernelConfig, networkConfig),               //
                                        A(inboundConfig, outboundConfig, defaultRouteConfig))
     };
 } // namespace Qv2ray::base::config

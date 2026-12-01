@@ -1,21 +1,10 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
+#include "base/TlsCertificatePin.hpp"
 
 namespace Qv2ray::core::connection::tls_pin
 {
-    inline QString NormalizeCurrentTlsPinForEditor(QString pin)
-    {
-        // Xray accepts OpenSSL-style SHA-256 fingerprints by
-        // removing ':' before hex decoding. The retained chain editor only
-        // accepts 64 hexadecimal characters, so mirror Xray's normalization
-        // at the editor boundary. Exact persisted formatting is still kept on
-        // no-op save by comparing this normalized representation below.
-        pin = pin.trimmed();
-        pin.remove(':');
-        return pin;
-    }
-
     inline QStringList ParseCurrentTlsPin(const QString &value)
     {
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
@@ -24,7 +13,7 @@ namespace Qv2ray::core::connection::tls_pin
         auto pins = value.split(',', QString::SkipEmptyParts);
 #endif
         for (auto &pin : pins)
-            pin = NormalizeCurrentTlsPinForEditor(pin);
+            pin = Qv2ray::base::tls::NormalizeCertificatePin(pin);
         pins.removeAll(QString{});
         return pins;
     }

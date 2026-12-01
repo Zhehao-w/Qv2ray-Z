@@ -1,5 +1,7 @@
 #include "RoutingEditorWidget.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
 
@@ -9,7 +11,7 @@ constexpr auto GRAPH_GLOBAL_OFFSET_Y = -100;
 RoutingEditorWidget::RoutingEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher, QWidget *parent) : QWidget(parent), dispatcher(dispatcher)
 {
     setupUi(this);
-    QvMessageBusConnect(RoutingEditorWidget);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &RoutingEditorWidget::updateColorScheme);
     //
     scene = new QtNodes::FlowScene(this);
     connect(dispatcher.get(), &NodeDispatcher::OnInboundCreated, this, &RoutingEditorWidget::OnDispatcherInboundCreated);
@@ -34,16 +36,6 @@ void RoutingEditorWidget::updateColorScheme()
 {
     addRouteBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
     delBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-}
-
-QvMessageBusSlotImpl(RoutingEditorWidget)
-{
-    switch (msg)
-    {
-        MBRetranslateDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl;
-        default: break;
-    }
 }
 
 void RoutingEditorWidget::changeEvent(QEvent *e)

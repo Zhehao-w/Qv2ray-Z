@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui_RoutingEditorWidget.h"
 
@@ -35,7 +34,6 @@ class RoutingEditorWidget
 
   private:
     void updateColorScheme();
-    QvMessageBusSlotDecl;
 
   private:
     QtNodes::FlowScene *scene;

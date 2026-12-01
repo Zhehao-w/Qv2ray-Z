@@ -8,7 +8,6 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
-#define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
 using namespace Qv2ray::base::config;
@@ -71,13 +70,7 @@ TEST_CASE("Retired plugin state stays backward compatible without being persiste
 
     config.loadJson(legacyConfig);
 
-    REQUIRE_FALSE(config.pluginConfig.v2rayIntegration);
-    REQUIRE(config.pluginConfig.portAllocationStart == 16001);
-
-    const auto savedPluginConfig = config.toJson()["pluginConfig"].toObject();
-    REQUIRE_FALSE(savedPluginConfig.contains("pluginStates"));
-    REQUIRE_FALSE(savedPluginConfig["v2rayIntegration"].toBool());
-    REQUIRE(savedPluginConfig["portAllocationStart"].toInt() == 16001);
+    REQUIRE_FALSE(config.toJson().contains("pluginConfig"));
 }
 
 TEST_CASE("Retired UI appearance and language state stays backward compatible without being persisted")
@@ -135,46 +128,96 @@ TEST_CASE("Retired updater state stays backward compatible without being persist
     REQUIRE(savedConfig["logLevel"].toInt() == 2);
 }
 
-TEST_CASE("Malformed configuration remains untouched after initialization failure")
+TEST_CASE("Invalid or unsupported configuration remains untouched after initialization failure")
 {
+    const auto original = GENERATE(QByteArray(R"({"config_version": broken})"),
+                                   QByteArray(R"([{"config_version":14}])"),
+                                   QByteArray(R"({"config_version":"14"})"),
+                                   QByteArray(R"({"config_version":13.5})"),
+                                   QByteArray(R"({"config_version":5})"),
+                                   QByteArray(R"({"sentinel":"missing version"})"),
+                                   QJsonDocument(QJsonObject{ { "config_version", QV2RAY_CONFIG_VERSION + 1 } }).toJson());
     QvTestApplication app;
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     ScopedConfigPath configPath(tempDir.path());
 
     const auto filePath = QDir(tempDir.path()).filePath("Qv2ray.conf");
-    const QByteArray original = R"({"config_version": this-is-not-valid-json, "sentinel": "preserve-me"})";
     REQUIRE(WriteBytes(filePath, original));
-
     REQUIRE_FALSE(LocateConfiguration());
 
     GlobalConfig.logLevel = 1;
     SaveGlobalSettings();
-
     REQUIRE(ReadBytes(filePath) == original);
+    REQUIRE_FALSE(QFile::exists(QDir(tempDir.path()).filePath("connections.json")));
 }
 
-TEST_CASE("Future-version configuration remains untouched after initialization failure")
+TEST_CASE("Legacy profile migration preserves sources on failure and can be retried")
 {
     QvTestApplication app;
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     ScopedConfigPath configPath(tempDir.path());
 
-    const auto filePath = QDir(tempDir.path()).filePath("Qv2ray.conf");
-    const QJsonObject futureConfig{
-        { "config_version", QV2RAY_CONFIG_VERSION + 1 },
-        { "sentinel", "preserve-me" },
-    };
-    const auto original = QJsonDocument(futureConfig).toJson(QJsonDocument::Compact);
-    REQUIRE(WriteBytes(filePath, original));
+    QDir profile(tempDir.path());
+    const auto configPathname = profile.filePath("Qv2ray.conf");
+    const QByteArray original = R"({"config_version":11,"groups":{"group":{"displayName":"Group","connections":["node"]}},"connections":{"node":{"displayName":"Node"}}})";
+    const auto oldNode = profile.filePath(QStringLiteral("connections/group/node") + QV2RAY_CONFIG_FILE_EXTENSION);
+    const auto newNode = profile.filePath(QStringLiteral("connections/node") + QV2RAY_CONFIG_FILE_EXTENSION);
+    const auto groupMetadata = profile.filePath("groups.json");
+    const QByteArray node = R"({"outbounds":[{"protocol":"freedom","futureField":true}]})";
+    REQUIRE(profile.mkpath("connections/group"));
+    REQUIRE(WriteBytes(oldNode, node));
+    REQUIRE(WriteBytes(configPathname, original));
+    REQUIRE(profile.mkdir("groups.json"));
 
     REQUIRE_FALSE(LocateConfiguration());
-
-    GlobalConfig.logLevel = 1;
     SaveGlobalSettings();
+    REQUIRE(ReadBytes(configPathname) == original);
+    REQUIRE(ReadBytes(oldNode) == node);
+    REQUIRE_FALSE(QFile::exists(newNode));
 
-    REQUIRE(ReadBytes(filePath) == original);
+    REQUIRE(profile.rmdir("groups.json"));
+    REQUIRE(LocateConfiguration());
+    REQUIRE(QJsonDocument::fromJson(ReadBytes(configPathname)).object().value("config_version").toInt() == QV2RAY_CONFIG_VERSION);
+    REQUIRE(QJsonDocument::fromJson(ReadBytes(newNode)) == QJsonDocument::fromJson(node));
+    REQUIRE(QJsonDocument::fromJson(ReadBytes(groupMetadata)).object().value("group").toObject().value("displayName") == "Group");
+    REQUIRE_FALSE(QFile::exists(oldNode));
+}
+
+TEST_CASE("Pre-group profiles migrate local and subscription nodes in one transaction")
+{
+    QvTestApplication app;
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    ScopedConfigPath configPath(tempDir.path());
+
+    QDir profile(tempDir.path());
+    const auto configPathname = profile.filePath("Qv2ray.conf");
+    const auto localNode = profile.filePath(QStringLiteral("local") + QV2RAY_CONFIG_FILE_EXTENSION);
+    const auto subscriptionNode = profile.filePath(QStringLiteral("subscriptions/sub/remote") + QV2RAY_CONFIG_FILE_EXTENSION);
+    REQUIRE(profile.mkpath("subscriptions/sub"));
+    REQUIRE(WriteBytes(localNode, R"({"inbounds":[]})"));
+    REQUIRE(WriteBytes(subscriptionNode, R"({"outbounds":[]})"));
+    REQUIRE(WriteBytes(configPathname, R"({"config_version":8,"configs":["local"],"subscriptions":{"sub":{"address":"https://example.com"}}})"));
+
+    REQUIRE(LocateConfiguration());
+    const auto config = QJsonDocument::fromJson(ReadBytes(configPathname)).object();
+    const auto nodes = QJsonDocument::fromJson(ReadBytes(profile.filePath("connections.json"))).object();
+    const auto groups = QJsonDocument::fromJson(ReadBytes(profile.filePath("groups.json"))).object();
+    REQUIRE(config.value("config_version").toInt() == QV2RAY_CONFIG_VERSION);
+    REQUIRE(nodes.size() == 2);
+    REQUIRE(groups.size() == 2);
+    for (auto entry = nodes.constBegin(); entry != nodes.constEnd(); ++entry)
+    {
+        const auto contents = ReadBytes(profile.filePath("connections/" + entry.key() + QV2RAY_CONFIG_FILE_EXTENSION));
+        if (entry.value().toObject().value("displayName") == "local")
+            REQUIRE(QJsonDocument::fromJson(contents).object().contains("inbounds"));
+        else
+            REQUIRE(QJsonDocument::fromJson(contents).object().contains("outbounds"));
+    }
+    REQUIRE_FALSE(QFile::exists(localNode));
+    REQUIRE_FALSE(QFile::exists(subscriptionNode));
 }
 
 TEST_CASE("Successful configuration initialization authorizes later persistence")

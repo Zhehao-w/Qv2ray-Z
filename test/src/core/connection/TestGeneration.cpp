@@ -1,7 +1,6 @@
 #include "core/connection/Generation.hpp"
 #include "core/connection/OutboundEditorPersistence.hpp"
 
-#define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
 namespace

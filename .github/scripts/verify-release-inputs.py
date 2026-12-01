@@ -7,12 +7,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / ".github" / "release-dependencies.json"
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
+ACTIONS_DIR = ROOT / ".github" / "actions"
+WINDOWS_PACKAGE_ACTION = ACTIONS_DIR / "windows-package" / "action.yml"
+WINDOWS_PACKAGE_SCRIPT = ROOT / ".github" / "scripts" / "package-windows.ps1"
 XRAY_INSTALLER = ROOT / ".github" / "scripts" / "install-pinned-xray-windows.ps1"
 GEO_INSTALLER = ROOT / ".github" / "scripts" / "install-pinned-geo-windows.ps1"
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 SHA_REF = re.compile(r"^[0-9a-f]{40}$")
-USES = re.compile(r"^\s*uses:\s*([^@\s]+)@([^\s#]+)", re.MULTILINE)
+USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^\s#'\"]+)", re.MULTILINE)
 GEO_RELEASE = re.compile(r"^\d{12}$")
 
 QT_INTERNAL_ACTION = "jurplel/install-qt-action/action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730"
@@ -82,13 +85,14 @@ for name, asset in legacy["assets"].items():
     if not isinstance(asset.get("size"), int) or asset["size"] <= 0:
         fail(f"missing pinned asset size for {name}")
 
-for workflow in sorted(WORKFLOW_DIR.glob("*.yml")):
-    text = workflow.read_text(encoding="utf-8")
-    for action, ref in USES.findall(text):
+for source in sorted([*WORKFLOW_DIR.glob("*.yml"), *ACTIONS_DIR.glob("*/action.y*ml")]):
+    text = source.read_text(encoding="utf-8")
+    for action in USES.findall(text):
         if action.startswith("./"):
             continue
-        if not SHA_REF.fullmatch(ref):
-            fail(f"{workflow.name}: action {action}@{ref} is not pinned to a 40-character commit SHA")
+        _, separator, ref = action.rpartition("@")
+        if not separator or not SHA_REF.fullmatch(ref):
+            fail(f"{source.relative_to(ROOT)}: action {action} is not pinned to a 40-character commit SHA")
 
 installer_text = XRAY_INSTALLER.read_text(encoding="utf-8")
 for marker in ("release-dependencies.json", "Get-FileHash", "Xray checksum mismatch"):
@@ -110,40 +114,47 @@ for marker in (
     if marker not in geo_installer_text:
         fail(f"shared Windows Geo installer is missing required verification marker: {marker}")
 
+package_action = WINDOWS_PACKAGE_ACTION.read_text(encoding="utf-8")
+package_script = WINDOWS_PACKAGE_SCRIPT.read_text(encoding="utf-8")
 for name in ("windows-release.yml", "windows-vless-vision-package.yml"):
     text = (WORKFLOW_DIR / name).read_text(encoding="utf-8")
-    if "jurplel/install-qt-action@" in text:
-        fail(f"{name}: outer install-qt-action composite contains nested floating action references; use the pinned internal action")
-    for marker in (
-        QT_INTERNAL_ACTION,
-        SETUP_PYTHON_ACTION,
-        "python-version: '3.13.3'",
-        "aqtversion: '==3.3.0'",
-        "py7zrversion: '==1.0.0'",
-    ):
-        if marker not in text:
-            fail(f"{name}: pinned Qt installer chain is missing {marker}")
+    if "uses: ./.github/actions/windows-package" not in text:
+        fail(f"{name}: Windows packaging must use the shared action")
 
-for name in ("windows-release.yml", "windows-vless-vision-package.yml"):
-    text = (WORKFLOW_DIR / name).read_text(encoding="utf-8")
-    if "releases/latest" in text or "releases download latest" in text:
-        fail(f"{name}: release packaging must not resolve latest dependencies")
-    for marker in (
-        "install-pinned-xray-windows.ps1",
-        "install-pinned-geo-windows.ps1",
-        "geo-routing-full.json",
-        "geo-routing-cn-private-ext.json",
-        "geoip-only-cn-private.dat",
-        "geo_rules_source",
-        "geo_rules_version",
-        "geoip_sha256",
-        "geosite_sha256",
-        "geo_cn_private_source",
-        "geo_cn_private_version",
-        "geoip_cn_private_sha256",
-    ):
-        if marker not in text:
-            fail(f"{name}: pinned Geo packaging/provenance is missing {marker}")
+if "jurplel/install-qt-action@" in package_action:
+    fail("the outer install-qt-action has nested floating references; use the pinned internal action")
+for marker in (
+    QT_INTERNAL_ACTION,
+    SETUP_PYTHON_ACTION,
+    "python-version: '3.13.3'",
+    "aqtversion: '==3.3.0'",
+    "py7zrversion: '==1.0.0'",
+    "install-pinned-xray-windows.ps1",
+    "install-pinned-geo-windows.ps1",
+    "package-windows.ps1",
+):
+    if marker not in package_action:
+        fail(f"the shared Windows action is missing {marker}")
+
+for source in (package_action, package_script):
+    if "releases/latest" in source or "releases download latest" in source:
+        fail("release packaging must not resolve latest dependencies")
+
+for marker in (
+    "geo-routing-full.json",
+    "geo-routing-cn-private-ext.json",
+    "hysteria2-client.json",
+    "geoip-only-cn-private.dat",
+    "geo_rules_source",
+    "geo_rules_version",
+    "geoip_sha256",
+    "geosite_sha256",
+    "geo_cn_private_source",
+    "geo_cn_private_version",
+    "geoip_cn_private_sha256",
+):
+    if marker not in package_script:
+        fail(f"the shared Windows package script is missing {marker}")
 
 setup_libs = (ROOT / "libs" / "setup-libs.sh").read_text(encoding="utf-8")
 if "releases/latest" in setup_libs:

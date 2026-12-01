@@ -1,4 +1,5 @@
-#define CATCH_CONFIG_RUNNER
+#include "components/plugins/QvPluginHost.hpp"
+#include "CatchRunner.hpp"
 #include "catch.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
@@ -151,7 +152,7 @@ int main(int argc, char **argv)
     // before showing dialogs. Exercise the same initialization in these tests.
     QvStyleManager style;
     style.ApplyStyle();
-    return Catch::Session().run(argc, argv);
+    return RunCatchTests(argc, argv);
 }
 
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")

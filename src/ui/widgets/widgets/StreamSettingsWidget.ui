@@ -664,26 +664,6 @@
        <item row="10" column="1">
         <widget class="QLineEdit" name="alpnTxt"/>
        </item>
-       <item row="11" column="0">
-        <widget class="QLabel" name="certificatesLabel">
-         <property name="text">
-          <string>Certificates</string>
-         </property>
-        </widget>
-       </item>
-       <item row="11" column="1">
-        <widget class="QPushButton" name="openCertEditorBtn">
-         <property name="enabled">
-          <bool>false</bool>
-         </property>
-         <property name="toolTip">
-          <string notr="true">Not Implemented</string>
-         </property>
-         <property name="text">
-          <string>Open Certificate Editor</string>
-         </property>
-        </widget>
-       </item>
        <item row="12" column="0" colspan="2">
         <widget class="QPushButton" name="pinnedPeerCertificateChainSha256Btn">
          <property name="text">

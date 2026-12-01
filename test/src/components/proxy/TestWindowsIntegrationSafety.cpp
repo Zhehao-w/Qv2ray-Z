@@ -4,7 +4,6 @@
 #include <QFile>
 #include <QTemporaryDir>
 
-#define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
 TEST_CASE("System proxy ownership only restores unchanged owned state")

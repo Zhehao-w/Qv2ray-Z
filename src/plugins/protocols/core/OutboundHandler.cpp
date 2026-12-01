@@ -3,12 +3,14 @@
 #include "3rdparty/QJsonStruct/QJsonIO.hpp"
 #include "base/Hysteria2Config.hpp"
 #include "base/VLESSSettingsCompatibility.hpp"
+#include "core/connection/ShareLinkTransport.hpp"
 
 #include <QJsonDocument>
 #include <QUrl>
 #include <QUrlQuery>
 
 using namespace Qv2rayPlugin;
+using namespace Qv2ray::core::connection::serialization;
 
 const Qv2rayPlugin::OutboundInfoObject BuiltinSerializer::GetOutboundInfo(const QString &protocol, const QJsonObject &outbound) const
 {
@@ -95,6 +97,15 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
     }
     if (protocol == "vless")
     {
+        const auto network = objStream.value("network").toString("tcp");
+        if (!IsVLESSShareLinkTransport(network))
+            return "(Unsupported VLESS transport)";
+        if (network == "kcp")
+        {
+            const auto kcp = objStream.value("kcpSettings").toObject();
+            if (!kcp.value("seed").toString().isEmpty() || HasLegacyKcpHeader(kcp.value("header").toObject().value("type").toString()))
+                return "(Unsupported VLESS mKCP header/seed)";
+        }
         if (Qv2ray::base::vless_settings::DetectRepresentation(obj) == Qv2ray::base::vless_settings::Representation::Unsupported)
             return "(Unsupported VLESS settings representation)";
 
@@ -120,10 +131,6 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
         if (encryption != "none" || isVision)
             query.addQueryItem("encryption", encryption);
 
-        const auto network = QJsonIO::GetValue(objStream, "network").toString("tcp");
-        const static QStringList supportedTransports{ "tcp", "http", "ws", "kcp", "quic", "grpc", "xhttp" };
-        if (!supportedTransports.contains(network))
-            return "(Unsupported VLESS transport)";
         if (network != "tcp" || isVision)
             query.addQueryItem("type", network);
 
@@ -134,53 +141,13 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
             query.addQueryItem("security", security);
 
         // -------- TRANSPORT RELATED --------
-        if (network == "kcp")
-        {
-            const auto seed = QJsonIO::GetValue(objStream, { "kcpSettings", "seed" }).toString();
-            if (!seed.isEmpty())
-                query.addQueryItem("seed", QUrl::toPercentEncoding(seed));
-
-            const auto headerType = QJsonIO::GetValue(objStream, { "kcpSettings", "header", "type" }).toString("none");
-            if (headerType != "none")
-                query.addQueryItem("headerType", headerType);
-        }
-        else if (network == "http")
-        {
-            const auto path = QJsonIO::GetValue(objStream, { "httpSettings", "path" }).toString("/");
-            query.addQueryItem("path", QUrl::toPercentEncoding(path));
-
-            const auto hosts = QJsonIO::GetValue(objStream, { "httpSettings", "host" }).toArray();
-            QStringList hostList;
-            for (const auto item : hosts)
-            {
-                const auto host = item.toString();
-                if (!host.isEmpty())
-                    hostList << host;
-            }
-            query.addQueryItem("host", QUrl::toPercentEncoding(hostList.join(",")));
-        }
-        else if (network == "ws")
+        if (network == "ws")
         {
             const auto path = QJsonIO::GetValue(objStream, { "wsSettings", "path" }).toString("/");
             query.addQueryItem("path", QUrl::toPercentEncoding(path));
 
             const auto host = QJsonIO::GetValue(objStream, { "wsSettings", "headers", "Host" }).toString();
             query.addQueryItem("host", host);
-        }
-        else if (network == "quic")
-        {
-            const auto quicSecurity = QJsonIO::GetValue(objStream, { "quicSettings", "security" }).toString("none");
-            if (quicSecurity != "none")
-            {
-                query.addQueryItem("quicSecurity", quicSecurity);
-
-                const auto key = QJsonIO::GetValue(objStream, { "quicSettings", "key" }).toString();
-                query.addQueryItem("key", QUrl::toPercentEncoding(key));
-            }
-
-            const auto headerType = QJsonIO::GetValue(objStream, { "quicSettings", "header", "type" }).toString("none");
-            if (headerType != "none")
-                query.addQueryItem("headerType", headerType);
         }
         else if (network == "grpc")
         {

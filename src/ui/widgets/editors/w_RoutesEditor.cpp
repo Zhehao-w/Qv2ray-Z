@@ -1,5 +1,7 @@
 #include "w_RoutesEditor.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "components/plugins/QvPluginHost.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/connection/RoutingJsonPreservation.hpp"
@@ -69,7 +71,7 @@ void RouteEditor::updateColorScheme()
 RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog("RouteEditor", parent), root(connection), original(connection)
 {
     setupUi(this);
-    QvMessageBusConnect(RouteEditor);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &RouteEditor::updateColorScheme);
     //
     isLoading = true;
     setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint);
@@ -148,17 +150,6 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog("Ro
 #endif
 
     isLoading = false;
-}
-
-QvMessageBusSlotImpl(RouteEditor)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl;
-    }
 }
 
 void RouteEditor::OnDispatcherInboundOutboundHovered(const QString &tag, const ProtocolSettingsInfoObject &info)

@@ -132,18 +132,6 @@ StreamSettingsWidget::StreamSettingsWidget(QWidget *parent) : QWidget(parent)
     });
     RefreshFinalMaskText();
 
-    QvMessageBusConnect(StreamSettingsWidget);
-}
-
-QvMessageBusSlotImpl(StreamSettingsWidget)
-{
-    switch (msg)
-    {
-        MBRetranslateDefaultImpl;
-        case UPDATE_COLORSCHEME:
-        case HIDE_WINDOWS:
-        case SHOW_WINDOWS: break;
-    }
 }
 
 StreamSettingsObject StreamSettingsWidget::GetStreamSettings() const
@@ -457,8 +445,6 @@ void StreamSettingsWidget::on_securityTypeCB_currentIndexChanged(int arg1)
     disableSystemRoot->setVisible(hasSupportedSecurity && !isReality);
     alpnLabel->setVisible(hasSupportedSecurity && !isReality);
     alpnTxt->setVisible(hasSupportedSecurity && !isReality);
-    certificatesLabel->setVisible(hasSupportedSecurity && !isReality);
-    openCertEditorBtn->setVisible(hasSupportedSecurity && !isReality);
     pinnedPeerCertificateChainSha256Btn->setVisible(hasSupportedSecurity && !isReality);
 }
 
@@ -511,10 +497,6 @@ void StreamSettingsWidget::on_alpnTxt_textEdited(const QString &arg1)
 void StreamSettingsWidget::on_disableSystemRoot_stateChanged(int arg1)
 {
     stream.tlsSettings.disableSystemRoot = arg1;
-}
-
-void StreamSettingsWidget::on_openCertEditorBtn_clicked()
-{
 }
 
 void StreamSettingsWidget::on_grpcServiceNameTxt_textEdited(const QString &arg1)

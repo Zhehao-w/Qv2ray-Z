@@ -62,10 +62,6 @@ namespace Qv2ray::components::plugins
         const OutboundInfoObject GetOutboundInfo(const QString &protocol, const QJsonObject &o, bool &status) const;
         void SetOutboundInfo(const QString &protocol, const OutboundInfoObject &info, QJsonObject &o) const;
         //
-        void SendEvent(const Events::ConnectionStats::EventObject &object);
-        void SendEvent(const Events::Connectivity::EventObject &object);
-        void SendEvent(const Events::ConnectionEntry::EventObject &object);
-        void SendEvent(const Events::SystemProxy::EventObject &object);
         //
       private slots:
         void QvPluginLog(const QString &log);

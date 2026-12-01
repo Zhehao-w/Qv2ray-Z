@@ -16,7 +16,6 @@
 
 InboundEditor::InboundEditor(INBOUND source, QWidget *parent) : QDialog(parent), original(source)
 {
-    QvMessageBusConnect(InboundEditor);
     setupUi(this);
     streamSettingsWidget = new StreamSettingsWidget(this);
     streamSettingsWidget->SetStreamObject({});
@@ -62,17 +61,6 @@ InboundEditor::InboundEditor(INBOUND source, QWidget *parent) : QDialog(parent),
     inboundProtocolCombo->model()->sort(0);
     isLoading = false;
     loadUI();
-}
-
-QvMessageBusSlotImpl(InboundEditor)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        case UPDATE_COLORSCHEME: break;
-    }
 }
 
 INBOUND InboundEditor::OpenEditor()

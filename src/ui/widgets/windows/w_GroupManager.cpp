@@ -1,5 +1,9 @@
 #include "w_GroupManager.hpp"
 
+#include "components/plugins/QvPluginHost.hpp"
+
+#include "ui/common/QvMessageBus.hpp"
+
 #include "GroupManagerSafety.hpp"
 #include "GroupRoutePersistenceSafety.hpp"
 #include "core/connection/Generation.hpp"
@@ -47,7 +51,7 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog("GroupManager", parent)
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
 
     setupUi(this);
-    QvMessageBusConnect(GroupManager);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &GroupManager::updateColorScheme);
     disconnect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
 
     for (const auto &plugin : PluginHost->UsablePlugins())
@@ -321,17 +325,6 @@ void GroupManager::updateColorScheme()
 {
     addGroupButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
     removeGroupButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-}
-
-QvMessageBusSlotImpl(GroupManager)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl
-    }
 }
 
 GroupManager::~GroupManager(){};

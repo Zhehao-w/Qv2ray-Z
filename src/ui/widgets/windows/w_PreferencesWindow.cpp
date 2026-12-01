@@ -1,5 +1,7 @@
 #include "w_PreferencesWindow.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "core/connection/ConnectionIO.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
@@ -65,7 +67,6 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     });
 #endif
     //
-    QvMessageBusConnect(PreferencesWindow);
     textBrowser->setHtml(StringFromFile(":/assets/credit.html"));
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     configdirLabel->setText(QV2RAY_CONFIG_DIR);
@@ -200,9 +201,6 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
         hasDirectStatisticsCB->setEnabled(CurrentConfig.uiConfig.graphConfig.useOutboundStats);
         hasDirectStatisticsCB->setChecked(CurrentConfig.uiConfig.graphConfig.hasDirectStats);
         //
-        pluginKernelV2RayIntegrationCB->setChecked(CurrentConfig.pluginConfig.v2rayIntegration);
-        pluginKernelPortAllocateCB->setValue(CurrentConfig.pluginConfig.portAllocationStart);
-        pluginKernelPortAllocateCB->setEnabled(CurrentConfig.pluginConfig.v2rayIntegration);
     }
     // Connection Settings
     {
@@ -351,17 +349,6 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     finishedLoading = true;
 }
 
-QvMessageBusSlotImpl(PreferencesWindow)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        case UPDATE_COLORSCHEME: break;
-    }
-}
-
 PreferencesWindow::~PreferencesWindow(){};
 
 std::optional<QString> PreferencesWindow::checkTProxySettings() const
@@ -447,7 +434,7 @@ void PreferencesWindow::on_buttonBox_accepted()
         //
         GlobalConfig.loadJson(CurrentConfig.toJson());
         SaveGlobalSettings();
-        UIMessageBus.EmitGlobalSignal(QvMBMessage::UPDATE_COLORSCHEME);
+        emit UIMessageBus.colorSchemeChanged();
         if (NeedRestart && !KernelInstance->CurrentConnection().isEmpty())
         {
             const auto message = tr("You may need to reconnect to apply the settings now.") + NEWLINE +              //
@@ -850,23 +837,6 @@ void PreferencesWindow::on_enableAPI_stateChanged(int arg1)
     LOADINGCHECK
     NEEDRESTART
     CurrentConfig.kernelConfig.enableAPI = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_pluginKernelV2RayIntegrationCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    if (KernelInstance->ActivePluginKernelsCount() > 0)
-        NEEDRESTART;
-    CurrentConfig.pluginConfig.v2rayIntegration = arg1 == Qt::Checked;
-    pluginKernelPortAllocateCB->setEnabled(arg1 == Qt::Checked);
-}
-
-void PreferencesWindow::on_pluginKernelPortAllocateCB_valueChanged(int arg1)
-{
-    LOADINGCHECK
-    if (KernelInstance->ActivePluginKernelsCount() > 0)
-        NEEDRESTART;
-    CurrentConfig.pluginConfig.portAllocationStart = arg1;
 }
 
 void PreferencesWindow::on_qvProxyAddressTxt_textEdited(const QString &arg1)

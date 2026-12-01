@@ -8,7 +8,6 @@ constexpr auto GRAPH_GLOBAL_OFFSET_Y = -300;
 ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher, QWidget *parent) : QWidget(parent), dispatcher(dispatcher)
 {
     setupUi(this);
-    QvMessageBusConnect(ChainEditorWidget);
     scene = new QtNodes::FlowScene(this);
     view = new QtNodes::FlowView(scene, this);
     view->scaleDown();
@@ -39,16 +38,6 @@ ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher,
     //
     connect(scene, &QtNodes::FlowScene::connectionCreated, this, &ChainEditorWidget::OnSceneConnectionCreated);
     connect(scene, &QtNodes::FlowScene::connectionDeleted, this, &ChainEditorWidget::OnSceneConnectionRemoved);
-}
-
-QvMessageBusSlotImpl(ChainEditorWidget)
-{
-    switch (msg)
-    {
-        MBRetranslateDefaultImpl;
-        MBUpdateColorSchemeDefaultImpl;
-        default: break;
-    }
 }
 
 void ChainEditorWidget::OnDispatcherChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta> data, QtNodes::Node &node)

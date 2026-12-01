@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui_w_ChainSha256Editor.h"
 
 #include <QDialog>
@@ -33,5 +32,4 @@ class ChainSha256Editor
     void accept() override;
 
   private:
-    QvMessageBusSlotDecl;
 };

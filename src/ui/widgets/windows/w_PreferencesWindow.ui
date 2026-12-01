@@ -817,93 +817,6 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
         </widget>
        </item>
        <item>
-        <widget class="QGroupBox" name="groupBox_7">
-         <property name="title">
-          <string>Plugin Kernel Settings</string>
-         </property>
-         <layout class="QFormLayout" name="formLayout_6">
-          <item row="0" column="0" colspan="2">
-           <widget class="QLabel" name="label_62">
-            <property name="text">
-             <string>Enabling V2Ray Integration will allow the kernel benefit from the V2Ray routing engine.</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QLabel" name="label_57">
-            <property name="text">
-             <string>V2Ray Integration</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="1">
-           <widget class="QCheckBox" name="pluginKernelV2RayIntegrationCB">
-            <property name="toolTip">
-             <string>If not checked, these features will be disabled:
-
-Advanced Routing Settings
-Bypass CN websites and IPs
-Direct connection of Local LAN addresses
-Custom DNS Settings</string>
-            </property>
-            <property name="text">
-             <string>Enabled</string>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="0" colspan="2">
-           <widget class="QLabel" name="label_63">
-            <property name="text">
-             <string>Qv2ray will allocate ports, for HTTP and SOCKS respectively, if enabled, for each kernel plugin.</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="4" column="0">
-           <widget class="QLabel" name="label_58">
-            <property name="text">
-             <string>Port Allocation Start</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="4" column="1">
-           <widget class="QSpinBox" name="pluginKernelPortAllocateCB">
-            <property name="minimum">
-             <number>1</number>
-            </property>
-            <property name="maximum">
-             <number>65535</number>
-            </property>
-            <property name="value">
-             <number>13000</number>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="0" colspan="2">
-           <widget class="QLabel" name="label_64">
-            <property name="text">
-             <string>Only V2Ray Core v4.21+ is supported.</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
         <spacer name="verticalSpacer_5">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
@@ -2313,8 +2226,6 @@ Custom DNS Settings</string>
   <tabstop>V2RayOutboundStatsCB</tabstop>
   <tabstop>hasDirectStatisticsCB</tabstop>
   <tabstop>checkVCoreSettings</tabstop>
-  <tabstop>pluginKernelV2RayIntegrationCB</tabstop>
-  <tabstop>pluginKernelPortAllocateCB</tabstop>
   <tabstop>scrollArea_2</tabstop>
   <tabstop>listenIPTxt</tabstop>
   <tabstop>setSysProxyCB</tabstop>

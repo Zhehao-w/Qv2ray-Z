@@ -8,7 +8,7 @@
 
 #include <cstdio>
 
-#define CATCH_CONFIG_RUNNER
+#include "CatchRunner.hpp"
 #include "catch.hpp"
 
 namespace
@@ -70,7 +70,7 @@ int main(int argc, char *argv[])
 
     QCoreApplication app(argc, argv);
     fixtureExecutable = QCoreApplication::applicationFilePath();
-    return Catch::Session().run(argc, argv);
+    return RunCatchTests(argc, argv);
 }
 
 TEST_CASE("Kernel process lifecycle is bounded")

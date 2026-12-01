@@ -1,7 +1,6 @@
 #include "QvProxyConfigurator.hpp"
 
 #include "base/Qv2rayBase.hpp"
-#include "components/plugins/QvPluginHost.hpp"
 #include "components/proxy/ProxyStateSafety.hpp"
 #include "utils/QvHelpers.hpp"
 #ifdef Q_OS_WIN
@@ -25,34 +24,6 @@ namespace Qv2ray::components::proxy
 {
 
     using ProcessArgument = QPair<QString, QStringList>;
-#ifdef Q_OS_MACOS
-    QStringList macOSgetNetworkServices()
-    {
-        QProcess p;
-        p.setProgram("/usr/sbin/networksetup");
-        p.setArguments(QStringList{ "-listallnetworkservices" });
-        p.start();
-        p.waitForStarted();
-        p.waitForFinished();
-        LOG(p.errorString());
-        auto str = p.readAllStandardOutput();
-        auto lines = SplitLines(str);
-        QStringList result;
-
-        // Start from 1 since first line is unneeded.
-        for (auto i = 1; i < lines.count(); i++)
-        {
-            // * means disabled.
-            if (!lines[i].contains("*"))
-            {
-                result << lines[i];
-            }
-        }
-
-        LOG("Found " + QSTRN(result.size()) + " network services: " + result.join(";"));
-        return result;
-    }
-#endif
 #ifdef Q_OS_WIN
     namespace
     {
@@ -782,7 +753,7 @@ namespace Qv2ray::components::proxy
         {
             LOG("Windows system proxy was not changed because ownership could not be established safely.");
         }
-#elif defined(Q_OS_LINUX)
+#else
         QList<ProcessArgument> actions;
         actions << ProcessArgument{ "gsettings", { "set", "org.gnome.system.proxy", "mode", "manual" } };
         //
@@ -877,38 +848,10 @@ namespace Qv2ray::components::proxy
         {
             LOG("Something wrong when setting proxies.");
         }
-#else
-
-        for (const auto &service : macOSgetNetworkServices())
-        {
-            LOG("Setting proxy for interface: " + service);
-            if (hasHTTP)
-            {
-                QProcess::execute("/usr/sbin/networksetup", { "-setwebproxystate", service, "on" });
-                QProcess::execute("/usr/sbin/networksetup", { "-setsecurewebproxystate", service, "on" });
-                QProcess::execute("/usr/sbin/networksetup", { "-setwebproxy", service, address, QSTRN(httpPort) });
-                QProcess::execute("/usr/sbin/networksetup", { "-setsecurewebproxy", service, address, QSTRN(httpPort) });
-            }
-
-            if (hasSOCKS)
-            {
-                QProcess::execute("/usr/sbin/networksetup", { "-setsocksfirewallproxystate", service, "on" });
-                QProcess::execute("/usr/sbin/networksetup", { "-setsocksfirewallproxy", service, address, QSTRN(socksPort) });
-            }
-        }
-
 #endif
         if (!proxySet)
             return false;
 
-        //
-        // Trigger plugin events
-        QMap<Events::SystemProxy::SystemProxyType, int> portSettings;
-        if (hasHTTP)
-            portSettings.insert(Events::SystemProxy::SystemProxyType::SystemProxy_HTTP, httpPort);
-        if (hasSOCKS)
-            portSettings.insert(Events::SystemProxy::SystemProxyType::SystemProxy_SOCKS, socksPort);
-        PluginHost->SendEvent({ portSettings, Events::SystemProxy::SystemProxyStateType::SetProxy });
         return true;
     }
 
@@ -923,7 +866,7 @@ namespace Qv2ray::components::proxy
         {
             LOG("Some Windows proxy targets remain owned because their original state could not be restored safely.");
         }
-#elif defined(Q_OS_LINUX)
+#else
         QList<ProcessArgument> actions;
         const bool isKDE = qEnvironmentVariable("XDG_SESSION_DESKTOP") == "KDE" || qEnvironmentVariable("XDG_SESSION_DESKTOP") == "plasma";
         const auto configRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
@@ -963,23 +906,7 @@ namespace Qv2ray::components::proxy
             DEBUG(QString("[%1] Program: %2, Args: %3").arg(returnCode).arg(action.first).arg(action.second.join(";")));
         }
 
-#else
-        for (const auto &service : macOSgetNetworkServices())
-        {
-            LOG("Clearing proxy for interface: " + service);
-            QProcess::execute("/usr/sbin/networksetup", { "-setautoproxystate", service, "off" });
-            QProcess::execute("/usr/sbin/networksetup", { "-setwebproxystate", service, "off" });
-            QProcess::execute("/usr/sbin/networksetup", { "-setsecurewebproxystate", service, "off" });
-            QProcess::execute("/usr/sbin/networksetup", { "-setsocksfirewallproxystate", service, "off" });
-        }
-
 #endif
-        if (proxyCleared)
-        {
-            //
-            // Trigger plugin events
-            PluginHost->SendEvent(Events::SystemProxy::EventObject{ {}, Events::SystemProxy::SystemProxyStateType::ClearProxy });
-        }
         return proxyCleared;
     }
 } // namespace Qv2ray::components::proxy

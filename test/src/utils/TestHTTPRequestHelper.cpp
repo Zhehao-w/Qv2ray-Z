@@ -10,7 +10,7 @@
 
 #include <memory>
 
-#define CATCH_CONFIG_RUNNER
+#include "CatchRunner.hpp"
 #include "catch.hpp"
 
 namespace
@@ -120,7 +120,7 @@ int main(int argc, char *argv[])
     TestApplication qvApp;
     GlobalConfig.networkConfig.proxyType = Qv2rayConfig_Network::QVPROXY_NONE;
     GlobalConfig.networkConfig.userAgent = "Qv2ray-Z HTTP regression";
-    return Catch::Session().run(argc, argv);
+    return RunCatchTests(argc, argv);
 }
 
 TEST_CASE("Successful HTTP response returns its bounded body")

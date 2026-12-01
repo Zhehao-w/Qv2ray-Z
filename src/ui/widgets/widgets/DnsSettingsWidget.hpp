@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui_DnsSettingsWidget.h"
 
 namespace Qv2ray::ui::widgets
@@ -52,7 +51,6 @@ class DnsSettingsWidget
     void updateColorScheme();
     void ShowCurrentDnsServerDetails();
     void ProcessDnsPortEnabledState();
-    QvMessageBusSlotDecl;
     bool isLoading = false;
     bool preserveJson = false;
     QJsonValue originalJson;

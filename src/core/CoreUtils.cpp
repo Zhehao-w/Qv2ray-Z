@@ -1,5 +1,7 @@
 #include "CoreUtils.hpp"
 
+#include "components/plugins/QvPluginHost.hpp"
+
 #include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "utils/QvHelpers.hpp"

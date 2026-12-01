@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10.1)
+cmake_minimum_required(VERSION 3.12)
 
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/VERSION" QV2RAY_VERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/BUILDVERSION" QV2RAY_BUILD_VERSION)
@@ -111,9 +111,6 @@ QVLOG(QV2RAY_USE_V5_CORE)
 
 # Maintained frontend/tooling choices are fixed instead of exposing dead build
 # combinations (Android, QML, CLI, Qt6, MinGW, x86, external providers).
-set(QV2RAY_USE_QWIDGET ON)
-set(QV2RAY_SINGLEAPPLICATION_PROVIDER "module")
-set(QV2RAY_QNODEEDITOR_PROVIDER "module")
 set(QV_QT_MAJOR_VERSION 5)
 set(QV_QT_MINOR_VERSION 11)
 set(QV_QT_LIBNAME Qt5)
@@ -222,7 +219,6 @@ include(src/plugins/subscription-adapters/QvPlugin-BuiltinSubscriptionAdapters.c
 # ==================================================================================
 # QWidget frontend
 # ==================================================================================
-add_definitions(-DQV2RAY_GUI -DQV2RAY_GUI_QWIDGETS)
 include(cmake/qrencode.cmake)
 include(cmake/components/qv2ray-ui.cmake)
 list(APPEND QV2RAY_UI_SOURCES ${QV2RAY_UI_COMMON_SOURCES})
@@ -240,34 +236,15 @@ list(APPEND QV2RAY_QRC_RESOURCES
     ${CMAKE_SOURCE_DIR}/resources.new.qrc
     )
 
-set(QV2RAY_FULL_SOURCES
-    ${QV2RAY_RC}
-    ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
-    ${QV2RAY_UI_SOURCES}
-    ${QV2RAY_PLATFORM_SOURCES}
-    ${QV2RAY_QRC_RESOURCES}
-    )
+add_library(qv2ray_ui OBJECT ${QV2RAY_UI_SOURCES} ${QV2RAY_PLATFORM_SOURCES} ${QV2RAY_QRC_RESOURCES})
+target_include_directories(qv2ray_ui PUBLIC ${QNODEEDITOR_INCLUDE_PATH})
+target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib ${QNODEEDITOR_LIBRARY} ${QV2RAY_PLATFORM_LIBS} ${QV2RAY_QRENCODE_LIBRARY})
 
-QVLOG(QV2RAY_QRC_RESOURCES)
-add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_FULL_SOURCES})
+add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_RC} src/main.cpp)
+target_link_libraries(qv2ray PRIVATE qv2ray_ui)
 if(WIN32)
     set_target_properties(qv2ray PROPERTIES OUTPUT_NAME "Qv2ray-Z")
 endif()
-
-target_include_directories(qv2ray PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_BINARY_DIR}
-    ${QNODEEDITOR_INCLUDE_PATH}
-    ${Protobuf_INCLUDE_DIRS}
-    )
-
-target_link_libraries(qv2ray PUBLIC
-    qv2ray_baselib
-    ${QNODEEDITOR_LIBRARY}
-    ${QV2RAY_PLATFORM_LIBS}
-    ${QV2RAY_QRENCODE_LIBRARY}
-    )
 
 # ==================================================================================
 # Unit tests

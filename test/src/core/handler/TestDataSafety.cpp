@@ -13,7 +13,6 @@
 
 #include <optional>
 
-#define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
 using Qv2ray::common::JsonObjectFileStatus;

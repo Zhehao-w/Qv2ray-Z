@@ -1,5 +1,7 @@
 #include "ConnectionInfoWidget.hpp"
 
+#include "ui/common/QvMessageBus.hpp"
+
 #include "core/CoreUtils.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
@@ -8,23 +10,6 @@
 
 constexpr auto INDEX_CONNECTION = 0;
 constexpr auto INDEX_GROUP = 1;
-
-QvMessageBusSlotImpl(ConnectionInfoWidget)
-{
-    switch (msg)
-    {
-        case RETRANSLATE:
-            retranslateUi(this);
-            if (groupId != NullGroupId)
-                ShowDetails({ connectionId, groupId });
-            else
-                updateConnectionAction();
-            break;
-        MBUpdateColorSchemeDefaultImpl;
-        case HIDE_WINDOWS:
-        case SHOW_WINDOWS: break;
-    }
-}
 
 void ConnectionInfoWidget::setConnectionAction(bool connected)
 {
@@ -57,7 +42,7 @@ void ConnectionInfoWidget::updateColorScheme()
 ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
-    QvMessageBusConnect(ConnectionInfoWidget);
+    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ConnectionInfoWidget::updateColorScheme);
     updateColorScheme();
 
     connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &ConnectionInfoWidget::OnConnected);

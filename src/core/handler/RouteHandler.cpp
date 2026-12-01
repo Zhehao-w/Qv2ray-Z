@@ -1,5 +1,7 @@
 #include "RouteHandler.hpp"
 
+#include "components/plugins/QvPluginHost.hpp"
+
 #include "base/models/QvComplexConfigModels.hpp"
 #include "core/CoreUtils.hpp"
 #include "core/connection/Generation.hpp"

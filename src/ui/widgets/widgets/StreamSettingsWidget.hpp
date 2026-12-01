@@ -2,7 +2,6 @@
 
 #include "StreamSettingsTransport.hpp"
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui_StreamSettingsWidget.h"
 
 #include <QWidget>
@@ -44,7 +43,6 @@ class StreamSettingsWidget
     void on_realityMldsa65VerifyTxt_textEdited(const QString &arg1);
     void on_realitySpiderXTxt_textEdited(const QString &arg1);
     void on_disableSystemRoot_stateChanged(int arg1);
-    void on_openCertEditorBtn_clicked();
 
     // TCP
     void on_tcpFastOpenCB_stateChanged(int arg1);
@@ -77,7 +75,6 @@ class StreamSettingsWidget
     void RefreshXhttpExtraText();
     void RefreshFinalMaskText();
 
-    QvMessageBusSlotDecl;
     StreamSettingsObject stream;
 
     QWidget *xhttpStackPage = nullptr;

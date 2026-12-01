@@ -6,7 +6,7 @@
 
 #include <csignal>
 
-#define CATCH_CONFIG_RUNNER
+#include "CatchRunner.hpp"
 #include "catch.hpp"
 
 using namespace Qv2ray::common::diagnostics;
@@ -17,7 +17,7 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationVersion(QStringLiteral("diagnostic-test"));
-    return Catch::Session().run(argc, argv);
+    return RunCatchTests(argc, argv);
 }
 
 TEST_CASE("Diagnostic reports contain only allowlisted configuration metadata")

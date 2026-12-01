@@ -1,6 +1,7 @@
 #include "core/CoreUtils.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/connection/Serialization.hpp"
+#include "core/connection/ShareLinkTransport.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QUrl>
@@ -10,19 +11,15 @@ namespace Qv2ray::core::connection
 {
     namespace serialization::vmess_new
     {
-        const static QStringList NetworkType{ "tcp", "http", "ws", "kcp", "quic", "grpc" };
-        const static QStringList QuicSecurityTypes{ "none", "aes-128-gcm", "chacha20-poly1305" };
-        const static QStringList QuicKcpHeaderTypes{ "none", "srtp", "utp", "wechat-video", "dtls", "wireguard" };
         CONFIGROOT Deserialize(const QString &vmessStr, QString *alias, QString *errMessage)
         {
             QUrl url{ vmessStr };
             QUrlQuery query{ url };
             //
-#define default CONFIGROOT()
             if (!url.isValid())
             {
                 *errMessage = QObject::tr("vmess:// url is invalid");
-                return default;
+                return CONFIGROOT{};
             }
 
             // If previous alias is empty, just the PS is needed, else, append a "_"
@@ -44,10 +41,10 @@ namespace Qv2ray::core::connection
                     else
                         net = _protocol;
                 }
-                if (!NetworkType.contains(net))
+                if (!IsVMessShareLinkTransport(net))
                 {
-                    *errMessage = QObject::tr("Invalid streamSettings protocol: ") + net;
-                    return default;
+                    *errMessage = QObject::tr("Unsupported VMess transport: %1").arg(net);
+                    return CONFIGROOT{};
                 }
                 // L("net: " << net.toStdString());
                 // L("tls: " << tls);
@@ -82,45 +79,28 @@ namespace Qv2ray::core::connection
             };
 
             //
+            if (net == "kcp")
+            {
+                *errMessage = LegacyKcpLinkError("VMess", query.hasQueryItem("seed"), query.queryItemValue("type"));
+                if (!errMessage->isEmpty())
+                    return CONFIGROOT{};
+            }
             // Begin transport settings parser
             {
                 if (net == "tcp")
                 {
                     stream.tcpSettings.header.type = getQueryValue("type", "none");
                 }
-                else if (net == "http")
-                {
-                    stream.httpSettings.host.append(getQueryValue("host", ""));
-                    stream.httpSettings.path = getQueryValue("path", "/");
-                }
                 else if (net == "ws")
                 {
                     stream.wsSettings.headers["Host"] = getQueryValue("host", "");
                     stream.wsSettings.path = getQueryValue("path", "/");
                 }
-                else if (net == "kcp")
-                {
-                    stream.kcpSettings.seed = getQueryValue("seed", "");
-                    stream.kcpSettings.header.type = getQueryValue("type", "none");
-                }
-                else if (net == "quic")
-                {
-                    stream.quicSettings.security = getQueryValue("security", "none");
-                    stream.quicSettings.key = getQueryValue("key", "");
-                    const auto headerKey = query.hasQueryItem("type") ? QStringLiteral("type") : QStringLiteral("headers");
-                    stream.quicSettings.header.type = getQueryValue(headerKey, "none");
-                }
                 else if (net == "grpc")
                 {
                     stream.grpcSettings.serviceName = getQueryValue("serviceName", "");
                 }
-                else
-                {
-                    *errMessage = QObject::tr("Unknown transport method: ") + net;
-                    return default;
-                }
             }
-#undef default
             if (tls)
             {
                 stream.tlsSettings.serverName = getQueryValue("tlsServerName", "");
@@ -138,6 +118,12 @@ namespace Qv2ray::core::connection
 
         const QString Serialize(const StreamSettingsObject &stream, const VMessServerObject &server, const QString &alias)
         {
+            if (IsRemovedShareLinkTransport(stream.network))
+                return "(Unsupported VMess transport)";
+            if (!IsVMessShareLinkTransport(stream.network))
+                return {};
+            if (stream.network == "kcp" && (!stream.kcpSettings.seed.isEmpty() || HasLegacyKcpHeader(stream.kcpSettings.header.type)))
+                return "(Unsupported VMess mKCP header/seed)";
             if (server.users.empty())
                 return QObject::tr("(Empty Users)");
             QUrl url;
@@ -149,12 +135,6 @@ namespace Qv2ray::core::connection
                 if (!stream.tcpSettings.header.type.isEmpty() && stream.tcpSettings.header.type != "none")
                     query.addQueryItem("type", stream.tcpSettings.header.type);
             }
-            else if (stream.network == "http")
-            {
-                if (!stream.httpSettings.host.isEmpty())
-                    query.addQueryItem("host", stream.httpSettings.host.first());
-                query.addQueryItem("path", stream.httpSettings.path.isEmpty() ? "/" : stream.httpSettings.path);
-            }
             else if (stream.network == "ws")
             {
                 if (stream.wsSettings.headers.contains("Host") && !stream.wsSettings.headers["Host"].isEmpty())
@@ -162,30 +142,10 @@ namespace Qv2ray::core::connection
                 if (!stream.wsSettings.path.isEmpty() && stream.wsSettings.path != "/")
                     query.addQueryItem("path", stream.wsSettings.path);
             }
-            else if (stream.network == "kcp")
-            {
-                if (!stream.kcpSettings.seed.isEmpty() && stream.kcpSettings.seed != "")
-                    query.addQueryItem("seed", stream.kcpSettings.seed);
-                if (!stream.kcpSettings.header.type.isEmpty() && stream.kcpSettings.header.type != "none")
-                    query.addQueryItem("type", stream.kcpSettings.header.type);
-            }
-            else if (stream.network == "quic")
-            {
-                if (!stream.quicSettings.security.isEmpty() && stream.quicSettings.security != "none")
-                    query.addQueryItem("security", stream.quicSettings.security);
-                if (!stream.quicSettings.key.isEmpty())
-                    query.addQueryItem("key", stream.quicSettings.key);
-                if (!stream.quicSettings.header.type.isEmpty() && stream.quicSettings.header.type != "none")
-                    query.addQueryItem("type", stream.quicSettings.header.type);
-            }
             else if (stream.network == "grpc")
             {
                 if (!stream.grpcSettings.serviceName.isEmpty())
                     query.addQueryItem("serviceName", stream.grpcSettings.serviceName);
-            }
-            else
-            {
-                return {};
             }
             bool hasTLS = stream.security == "tls";
             auto protocol = stream.network;

@@ -1,16 +1,7 @@
-#include <QtGlobal>
-
-#ifdef QV2RAY_CLI
-#include "ui/cli/Qv2rayCliApplication.hpp"
-#endif
-
-#ifdef QV2RAY_GUI_QWIDGETS
+#include "components/plugins/QvPluginHost.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
-#endif
 
-#ifdef QV2RAY_GUI_QML
-#include "ui/qml/Qv2rayQMLApplication.hpp"
-#endif
+#include <QtGlobal>
 
 #include "utils/DiagnosticSafety.hpp"
 #include "utils/QvHelpers.hpp"
@@ -155,7 +146,6 @@ namespace
 
 void BootstrapMessageBox(const QString &title, const QString &text)
 {
-#ifdef QV2RAY_GUI
     if (qApp)
     {
         QMessageBox::warning(nullptr, title, text);
@@ -165,9 +155,6 @@ void BootstrapMessageBox(const QString &title, const QString &text)
         QApplication p(globalArgc, globalArgv);
         QMessageBox::warning(nullptr, title, text);
     }
-#else
-    std::cout << title.toStdString() << NEWLINE << text.toStdString() << std::endl;
-#endif
 }
 
 const QString SayLastWords() noexcept
@@ -175,7 +162,7 @@ const QString SayLastWords() noexcept
     int activeKernelCount = 0;
     int pluginCount = 0;
     if (KernelInstance)
-        activeKernelCount = KernelInstance->GetActiveKernelProtocols().count();
+        activeKernelCount = KernelInstance->IsKernelRunning() ? 1 : 0;
     if (PluginHost)
         pluginCount = PluginHost->AllPlugins().count();
 
@@ -206,9 +193,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("qv2ray");
 #endif
 
-#ifdef QV2RAY_GUI
     QApplication::setApplicationDisplayName("Qv2ray-Z");
-#endif
 
 #ifdef QT_DEBUG
     std::cerr << "WARNING: ================ This is a debug build, many features are not stable enough. ================" << std::endl;
@@ -223,19 +208,13 @@ int main(int argc, char *argv[])
     else
     {
         DEBUG("High DPI scaling is enabled.");
-#ifndef QV2RAY_QT6
         QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-#ifdef QV2RAY_GUI
         QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-#endif
 #endif
     }
 
-#ifndef QV2RAY_QT6
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
-#endif
 
     Qv2rayApplication app(argc, argv);
 #ifndef Q_OS_WIN

@@ -6,7 +6,6 @@
 JsonEditor::JsonEditor(QJsonObject rootObject, QWidget *parent) : QDialog(parent)
 {
     setupUi(this);
-    QvMessageBusConnect(JsonEditor);
     //
     original = rootObject;
     final = rootObject;
@@ -25,17 +24,6 @@ JsonEditor::JsonEditor(QJsonObject rootObject, QWidget *parent) : QDialog(parent
     jsonEditor->setText(JsonToString(rootObject));
     jsonTree->expandAll();
     jsonTree->resizeColumnToContents(0);
-}
-
-QvMessageBusSlotImpl(JsonEditor)
-{
-    switch (msg)
-    {
-        MBShowDefaultImpl;
-        MBHideDefaultImpl;
-        MBRetranslateDefaultImpl;
-        case UPDATE_COLORSCHEME: break;
-    }
 }
 
 QJsonObject JsonEditor::OpenEditor()

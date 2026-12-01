@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/Qv2rayBase.hpp"
-#include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/common/QJsonModel.hpp"
 #include "ui_w_JsonEditor.h"
 
@@ -19,7 +18,6 @@ class JsonEditor
     QJsonObject OpenEditor();
 
   private:
-    QvMessageBusSlotDecl;
 
   private slots:
     void on_jsonEditor_textChanged();

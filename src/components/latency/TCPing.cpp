@@ -26,10 +26,7 @@ namespace Qv2ray::components::latency::tcping
 #define TCP_MAXRT 5
 #endif
         setsockopt(fd, IPPROTO_TCP, TCP_MAXRT, (char *) &conn_timeout_sec, sizeof(conn_timeout_sec));
-#elif defined(__APPLE__)
-        // (billhoo) MacOS uses TCP_CONNECTIONTIMEOUT to do so.
-        setsockopt(fd, IPPROTO_TCP, TCP_CONNECTIONTIMEOUT, (char *) &conn_timeout_sec, sizeof(conn_timeout_sec));
-#else // Linux like systems
+#else
         uint32_t conn_timeout_ms = conn_timeout_sec * 1000;
         setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, (char *) &conn_timeout_ms, sizeof(conn_timeout_ms));
 #endif
