@@ -35,7 +35,7 @@ runs:
 
     - name: Cache pinned Qt 6 SDK
       id: qt-cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qv2ray-qt
         key: qv2ray-qt-${{ runner.os }}-${{ steps.toolchain.outputs.qt-version }}-${{ steps.toolchain.outputs.qt-architecture }}-${{ steps.toolchain.outputs.qt-downloader-ref }}
@@ -65,6 +65,13 @@ runs:
         "Qt6_ROOT=$kit" >> $env:GITHUB_ENV
         "$kit/bin" >> $env:GITHUB_PATH
 
+    - name: Save installed Qt SDK
+      if: steps.qt-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-qt
+        key: ${{ steps.qt-cache.outputs.cache-primary-key }}
+
     - name: Check out the pinned vcpkg revision
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -73,8 +80,9 @@ runs:
         path: build/vcpkg
         persist-credentials: false
 
-    - name: Cache Windows dependency binaries
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore Windows dependency binaries
+      id: vcpkg-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qv2ray-vcpkg-cache
         key: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg.json') }}
@@ -104,6 +112,13 @@ runs:
             Write-Host "::error title=Windows configuration::$reason"
             exit 1
         }
+
+    - name: Save compiled Windows dependency binaries
+      if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/qv2ray-vcpkg-cache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     - name: Build application and regression targets
       shell: pwsh

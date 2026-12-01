@@ -30,6 +30,7 @@ on:
       - ".github/release-dependencies.json"
       - ".github/scripts/**"
       - ".github/xray-fixtures/**"
+      - "vcpkg.json"
   workflow_dispatch:
 
 permissions:

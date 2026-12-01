@@ -1,8 +1,19 @@
-#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/QvJsonIO.hpp"
 
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "catch.hpp"
+
+TEST_CASE("QJsonIO handles missing arrays while reading and writing nested values")
+{
+    QJsonObject root;
+    REQUIRE(QJsonIO::GetValue(root, "outbounds", 0, "protocol").isUndefined());
+    REQUIRE(QJsonIO::GetValue(root, { "outbounds", 0, "protocol" }, "fallback") == "fallback");
+
+    QJsonIO::SetValue(root, "vless", { "outbounds", 0, "protocol" });
+    REQUIRE(QJsonIO::GetValue(root, { "outbounds", 0, "protocol" }) == "vless");
+    REQUIRE(QJsonIO::GetValue(root, { "outbounds", 1, "protocol" }).isUndefined());
+}
 
 TEST_CASE("QJsonIO Get Simple Value")
 {

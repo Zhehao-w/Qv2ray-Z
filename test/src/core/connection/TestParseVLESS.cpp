@@ -1,4 +1,4 @@
-#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/QvJsonIO.hpp"
 #include "Common.hpp"
 #include "VLESSOutboundSerializerTestHelper.hpp"
 #include "src/core/connection/Serialization.hpp"

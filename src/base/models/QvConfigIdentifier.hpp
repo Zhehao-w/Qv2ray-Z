@@ -96,7 +96,7 @@ namespace Qv2ray::base
         QString displayName;
         qint64 creationDate = system_clock::to_time_t(system_clock::now());
         qint64 lastUpdatedDate = system_clock::to_time_t(system_clock::now());
-        JSONSTRUCT_REGISTER(__Qv2rayConfigObjectBase, F(displayName, creationDate, lastUpdatedDate))
+        JSONSTRUCT_REGISTER(__Qv2rayConfigObjectBase, F(displayName), A(creationDate, lastUpdatedDate))
     };
 
     struct GroupRoutingConfig : __Qv2rayConfigObjectBase
@@ -174,8 +174,8 @@ namespace Qv2ray::base
 
     struct ConnectionStatsEntryObject
     {
-        qvdata upLinkData;
-        qvdata downLinkData;
+        qvdata upLinkData = 0;
+        qvdata downLinkData = 0;
         QvStatsData toData()
         {
             return { upLinkData, downLinkData };
@@ -225,7 +225,7 @@ namespace Qv2ray::base
 
     struct ConnectionObject : __Qv2rayConfigObjectBase
     {
-        qint64 lastConnected;
+        qint64 lastConnected = 0;
         qint64 latency = LATENCY_TEST_VALUE_NODATA;
         ConnectionImportSource importSource = IMPORT_SOURCE_MANUAL;
         ConnectionStatsObject stats;

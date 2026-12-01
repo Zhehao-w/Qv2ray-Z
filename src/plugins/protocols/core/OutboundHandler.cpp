@@ -1,6 +1,6 @@
 #include "OutboundHandler.hpp"
 
-#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/QvJsonIO.hpp"
 #include "base/Hysteria2Config.hpp"
 #include "base/VLESSSettingsCompatibility.hpp"
 #include "core/connection/ShareLinkTransport.hpp"

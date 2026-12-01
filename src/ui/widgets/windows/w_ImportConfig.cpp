@@ -1,5 +1,7 @@
 #include "w_ImportConfig.hpp"
 
+#include <utility>
+
 #include "ui/common/QvMessageBus.hpp"
 
 #include "core/connection/Serialization.hpp"
@@ -172,7 +174,7 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
 
             if (!linkErrors.isEmpty())
             {
-                for (const auto &item : qAsConst(linkErrors))
+                for (const auto &item : std::as_const(linkErrors))
                 {
                     vmessConnectionStringTxt->appendPlainText(linkErrors.key(item));
                     errorsList->addItem(item);
