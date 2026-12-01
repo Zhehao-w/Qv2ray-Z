@@ -1,4 +1,4 @@
-/* Qv2ray-Z maintained Qt5 visual system. */
+/* Qv2ray-Z visual system. */
 
 QMainWindow,
 QDialog {
@@ -87,14 +87,18 @@ QComboBox::drop-down {
     width: 24px;
 }
 
-QComboBox#loopbackStatusFilter {
+QPushButton#loopbackStatusFilter {
     padding-right: 24px;
 }
 
-QComboBox#loopbackStatusFilter::down-arrow {
-    image: url(:/assets/icons/filter.svg);
-    width: 14px;
-    height: 14px;
+QPushButton#loopbackStatusFilter:focus {
+    border-color: #397fbb;
+}
+
+QPushButton#loopbackStatusFilter::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    right: 8px;
 }
 
 /* Keep numeric fields visually consistent with the rest of the form. Values
@@ -260,6 +264,14 @@ QMenu::item {
 
 QMenu::item:selected {
     background: #e7f0f7;
+}
+
+QMenu#loopbackStatusMenu {
+    min-width: 0;
+}
+
+QMenu#loopbackStatusMenu::item {
+    padding-right: 12px;
 }
 
 QMenu::separator {

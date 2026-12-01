@@ -5,7 +5,6 @@
 #include <QDialog>
 #include <functional>
 
-class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -21,6 +20,8 @@ class AppContainerLoopbackDialog final : public QDialog
     explicit AppContainerLoopbackDialog(QWidget *parent);
 
   private:
+    enum class StatusFilter { All, Enabled, Disabled };
+
     struct OperationResult
     {
         std::optional<Qv2ray::platform::windows::loopback::Inventory> inventory;
@@ -38,7 +39,7 @@ class AppContainerLoopbackDialog final : public QDialog
     void change(const QSet<QString> &targets, bool enable, bool all = false);
 
     QLineEdit *search;
-    QComboBox *filter;
+    QPushButton *filter;
     QTabBar *tabs;
     QTreeWidget *tree;
     QLabel *status;
@@ -52,6 +53,7 @@ class AppContainerLoopbackDialog final : public QDialog
     Qv2ray::platform::windows::loopback::Inventory inventory;
     QSet<QString> exemptSids;
     QSet<QString> detectedSids;
+    StatusFilter statusFilter = StatusFilter::All;
     bool busy = false;
     bool inventoryKnown = false;
     bool stateKnown = false;
