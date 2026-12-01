@@ -12,7 +12,6 @@ runs:
           -DCMAKE_TOOLCHAIN_FILE="$PWD/build/vcpkg/scripts/buildsystems/vcpkg.cmake" `
           -DVCPKG_TARGET_TRIPLET="$env:QV2RAY_VCPKG_TRIPLET" `
           -DVCPKG_HOST_TRIPLET="$env:QV2RAY_VCPKG_TRIPLET" `
-          -DVCPKG_OVERLAY_TRIPLETS="$PWD/.github/vcpkg-triplets" `
           -DVCPKG_MANIFEST_INSTALL=OFF `
           -DVCPKG_INSTALLED_DIR="$PWD/build/vcpkg_installed" `
           -DBUILD_TESTING=ON `
