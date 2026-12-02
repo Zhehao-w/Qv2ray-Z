@@ -1827,7 +1827,10 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item>
            <widget class="QCheckBox" name="dnsFreedomCb">
             <property name="text">
-             <string>Use V2Ray DNS for direct connections</string>
+             <string>Use Xray DNS for direct connections</string>
+            </property>
+            <property name="toolTip">
+             <string>Use Xray DNS for domain lookups on the direct outbound.</string>
             </property>
            </widget>
           </item>
@@ -1835,6 +1838,9 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
            <widget class="QCheckBox" name="dnsIntercept">
             <property name="text">
              <string>Intercept DNS</string>
+            </property>
+            <property name="toolTip">
+             <string>Send port 53 requests that arrive through UDP-enabled SOCKS or Dokodemo inbounds to Xray DNS.</string>
             </property>
            </widget>
           </item>
@@ -1984,20 +1990,65 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
        </item>
       </layout>
      </widget>
-     <widget class="QWidget" name="tab">
+     <widget class="QWidget" name="dnsSettingsPage">
       <attribute name="title">
        <string>DNS Settings</string>
       </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout" stretch="0,1">
+      <layout class="QVBoxLayout" name="dnsPageLayout" stretch="0,0,0,1">
+       <property name="spacing">
+        <number>6</number>
+       </property>
        <item>
-        <widget class="QLabel" name="label_21">
+        <widget class="QLabel" name="dnsScopeHeading">
          <property name="text">
-          <string>You can configure default DNS settings for all simple connection config here.</string>
+          <string>Global DNS defaults</string>
          </property>
         </widget>
        </item>
        <item>
-        <layout class="QGridLayout" name="dnsSettingsLayout"/>
+        <widget class="QLabel" name="dnsScopeDescription">
+         <property name="text">
+          <string>Used unless the connection or its group overrides DNS. Changes apply on reconnect.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="dnsConnectionOverride">
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QVBoxLayout" name="dnsSettingsLayout" stretch="0,1">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="dnsRoutingStatusLayout" stretch="1,0">
+           <item>
+            <widget class="QLabel" name="dnsRoutingStatus">
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="dnsConnectionSettingsButton">
+             <property name="text">
+              <string>Connection Settings</string>
+             </property>
+             <property name="autoDefault">
+              <bool>false</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
        </item>
       </layout>
      </widget>

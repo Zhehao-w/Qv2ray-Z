@@ -18,39 +18,37 @@ class DnsSettingsWidget
     explicit DnsSettingsWidget(QWidget *parent = nullptr);
     void SetDNSObject(const DNSObject &dns, const FakeDNSObject &fakeDNS);
     std::pair<DNSObject, FakeDNSObject> GetDNSObject();
-    bool CheckIsValidDNS() const;
+    QString ValidationError() const;
     void SetDNSJson(const QJsonValue &value);
     QJsonValue GetDNSJson();
 
   private slots:
     void on_dnsClientIPTxt_textEdited(const QString &arg1);
     void on_dnsTagTxt_textEdited(const QString &arg1);
-    void on_addServerBtn_clicked();
     void on_removeServerBtn_clicked();
-    void on_serversListbox_currentRowChanged(int currentRow);
     void on_moveServerUpBtn_clicked();
     void on_moveServerDownBtn_clicked();
     void on_serverAddressTxt_textEdited(const QString &arg1);
     void on_serverPortSB_valueChanged(int arg1);
     void on_addStaticHostBtn_clicked();
     void on_removeStaticHostBtn_clicked();
-    void on_detailsSettingsGB_toggled(bool arg1);
-    void on_staticResolvedDomainsTable_cellChanged(int row, int column);
-
     void on_fakeDNSIPPool_currentTextChanged(const QString &arg1);
 
     void on_fakeDNSIPPoolSize_valueChanged(int arg1);
 
-    void on_dnsDisableCacheCB_stateChanged(int arg1);
-
-    void on_dnsDisableFallbackCB_stateChanged(int arg1);
-
-    void on_dnsQueryStrategyCB_currentTextChanged(const QString &arg1);
+    void on_dnsDisableCacheCB_toggled(bool disabled);
+    void on_dnsDisableFallbackCB_toggled(bool disabled);
+    void on_dnsQueryStrategyCB_currentIndexChanged(int index);
 
   private:
-    void updateColorScheme();
+    void AddServer(const QString &address);
+    void MoveServer(int offset);
+    QString ServerTransport(const QString &address) const;
+    void UpdateServerRow(int row);
+    void UpdateDomainRuleTitle(int row);
+    void UpdateServerEndpointFields();
     void ShowCurrentDnsServerDetails();
-    void ProcessDnsPortEnabledState();
+    DNSObject::DNSServerObject &EditableServerDetails(int row);
     bool isLoading = false;
     bool preserveJson = false;
     QJsonValue originalJson;
@@ -63,8 +61,6 @@ class DnsSettingsWidget
     QList<ServerJsonState> serverJsonStates;
     DNSObject dns;
     FakeDNSObject fakeDNS;
-    // int currentServerIndex;
-    //
     Qv2ray::ui::widgets::AutoCompleteTextEdit *domainListTxt;
     Qv2ray::ui::widgets::AutoCompleteTextEdit *ipListTxt;
 };

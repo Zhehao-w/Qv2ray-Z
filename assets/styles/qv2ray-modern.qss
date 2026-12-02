@@ -42,6 +42,7 @@ QFrame#effectiveRoutingCard {
 
 QLabel#effectiveRoutingHeading,
 QLabel#geoRulesHeading,
+QLabel#dnsScopeHeading,
 QLabel#aboutCreditsHeading,
 QLabel#aboutConfigHeading {
     color: #394555;
@@ -52,6 +53,11 @@ QLabel#geoFullVersion,
 QLabel#geoCnPrivateVersion,
 QLabel#geoVersionUnknown,
 QLabel#geoRulesStatus,
+QLabel#dnsScopeDescription,
+QLabel#dnsRoutingStatus,
+QLabel#dnsOrderHint,
+QLabel#noDnsServers,
+QLabel#dnsHostsHint,
 QLabel#qvVersion,
 QLabel#aboutBuildLabel,
 QLabel#aboutBuildIdLabel,
@@ -85,6 +91,10 @@ QFrame#connectionOptionsDivider {
     color: #dddde2;
 }
 
+QLabel#serverAddressError {
+    color: #a92e32;
+}
+
 QPushButton,
 QToolButton {
     min-height: 28px;
@@ -98,6 +108,15 @@ QPushButton:hover,
 QToolButton:hover {
     background: #f1f1f3;
     border-color: #c9c9ce;
+}
+
+QToolButton#addServerBtn {
+    padding-right: 18px;
+}
+
+QToolButton#addServerBtn::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
 }
 
 QPushButton:pressed,
@@ -511,7 +530,9 @@ QToolButton#deleteBtn:hover {
 QScrollArea#scrollArea,
 QWidget#scrollAreaWidgetContents,
 QScrollArea#inboundScrollArea,
-QWidget#inboundScrollContents {
+QWidget#inboundScrollContents,
+QScrollArea#dnsScrollArea,
+QWidget#dnsScrollContents {
     background: transparent;
     border: 0;
 }

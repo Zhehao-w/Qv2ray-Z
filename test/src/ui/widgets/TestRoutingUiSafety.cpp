@@ -23,6 +23,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -31,6 +32,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 #include <QtTest/QTest>
 
 namespace
@@ -231,6 +233,26 @@ TEST_CASE("About keeps its actions on one row below the credits")
     REQUIRE(configPath->text() == QDir::toNativeSeparators(application->ConfigPath));
 }
 
+TEST_CASE("Preferences shows DNS scope and links to the related routing controls")
+{
+    Fixture fixture;
+    GlobalConfig.defaultRouteConfig.connectionConfig.dnsIntercept = true;
+    GlobalConfig.inboundConfig.useSocks = false;
+    GlobalConfig.inboundConfig.useTPROXY = false;
+    PreferencesWindow preferences;
+    preferences.processCommands("open", { "dns" }, {});
+    auto *tabs = Child<QTabWidget>(preferences, "tabWidget");
+    auto *page = tabs->currentWidget();
+    REQUIRE(Child<QLabel>(*page, "dnsScopeHeading")->text() == "Global DNS defaults");
+    REQUIRE(Child<QLabel>(*page, "dnsRoutingStatus")->text().contains("Needs a UDP-enabled inbound"));
+    auto *advanced = Child<QWidget>(*page, "dnsAdvancedPanel");
+    REQUIRE(advanced->isHidden());
+    Child<QToolButton>(*page, "dnsAdvancedToggle")->click();
+    REQUIRE_FALSE(advanced->isHidden());
+    Child<QPushButton>(*page, "dnsConnectionSettingsButton")->click();
+    REQUIRE(tabs->currentWidget()->objectName() == "connectionSettingsPage");
+}
+
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")
 {
     Fixture fixture;
@@ -385,12 +407,14 @@ TEST_CASE("Raw DNS server identity survives duplicate addresses reorder remove a
     REQUIRE(result[0].toObject().value("futureServer") == "second");
     REQUIRE(result[1].toObject().value("futureServer") == "first");
     REQUIRE(QMetaObject::invokeMethod(dns, "on_removeServerBtn_clicked", Qt::DirectConnection));
-    REQUIRE(QMetaObject::invokeMethod(dns, "on_addServerBtn_clicked", Qt::DirectConnection));
+    auto *add = Child<QToolButton>(*dns, "addServerBtn");
+    REQUIRE(add->menu()->actions().size() == 3);
+    add->menu()->actions().at(1)->trigger();
     result = Accept(editor).value("dns").toObject().value("servers").toArray();
     REQUIRE(result.size() == 3);
     REQUIRE(result[0].toObject().value("futureServer") == "second");
     REQUIRE(result[1] == "8.8.8.8");
-    REQUIRE(result[2] == "1.1.1.1");
+    REQUIRE(result[2] == "https://1.1.1.1/dns-query");
 }
 
 TEST_CASE("Editing DNS host strings retains read-only array values")
@@ -462,12 +486,24 @@ TEST_CASE("Replacing DNS models clears stale rows and does not rewrite server de
     model.servers[0].QV2RAY_DNS_IS_COMPLEX_DNS = true;
     model.servers[0].port = 5353;
     widget.SetDNSObject(model, {});
+    auto *toggle = Child<QToolButton>(widget, "serverRulesToggle");
+    toggle->click();
     REQUIRE(widget.GetDNSObject().first == model);
     widget.SetDNSObject({}, {});
     REQUIRE(Child<QTableWidget>(widget, "staticResolvedDomainsTable")->rowCount() == 0);
+    REQUIRE(Child<QWidget>(widget, "serverEditor")->isHidden());
     REQUIRE(widget.GetDNSObject().first.hosts.isEmpty());
     widget.SetDNSObject(model, {});
+    REQUIRE_FALSE(toggle->isChecked());
     REQUIRE(widget.GetDNSObject().first == model);
+
+    auto *servers = Child<QTableWidget>(widget, "serversTable");
+    servers->setCurrentCell(2, 0);
+    REQUIRE(servers->item(2, 1)->text() == "UDP");
+    Child<QSpinBox>(widget, "serverPortSB")->setValue(5353);
+    const auto edited = widget.GetDNSObject().first.servers[2];
+    REQUIRE(edited.QV2RAY_DNS_IS_COMPLEX_DNS);
+    REQUIRE(edited.port == 5353);
 }
 
 TEST_CASE("Invalid or unreadable route storage blocks dependent startup before kernel dispatch")

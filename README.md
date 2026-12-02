@@ -132,6 +132,12 @@ Paste a `hy2://` or `hysteria2://` link in **Import**, or choose **Hysteria2** f
 
 TLS verification is enabled by default. A share link that asks to skip it must supply a valid SHA-256 certificate pin. Use **Import → Advanced → Import as Complex Config** for full Xray JSON with additional settings such as Gecko or ECH. To measure latency through a Hysteria2 connection, connect first and use **Test Real Latency**.
 
+### DNS settings
+
+In **Preferences → DNS Settings**, use **Add DNS** to choose plain DNS, encrypted DNS (DoH), or the system resolver. Select a server to edit its address or domain rules. Matching domain rules take priority over the server list order. Use **Domain Overrides** to map a domain to a specific IP address or alias before Xray queries an upstream server.
+
+These settings are the defaults for Xray. A connection's own DNS takes priority, followed by its group's DNS override. Reconnect to apply changes. The DNS page shows the related direct lookups and DNS interception options and links to **Connection Settings**. Applications that resolve domains themselves may still use their own DNS.
+
 ### Windows AppContainer loopback exemptions
 
 If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, click **Loopback** next to **Groups** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
