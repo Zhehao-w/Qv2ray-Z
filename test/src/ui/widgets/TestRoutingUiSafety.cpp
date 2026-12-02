@@ -206,6 +206,31 @@ TEST_CASE("Geo Rules update belongs to Connection Settings and reports a missing
     REQUIRE(button->isEnabled());
 }
 
+TEST_CASE("About keeps its actions on one row below the credits")
+{
+    Fixture fixture;
+    application->ConfigPath = fixture.directory.filePath(QString(180, 'a') + "/config/");
+    PreferencesWindow preferences;
+    preferences.processCommands("open", { "about" }, {});
+    preferences.resize(870, 630);
+    preferences.show();
+    application->processEvents();
+
+    auto *tab = Child<QTabWidget>(preferences, "tabWidget")->currentWidget();
+    auto *openDirectory = Child<QPushButton>(*tab, "openConfigDirCB");
+    auto *aboutQt = Child<QPushButton>(*tab, "aboutQt");
+    auto *credits = Child<QWidget>(*tab, "textBrowser");
+    auto *configPath = Child<QLineEdit>(*tab, "configDirectoryPath");
+    REQUIRE(openDirectory->isVisible());
+    REQUIRE(aboutQt->isVisible());
+    REQUIRE(openDirectory->geometry().top() == aboutQt->geometry().top());
+    REQUIRE(openDirectory->height() == aboutQt->height());
+    REQUIRE(credits->geometry().bottom() < openDirectory->geometry().top());
+    REQUIRE(tab->rect().contains(aboutQt->geometry()));
+    REQUIRE(configPath->geometry().right() < openDirectory->geometry().left());
+    REQUIRE(configPath->text() == QDir::toNativeSeparators(application->ConfigPath));
+}
+
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")
 {
     Fixture fixture;

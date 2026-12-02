@@ -7,7 +7,6 @@
 #include "core/kernel/GeoRulesUpdater.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 #include "core/settings/SettingsBackend.hpp"
-#include "src/plugin-interface/QvPluginInterface.hpp"
 #include "ui/common/autolaunch/QvAutoLaunch.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
@@ -70,18 +69,18 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     //
     textBrowser->setHtml(StringFromFile(":/assets/credit.html"));
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-    configdirLabel->setText(QV2RAY_CONFIG_DIR);
+    const auto configDirectory = QDir::toNativeSeparators(QV2RAY_CONFIG_DIR);
+    configDirectoryPath->setText(configDirectory);
+    configDirectoryPath->setToolTip(configDirectory);
+    configDirectoryPath->home(false);
 
     // Set auto start button state
     SetAutoStartButtonsState(GetLaunchAtLoginStatus());
     //
-    qvVersion->setText(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD));
+    qvVersion->setText(tr("Version %1").arg(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD)));
     qvBuildInfo->setText(QV2RAY_BUILD_INFO);
     qvBuildExInfo->setText(QV2RAY_BUILD_EXTRA_INFO);
     qvBuildTime->setText(__DATE__ " " __TIME__);
-    qvPluginInterfaceVersionLabel->setText(tr("Version: %1").arg(QV2RAY_PLUGIN_INTERFACE_VERSION));
-    label_56->setVisible(false);
-    qvPluginInterfaceVersionLabel->setVisible(false);
     //
     // Deep copy
     CurrentConfig.loadJson(GlobalConfig.toJson());

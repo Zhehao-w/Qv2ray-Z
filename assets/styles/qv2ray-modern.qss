@@ -41,7 +41,9 @@ QFrame#effectiveRoutingCard {
 }
 
 QLabel#effectiveRoutingHeading,
-QLabel#geoRulesHeading {
+QLabel#geoRulesHeading,
+QLabel#aboutCreditsHeading,
+QLabel#aboutConfigHeading {
     color: #394555;
     font-weight: 600;
 }
@@ -49,8 +51,34 @@ QLabel#geoRulesHeading {
 QLabel#geoFullVersion,
 QLabel#geoCnPrivateVersion,
 QLabel#geoVersionUnknown,
-QLabel#geoRulesStatus {
+QLabel#geoRulesStatus,
+QLabel#qvVersion,
+QLabel#aboutBuildLabel,
+QLabel#aboutBuildIdLabel,
+QLabel#aboutBuildTimeLabel {
     color: #596273;
+}
+
+QFrame#aboutBuildCard {
+    background: #f5f5f7;
+    border: 1px solid #e6e6ea;
+    border-radius: 10px;
+}
+
+QTextBrowser#textBrowser {
+    padding: 7px;
+}
+
+QLineEdit#configDirectoryPath {
+    min-height: 0;
+    background: transparent;
+    padding: 0;
+    border: 1px solid transparent;
+    color: #596273;
+}
+
+QLineEdit#configDirectoryPath:focus {
+    border-color: #397fbb;
 }
 
 QFrame#connectionOptionsDivider {
