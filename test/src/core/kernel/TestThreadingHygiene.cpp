@@ -6,7 +6,7 @@
 #include <QThread>
 
 #include "CatchRunner.hpp"
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 int main(int argc, char *argv[])
 {

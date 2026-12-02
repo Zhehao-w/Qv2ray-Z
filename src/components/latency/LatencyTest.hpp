@@ -2,7 +2,7 @@
 #include "base/Qv2rayBase.hpp"
 namespace uvw
 {
-    class Loop;
+    class loop;
 }
 struct sockaddr_storage;
 namespace Qv2ray::components::latency

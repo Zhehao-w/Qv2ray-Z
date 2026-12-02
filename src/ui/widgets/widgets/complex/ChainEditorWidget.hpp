@@ -3,11 +3,11 @@
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui_ChainEditorWidget.h"
 
-#include <nodes/FlowScene>
-#include <nodes/FlowView>
 #include <tuple>
 
 class NodeDispatcher;
+class ConfigGraphScene;
+class ConfigGraphView;
 
 class ChainEditorWidget
     : public QWidget
@@ -32,29 +32,27 @@ class ChainEditorWidget
   private slots:
     void on_chainComboBox_currentIndexChanged(int arg1);
     //
-    void OnDispatcherChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::Node &);
+    void OnDispatcherChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::NodeId);
     void OnDispatcherChainedOutboundDeleted(const OutboundObjectMeta &);
     void OnDispatcherChainCreated(std::shared_ptr<OutboundObjectMeta>);
     void OnDispatcherChainDeleted(const OutboundObjectMeta &);
     //
     void OnDispatcherObjectTagChanged(ComplexTagNodeMode, const QString originalTag, const QString newTag);
     //
-    void OnSceneConnectionCreated(const QtNodes::Connection &);
-    void OnSceneConnectionRemoved(const QtNodes::Connection &);
+    void OnGraphChanged();
 
   private:
     void BeginEditChain(const QString &chain);
     void ShowChainLinkedList();
-    std::tuple<bool, QString, QStringList> VerifyChainLinkedList(const QUuid &ignoredConnectionId);
-    void TrySaveChainOutboudData(const QUuid &ignoredConnectionId = QUuid());
+    std::tuple<bool, QString, QStringList> VerifyChainLinkedList();
 
   private:
     bool connectionSignalBlocked = false;
-    QtNodes::FlowScene *scene;
-    QtNodes::FlowView *view;
+    ConfigGraphScene *scene;
+    ConfigGraphView *view;
     std::shared_ptr<NodeDispatcher> dispatcher;
     //
-    QMap<QString, QUuid> outboundNodes;
+    QMap<QString, QtNodes::NodeId> outboundNodes;
     std::shared_ptr<OutboundObjectMeta> currentChain;
     QMap<QString, std::shared_ptr<OutboundObjectMeta>> chains;
 };

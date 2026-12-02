@@ -1,7 +1,7 @@
 #include "base/SingleServerSettingsCompatibility.hpp"
 #include "core/connection/OutboundEditorPersistence.hpp"
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 using Qv2ray::base::single_server_settings::ApplyManagedFirstServerChanges;
 using Qv2ray::core::connection::ReplaceEditedSingleOutbound;

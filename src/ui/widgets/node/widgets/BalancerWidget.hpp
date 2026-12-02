@@ -20,7 +20,7 @@ class BalancerWidget
     void on_strategyCB_currentTextChanged(const QString &strategy);
 
   private:
-    void OutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::Node &);
+    void OutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::NodeId);
     void OutboundDeleted(const OutboundObjectMeta &);
     void OnTagChanged(ComplexTagNodeMode _t1, const QString _t2, const QString _t3);
 

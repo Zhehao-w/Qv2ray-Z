@@ -1,0 +1,5 @@
+# Keep the literal diff context in the upstream vcpkg source patches.
+.github/vcpkg-ports/openssl/**/*.patch -whitespace
+
+# Preserve the existing Windows-style line endings in this file.
+src/components/latency/unix/ICMPPing.cpp whitespace=cr-at-eol

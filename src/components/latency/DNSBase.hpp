@@ -1,130 +1,84 @@
 #pragma once
+
 #include "LatencyTest.hpp"
-#include "coroutine.hpp"
 #include "uvw.hpp"
+
+#include <cstring>
 
 namespace Qv2ray::components::latency
 {
     template<typename T>
-    class DNSBase
-        : public coroutine
-        , public std::enable_shared_from_this<T>
+    class DNSBase : public std::enable_shared_from_this<T>
     {
       public:
-        DNSBase(const std::shared_ptr<uvw::Loop> &loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
-            : req(std::move(req)), testHost(testHost), loop(loopin)
+        DNSBase(const std::shared_ptr<uvw::loop> &loop, LatencyTestRequest &request, LatencyTestHost *host)
+            : req(std::move(request)), testHost(host), loop(loop)
         {
         }
-        virtual ~DNSBase();
+
+        virtual ~DNSBase() = default;
 
       protected:
-        int isAddr()
+        void resolveAndPing()
         {
-            auto host = req.host.toStdString();
-            if (uv_ip4_addr(host.data(), req.port, reinterpret_cast<sockaddr_in *>(&storage)) == 0)
+            const auto host = req.host.toStdString();
+            if (uv_ip4_addr(host.c_str(), req.port, reinterpret_cast<sockaddr_in *>(&storage)) == 0)
             {
-                return AF_INET;
+                af = AF_INET;
+                ping();
+                return;
             }
-            if (uv_ip6_addr(host.data(), req.port, reinterpret_cast<sockaddr_in6 *>(&storage)) == 0)
+            if (uv_ip6_addr(host.c_str(), req.port, reinterpret_cast<sockaddr_in6 *>(&storage)) == 0)
             {
-                return AF_INET6;
+                af = AF_INET6;
+                ping();
+                return;
             }
-            return -1;
+
+            const auto request = loop->resource<uvw::get_addr_info_req>();
+            const auto self = this->shared_from_this();
+            request->on<uvw::error_event>([self, this](const auto &, auto &) { reportDnsError(); });
+            request->on<uvw::addr_info_event>([self, this](const auto &result, auto &) {
+                const addrinfo *preferred = nullptr;
+                for (auto *entry = result.data.get(); entry; entry = entry->ai_next)
+                {
+                    if (entry->ai_family == AF_INET)
+                    {
+                        preferred = entry;
+                        break;
+                    }
+                    if (!preferred && entry->ai_family == AF_INET6)
+                        preferred = entry;
+                }
+                if (!preferred)
+                {
+                    reportDnsError();
+                    return;
+                }
+                af = preferred->ai_family;
+                std::memcpy(&storage, preferred->ai_addr, preferred->ai_addrlen);
+                ping();
+            });
+            if (request->addr_info(host, std::to_string(req.port)) != 0)
+                reportDnsError();
         }
 
-        template<typename E, typename H>
-        void async_DNS_lookup(E &&e, H &&h)
-        {
-            co_enter(*this)
-            {
-                if (getAddrHandle)
-                {
-                    getAddrHandle->once<uvw::ErrorEvent>(coro(async_DNS_lookup));
-                    getAddrHandle->once<uvw::AddrInfoEvent>(coro(async_DNS_lookup));
-                    co_yield return getAddrHandle->addrInfo(req.host.toStdString(), digitBuffer);
-                    co_yield if constexpr (std::is_same_v<uvw::AddrInfoEvent, std::remove_reference_t<E>>)
-                    {
-                        if (getAddrInfoRes(e) != 0)
-                        {
-                            data.errorMessage = QObject::tr("DNS not resolved");
-                            data.avg = LATENCY_TEST_VALUE_ERROR;
-                            testHost->OnLatencyTestCompleted(req.id, data);
-                            h.clear();
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        if constexpr (std::is_same_v<uvw::ErrorEvent, std::remove_reference_t<E>>)
-                        {
-                            data.errorMessage = QObject::tr("DNS not resolved");
-                            data.avg = LATENCY_TEST_VALUE_ERROR;
-                            testHost->OnLatencyTestCompleted(req.id, data);
-                            h.clear();
-                            return;
-                        }
-                    }
-                }
-            }
-            ping();
-            if (getAddrHandle)
-                getAddrHandle->clear();
-        }
-        int getAddrInfoRes(uvw::AddrInfoEvent &e)
-        {
-            struct addrinfo *rp = nullptr;
-            for (rp = e.data.get(); rp != nullptr; rp = rp->ai_next)
-                if (rp->ai_family == AF_INET)
-                {
-                    if (rp->ai_family == AF_INET)
-                    {
-                        af = AF_INET;
-                        memcpy(&storage, rp->ai_addr, sizeof(struct sockaddr_in));
-                    }
-                    else if (rp->ai_family == AF_INET6)
-                    {
-                        af = AF_INET6;
-                        memcpy(&storage, rp->ai_addr, sizeof(struct sockaddr_in6));
-                    }
-                    break;
-                }
-            if (rp == nullptr)
-            {
-                // fallback: if we can't find prefered AF, then we choose alternative.
-                for (rp = e.data.get(); rp != nullptr; rp = rp->ai_next)
-                {
-                    if (rp->ai_family == AF_INET)
-                    {
-                        af = AF_INET;
-                        memcpy(&storage, rp->ai_addr, sizeof(struct sockaddr_in));
-                    }
-                    else if (rp->ai_family == AF_INET6)
-                    {
-                        af = AF_INET6;
-                        memcpy(&storage, rp->ai_addr, sizeof(struct sockaddr_in6));
-                    }
-                    break;
-                }
-            }
-            if (rp)
-                return 0;
-            return -1;
-        }
         virtual void ping() = 0;
 
-      protected:
         int af = AF_INET;
         int successCount = 0;
         LatencyTestRequest req;
         LatencyTestResult data;
         LatencyTestHost *testHost;
-        struct sockaddr_storage storage;
-        char digitBuffer[20] = { 0 };
-        std::shared_ptr<uvw::Loop> loop;
-        std::shared_ptr<uvw::GetAddrInfoReq> getAddrHandle;
+        sockaddr_storage storage{};
+        std::shared_ptr<uvw::loop> loop;
+
+      private:
+        void reportDnsError()
+        {
+            data.errorMessage = QObject::tr("DNS not resolved");
+            data.avg = LATENCY_TEST_VALUE_ERROR;
+            testHost->OnLatencyTestCompleted(req.id, data);
+        }
     };
-    template<typename T>
-    DNSBase<T>::~DNSBase()
-    {
-    }
 } // namespace Qv2ray::components::latency

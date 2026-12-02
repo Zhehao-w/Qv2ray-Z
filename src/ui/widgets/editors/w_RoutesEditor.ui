@@ -508,13 +508,6 @@
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="debugPainterCB">
-       <property name="text">
-        <string>Debug Connection Painter</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <widget class="QDialogButtonBox" name="buttonBox">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Preferred" vsizetype="Fixed">

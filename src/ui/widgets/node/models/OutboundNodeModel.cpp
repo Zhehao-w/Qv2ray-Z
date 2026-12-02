@@ -7,7 +7,7 @@
 
 #define QV_MODULE_NAME "Node::OutboundNodeModel"
 
-OutboundNodeModel::OutboundNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher, std::shared_ptr<node_data_t> data) : NodeDataModel()
+OutboundNodeModel::OutboundNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher, std::shared_ptr<node_data_t> data) : NodeDelegateModel()
 {
     dataptr = data;
     dispatcher = _dispatcher;
@@ -33,44 +33,25 @@ OutboundNodeModel::OutboundNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher
             break;
         }
     }
-    connect(widget, &QvNodeWidget::OnSizeUpdated, this, &OutboundNodeModel::embeddedWidgetSizeUpdated);
+    connect(widget, &QvNodeWidget::OnSizeUpdated, this, &OutboundNodeModel::requestNodeUpdate);
     widget->setWindowFlags(Qt::FramelessWindowHint);
     widget->setAttribute(Qt::WA_TranslucentBackground);
 }
 
-void OutboundNodeModel::inputConnectionCreated(const QtNodes::Connection &){};
-void OutboundNodeModel::inputConnectionDeleted(const QtNodes::Connection &){};
-void OutboundNodeModel::outputConnectionCreated(const QtNodes::Connection &){};
-void OutboundNodeModel::outputConnectionDeleted(const QtNodes::Connection &){};
-void OutboundNodeModel::setInData(std::vector<std::shared_ptr<NodeData>> indata, PortIndex)
+void OutboundNodeModel::inputConnectionCreated(const QtNodes::ConnectionId &){};
+void OutboundNodeModel::inputConnectionDeleted(const QtNodes::ConnectionId &){};
+void OutboundNodeModel::outputConnectionCreated(const QtNodes::ConnectionId &){};
+void OutboundNodeModel::outputConnectionDeleted(const QtNodes::ConnectionId &){};
+void OutboundNodeModel::setInData(std::shared_ptr<NodeData> data, PortIndex)
 {
-    if (dispatcher->IsNodeConstructing())
+    if (dispatcher->IsNodeConstructing() || !data)
         return;
-    for (const auto &d : indata)
-    {
-        if (!d)
-        {
-            LOG("Invalid inbound nodedata to rule.");
-            continue;
-        }
-        const auto rule = static_cast<RuleNodeData *>(d.get());
-        if (!rule)
-        {
-            LOG("Invalid rule nodedata to outbound.");
-            return;
-        }
-        const auto rulePtr = rule->GetData();
-        //
-        if (dataptr->metaType == METAOUTBOUND_BALANCER)
-            rulePtr->balancerTag = dataptr->getDisplayName();
-        else
-            rulePtr->outboundTag = dataptr->getDisplayName();
-        //
-        DEBUG("Connecting rule:", rulePtr->QV2RAY_RULE_TAG, "to", dataptr->getDisplayName());
-    }
+    const auto rule = static_cast<RuleNodeData *>(data.get())->GetData();
+    const auto balancer = dataptr->metaType == METAOUTBOUND_BALANCER;
+    rule->balancerTag = balancer ? dataptr->getDisplayName() : QString{};
+    rule->outboundTag = balancer ? QString{} : dataptr->getDisplayName();
 }
 
-void OutboundNodeModel::onNodeHoverLeave(){};
 void OutboundNodeModel::onNodeHoverEnter()
 {
     if (dataptr->metaType == METAOUTBOUND_ORIGINAL)

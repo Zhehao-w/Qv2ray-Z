@@ -1,5 +1,7 @@
 #include "NodeDispatcher.hpp"
 
+#include "ConfigGraph.hpp"
+
 #include "core/CoreUtils.hpp"
 #include "core/connection/RoutingJsonPreservation.hpp"
 #include "models/InboundNodeModel.hpp"
@@ -7,7 +9,6 @@
 #include "models/RuleNodeModel.hpp"
 #include "utils/QvHelpers.hpp"
 
-#include <nodes/Node>
 
 #define QV_MODULE_NAME "NodeDispatcher"
 
@@ -19,6 +20,13 @@ NodeDispatcher::NodeDispatcher(QObject *parent) : QObject(parent)
 
 NodeDispatcher::~NodeDispatcher()
 {
+}
+
+void NodeDispatcher::InitializeScenes(ConfigGraphScene *rule, ConfigGraphScene *chain)
+{
+    ruleScene = rule;
+    chainScene = chain;
+    connect(&ruleScene->model(), &QtNodes::AbstractGraphModel::nodeDeleted, this, &NodeDispatcher::OnNodeDeleted);
 }
 
 std::tuple<QMap<QString, INBOUND>, QMap<QString, RuleObject>, QMap<QString, OutboundObjectMeta>> NodeDispatcher::GetData() const
@@ -44,7 +52,7 @@ void NodeDispatcher::LoadFullConfig(const CONFIGROOT &root)
         auto inObject = in.toObject();
         if (inObject["tag"].toString().isEmpty())
             inObject["tag"] = GenerateRandomString();
-        auto _ = CreateInbound(INBOUND(in.toObject()));
+        auto _ = CreateInbound(INBOUND(inObject));
     }
 
     for (const auto &out : root["outbounds"].toArray())
@@ -95,7 +103,7 @@ void NodeDispatcher::LoadFullConfig(const CONFIGROOT &root)
                 continue;
             }
             const auto inboundNodeId = inboundNodes.value(inboundTag);
-            ruleScene->createConnection(*ruleScene->node(ruleNodeId), 0, *ruleScene->node(inboundNodeId), 0);
+            ruleScene->model().addConnection({ inboundNodeId, 0, ruleNodeId, 0 });
         }
 
         const auto &outboundTag = rule->outboundTag.isEmpty() ? rule->balancerTag : rule->outboundTag;
@@ -105,17 +113,16 @@ void NodeDispatcher::LoadFullConfig(const CONFIGROOT &root)
             continue;
         }
         const auto &outboundNodeId = outboundNodes[outboundTag];
-        ruleScene->createConnection(*ruleScene->node(outboundNodeId), 0, *ruleScene->node(ruleNodeId), 0);
+        ruleScene->model().addConnection({ ruleNodeId, 0, outboundNodeId, 0 });
     }
     isOperationLocked = false;
     emit OnFullConfigLoadCompleted();
 }
 
-void NodeDispatcher::OnNodeDeleted(const QtNodes::Node &node)
+void NodeDispatcher::OnNodeDeleted(QtNodes::NodeId nodeId)
 {
     if (isOperationLocked)
         return;
-    const auto nodeId = node.id();
     bool isInbound = inboundNodes.values().contains(nodeId);
     bool isOutbound = outboundNodes.values().contains(nodeId);
     bool isRule = ruleNodes.values().contains(nodeId);
@@ -133,7 +140,7 @@ void NodeDispatcher::OnNodeDeleted(const QtNodes::Node &node)
 #define CLEANUP(type)                                                                                                                                \
     if (!type##Nodes.values().contains(nodeId))                                                                                                      \
     {                                                                                                                                                \
-        LOG("Could not find a " #type " with id: " + nodeId.toString());                                                                             \
+        LOG("Could not find a " #type " with id: " + QString::number(nodeId));                                                                             \
         return;                                                                                                                                      \
     }                                                                                                                                                \
     const auto type##Tag = type##Nodes.key(nodeId);                                                                                                  \
@@ -183,8 +190,8 @@ QString NodeDispatcher::CreateInbound(INBOUND in)
     // Create node and emit signals.
     {
         auto nodeData = std::make_unique<InboundNodeModel>(shared_from_this(), dataPtr);
-        auto &node = ruleScene->createNode(std::move(nodeData));
-        inboundNodes.insert(tag, node.id());
+        const auto node = ruleScene->model().AddNode(std::move(nodeData));
+        inboundNodes.insert(tag, node);
         emit OnInboundCreated(dataPtr, node);
     }
     return tag;
@@ -206,8 +213,8 @@ QString NodeDispatcher::CreateOutbound(OutboundObjectMeta out)
     // Create node and emit signals.
     {
         auto nodeData = std::make_unique<OutboundNodeModel>(shared_from_this(), dataPtr);
-        auto &node = ruleScene->createNode(std::move(nodeData));
-        outboundNodes.insert(tag, node.id());
+        const auto node = ruleScene->model().AddNode(std::move(nodeData));
+        outboundNodes.insert(tag, node);
         emit OnOutboundCreated(dataPtr, node);
     }
 
@@ -215,7 +222,7 @@ QString NodeDispatcher::CreateOutbound(OutboundObjectMeta out)
     if (dataPtr->metaType == METAOUTBOUND_EXTERNAL || dataPtr->metaType == METAOUTBOUND_ORIGINAL)
     {
         auto nodeData = std::make_unique<ChainOutboundNodeModel>(shared_from_this(), dataPtr);
-        auto &node = chainScene->createNode(std::move(nodeData));
+        const auto node = chainScene->model().AddNode(std::move(nodeData));
         emit OnChainedOutboundCreated(dataPtr, node);
     }
     else if (dataPtr->metaType == METAOUTBOUND_CHAIN)
@@ -242,8 +249,8 @@ QString NodeDispatcher::CreateRule(RuleObject rule)
     // Create node and emit signals.
     {
         auto nodeData = std::make_unique<RuleNodeModel>(shared_from_this(), dataPtr);
-        auto &node = ruleScene->createNode(std::move(nodeData));
-        ruleNodes.insert(tag, node.id());
+        const auto node = ruleScene->model().AddNode(std::move(nodeData));
+        ruleNodes.insert(tag, node);
         emit OnRuleCreated(dataPtr, node);
     }
     return tag;

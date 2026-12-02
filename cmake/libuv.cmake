@@ -28,7 +28,7 @@ if(WIN32)
     set(qv2ray_libuv libuv::uv)
 else()
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(LibUV REQUIRED IMPORTED_TARGET libuv)
+    pkg_check_modules(LibUV REQUIRED IMPORTED_TARGET libuv>=1.48)
     set(qv2ray_libuv PkgConfig::LibUV)
 endif()
 

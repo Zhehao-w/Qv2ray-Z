@@ -4,7 +4,7 @@
 
 #include <QUrl>
 #include <QUrlQuery>
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 SCENARIO("Test Parse VMess V2 url", "[ParseVMessV2]")
 {

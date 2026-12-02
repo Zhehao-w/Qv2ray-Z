@@ -2,7 +2,7 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("QJsonIO handles missing arrays while reading and writing nested values")
 {
@@ -116,7 +116,7 @@ TEST_CASE("QJsonIO Set Path")
                   { "sendThrough", "0.0.0.0" },
                   { "settings", QJsonObject{ { "vnext", QJsonArray{ QJsonObject{ { "address", "114.51.41.191" }, { "port", 9810 } } } } } } } } }
         };
-        INFO("QJsonObject Result: " << QJsonDocument(ans).toJson().toStdString())
+        INFO("QJsonObject Result: " << QJsonDocument(ans).toJson().toStdString());
 
         REQUIRE(ans == obj);
     }

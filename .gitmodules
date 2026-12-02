@@ -1,9 +1,6 @@
 [submodule "3rdparty/SingleApplication"]
 	path = 3rdparty/SingleApplication
 	url = https://github.com/itay-grudev/SingleApplication
-[submodule "3rdparty/QNodeEditor"]
-	path = 3rdparty/QNodeEditor
-	url = https://github.com/Qv2ray/QNodeEditor
 [submodule "src/plugin-interface"]
 	path = src/plugin-interface
 	url = https://github.com/Qv2ray/QvPlugin-Interface
@@ -13,6 +10,9 @@
 [submodule "3rdparty/uvw"]
 	path = 3rdparty/uvw
 	url = https://github.com/skypjack/uvw.git
-[submodule "3rdparty/qt-qrcode"]
-	path = 3rdparty/qt-qrcode
-	url = https://github.com/danielsanfr/qt-qrcode
+[submodule "3rdparty/QtNodes"]
+	path = 3rdparty/QtNodes
+	url = https://github.com/paceholder/nodeeditor.git
+[submodule "3rdparty/Catch2"]
+	path = 3rdparty/Catch2
+	url = https://github.com/catchorg/Catch2.git

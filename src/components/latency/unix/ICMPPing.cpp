@@ -73,12 +73,7 @@ namespace Qv2ray::components::latency::icmping
         data.failedCount = 0;
         data.worst = 0;
         data.avg = 0;
-        if (isAddr() == -1)
-        {
-            getAddrHandle = loop->resource<uvw::GetAddrInfoReq>();
-            sprintf(digitBuffer, "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
 
     bool ICMPPing::notifyTestHost()
@@ -90,17 +85,14 @@ namespace Qv2ray::components::latency::icmping
             else
                 data.errorMessage.clear(), data.avg = data.avg / successCount;
             testHost->OnLatencyTestCompleted(req.id, data);
-            if (timeoutTimer)
+            if (timeoutTimer && !timeoutTimer->closing())
             {
                 timeoutTimer->stop();
-                timeoutTimer->clear();
                 timeoutTimer->close();
             }
-            if (pollHandle)
+            if (pollHandle && !pollHandle->closing())
             {
-                if (!pollHandle->closing())
-                    pollHandle->stop();
-                pollHandle->clear();
+                pollHandle->stop();
                 pollHandle->close();
             }
             return true;
@@ -110,27 +102,21 @@ namespace Qv2ray::components::latency::icmping
 
     void ICMPPing::ping()
     {
-        timeoutTimer = loop->resource<uvw::TimerHandle>();
-        uvw::OSSocketHandle osSocketHandle{ socketId };
-        pollHandle = loop->resource<uvw::PollHandle>(osSocketHandle);
-        timeoutTimer->once<uvw::TimerEvent>([this, ptr = std::weak_ptr<ICMPPing>{ shared_from_this() }](auto &, uvw::TimerHandle &h) {
-            if (ptr.expired())
-                return;
-            else
+        timeoutTimer = loop->resource<uvw::timer_handle>();
+        uvw::os_socket_handle osSocketHandle{ socketId };
+        pollHandle = loop->resource<uvw::poll_handle>(osSocketHandle);
+        timeoutTimer->on<uvw::timer_event>([weak = weak_from_this()](auto &, auto &) {
+            if (const auto self = weak.lock())
             {
-                auto p = ptr.lock();
-                pollHandle->clear();
-                if (!pollHandle->closing())
-                    pollHandle->stop();
-                pollHandle->close();
-                successCount = 0;
-                data.failedCount = data.totalCount = req.totalCount;
-                notifyTestHost();
+                self->successCount = 0;
+                self->data.failedCount = self->data.totalCount = self->req.totalCount;
+                self->notifyTestHost();
             }
         });
-        timeoutTimer->start(uvw::TimerHandle::Time{ 10000 }, uvw::TimerHandle::Time{ 0 });
-        auto pollEvent = uvw::Flags<uvw::PollHandle::Event>::from<uvw::PollHandle::Event::READABLE>();
-        pollHandle->on<uvw::PollEvent>([this, ptr = shared_from_this()](uvw::PollEvent &, uvw::PollHandle &h) {
+        pollHandle->on<uvw::close_event>([](auto &, auto &handle) { handle.template reset<uvw::poll_event>(); });
+        timeoutTimer->start(uvw::timer_handle::time{ 10000 }, uvw::timer_handle::time{ 0 });
+        auto pollEvent = uvw::poll_handle::poll_event_flags::READABLE;
+        pollHandle->on<uvw::poll_event>([this, self = shared_from_this()](const auto &, auto &) {
             timeval end;
             sockaddr_in addr;
             socklen_t slen = sizeof(sockaddr_in);
@@ -168,37 +154,26 @@ namespace Qv2ray::components::latency::icmping
                         data.avg +=
                             1000 * (end.tv_sec - startTimevals[cur_seq - 1].tv_sec) + (end.tv_usec - startTimevals[cur_seq - 1].tv_usec) / 1000;
                         successCount++;
-                        notifyTestHost();
+                        if (notifyTestHost())
+                            return;
                         continue;
                     case ICMP_UNREACH:
                         data.errorMessage = "EPING_DST: " + QObject::tr("Destination unreachable");
                         data.failedCount++;
                         if (notifyTestHost())
-                        {
-                            h.clear();
-                            h.close();
                             return;
-                        }
                         continue;
                     case ICMP_TIMXCEED:
                         data.errorMessage = "EPING_TIME: " + QObject::tr("Timeout");
                         data.failedCount++;
                         if (notifyTestHost())
-                        {
-                            h.clear();
-                            h.close();
                             return;
-                        }
                         continue;
                     default:
                         data.errorMessage = "EPING_UNK: " + QObject::tr("Unknown error");
                         data.failedCount++;
                         if (notifyTestHost())
-                        {
-                            h.clear();
-                            h.close();
                             return;
-                        }
                         continue;
                 }
             } while (rlen > 0);

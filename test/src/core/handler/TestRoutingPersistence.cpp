@@ -9,7 +9,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 using namespace Qv2ray::core::connection::routing_json;
 using namespace Qv2ray::core::handler::route_storage;

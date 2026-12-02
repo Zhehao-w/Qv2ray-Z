@@ -50,7 +50,10 @@ foreach ($package in ((Get-Content (Join-Path $VcpkgInstalled 'vcpkg/status') -R
 foreach ($name in @('curl', 'grpc', 'libuv', 'openssl', 'protobuf')) {
     if (-not $dependencyVersions[$name]) { throw "Missing installed vcpkg dependency version: $name" }
 }
-if ($dependencyVersions.openssl -notmatch '^3\.') { throw 'The vcpkg OpenSSL package must be version 3.' }
+$opensslPin = (Get-Content '.github/vcpkg-ports/openssl/vcpkg.json' -Raw | ConvertFrom-Json).version
+if ($dependencyVersions.openssl -ne $opensslPin) {
+    throw "Expected OpenSSL $opensslPin, installed $($dependencyVersions.openssl)."
+}
 
 foreach ($check in @(
     @{ Directory = 'plugins'; Pattern = 'QvPlugin-*.dll' },

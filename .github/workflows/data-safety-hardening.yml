@@ -33,6 +33,7 @@ jobs:
             libcurl4-openssl-dev \
             libgrpc++-dev \
             libprotobuf-dev \
+            libqt6opengl6-dev \
             libuv1-dev \
             qt6-svg-dev \
             ninja-build \

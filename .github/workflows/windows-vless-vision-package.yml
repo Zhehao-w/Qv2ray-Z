@@ -10,6 +10,7 @@ on:
       - ".github/actions/windows-package/**"
       - ".github/actions/windows-dependencies/**"
       - ".github/vcpkg-triplets/**"
+      - ".github/vcpkg-ports/**"
       - ".github/release-dependencies.json"
       - ".github/scripts/*.ps1"
       - ".github/scripts/verify-release-inputs.py"
@@ -18,7 +19,7 @@ on:
       - "test/**"
       - "assets/**"
       - "3rdparty/**"
-      - "vcpkg.json"
+      - "vcpkg*.json"
       - "cmake/**"
       - "CMakeLists.txt"
       - "makespec/**"
@@ -32,11 +33,12 @@ on:
       - ".github/actions/windows-package/**"
       - ".github/actions/windows-dependencies/**"
       - ".github/vcpkg-triplets/**"
+      - ".github/vcpkg-ports/**"
       - ".github/release-dependencies.json"
       - ".github/scripts/*.ps1"
       - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/**"
-      - "vcpkg.json"
+      - "vcpkg*.json"
   workflow_dispatch:
 
 permissions:

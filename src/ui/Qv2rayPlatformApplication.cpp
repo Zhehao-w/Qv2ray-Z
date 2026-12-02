@@ -71,18 +71,17 @@ bool Qv2rayPlatformApplication::Initialize()
     connect(this, &SingleApplication::receivedMessage, this, &Qv2rayPlatformApplication::onMessageReceived, Qt::QueuedConnection);
     if (isSecondary())
     {
-        // Older Qv2ray primaries expect these fields in the single-instance
-        // message. They are wire compatibility only; maintained Qv2ray-Z does
-        // not use them to relaunch an updater or replacement executable.
+        // Preserve the startup message schema alongside the IPC transport.
         StartupArguments.version = QV2RAY_VERSION_STRING;
         StartupArguments.buildVersion = QV2RAY_VERSION_BUILD;
         StartupArguments.fullArgs = arguments();
         if (StartupArguments.arguments.isEmpty())
             StartupArguments.arguments << Qv2rayStartupArguments::NORMAL;
-        bool status = sendMessage(JsonToString(StartupArguments.toJson(), QJsonDocument::Compact).toUtf8());
-        if (!status)
-            LOG("Cannot send message.");
-        SetExitReason(EXIT_SECONDARY_INSTANCE);
+        constexpr int commandTimeoutMs = 1000;
+        const bool sent = sendMessage(JsonToString(StartupArguments.toJson(), QJsonDocument::Compact).toUtf8(), commandTimeoutMs);
+        if (!sent)
+            LOG("Could not send a command to the running Qv2ray-Z instance. If upgrading, close the previous version first.");
+        SetExitReason(sent ? EXIT_SECONDARY_INSTANCE : EXIT_SECONDARY_COMMAND_FAILED);
         return false;
     }
 #endif

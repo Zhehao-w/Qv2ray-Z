@@ -4,10 +4,10 @@
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui_RoutingEditorWidget.h"
 
-#include <nodes/FlowScene>
-#include <nodes/FlowView>
 
 class NodeDispatcher;
+class ConfigGraphScene;
+class ConfigGraphView;
 
 class RoutingEditorWidget
     : public QWidget
@@ -26,9 +26,9 @@ class RoutingEditorWidget
     void changeEvent(QEvent *e);
 
   private slots:
-    void OnDispatcherInboundCreated(std::shared_ptr<INBOUND>, QtNodes::Node &);
-    void OnDispatcherOutboundCreated(std::shared_ptr<complex::OutboundObjectMeta>, QtNodes::Node &);
-    void OnDispatcherRuleCreated(std::shared_ptr<RuleObject>, QtNodes::Node &);
+    void OnDispatcherInboundCreated(std::shared_ptr<INBOUND>, QtNodes::NodeId);
+    void OnDispatcherOutboundCreated(std::shared_ptr<complex::OutboundObjectMeta>, QtNodes::NodeId);
+    void OnDispatcherRuleCreated(std::shared_ptr<RuleObject>, QtNodes::NodeId);
     void on_addRouteBtn_clicked();
     void on_delBtn_clicked();
 
@@ -36,7 +36,7 @@ class RoutingEditorWidget
     void updateColorScheme();
 
   private:
-    QtNodes::FlowScene *scene;
-    QtNodes::FlowView *view;
+    ConfigGraphScene *scene;
+    ConfigGraphView *view;
     std::shared_ptr<NodeDispatcher> dispatcher;
 };

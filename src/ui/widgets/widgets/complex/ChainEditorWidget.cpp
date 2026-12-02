@@ -1,6 +1,9 @@
 #include "ChainEditorWidget.hpp"
 
+#include "ui/widgets/node/ConfigGraph.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
+
+#include <QScopedValueRollback>
 
 constexpr auto GRAPH_GLOBAL_OFFSET_X = -20;
 constexpr auto GRAPH_GLOBAL_OFFSET_Y = -300;
@@ -8,8 +11,8 @@ constexpr auto GRAPH_GLOBAL_OFFSET_Y = -300;
 ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher, QWidget *parent) : QWidget(parent), dispatcher(dispatcher)
 {
     setupUi(this);
-    scene = new QtNodes::FlowScene(this);
-    view = new QtNodes::FlowView(scene, this);
+    scene = new ConfigGraphScene(this);
+    view = new ConfigGraphView(scene, this, false);
     view->scaleDown();
 
     if (!viewWidget->layout())
@@ -28,7 +31,7 @@ ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher,
     connect(dispatcher.get(), &NodeDispatcher::OnChainedDeleted, this, &ChainEditorWidget::OnDispatcherChainDeleted);
     connect(dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, this, &ChainEditorWidget::OnDispatcherObjectTagChanged);
     //
-    connect(dispatcher.get(), &NodeDispatcher::OnFullConfigLoadCompleted, [this]() {
+    connect(dispatcher.get(), &NodeDispatcher::OnFullConfigLoadCompleted, this, [this]() {
         if (!chains.isEmpty())
             currentChain = chains.first();
         ShowChainLinkedList();
@@ -36,19 +39,19 @@ ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher,
     //
     connect(dispatcher.get(), &NodeDispatcher::RequestEditChain, this, &ChainEditorWidget::BeginEditChain);
     //
-    connect(scene, &QtNodes::FlowScene::connectionCreated, this, &ChainEditorWidget::OnSceneConnectionCreated);
-    connect(scene, &QtNodes::FlowScene::connectionDeleted, this, &ChainEditorWidget::OnSceneConnectionRemoved);
+    connect(&scene->model(), &QtNodes::AbstractGraphModel::connectionCreated, this, &ChainEditorWidget::OnGraphChanged);
+    connect(&scene->model(), &QtNodes::AbstractGraphModel::connectionDeleted, this, &ChainEditorWidget::OnGraphChanged);
 }
 
-void ChainEditorWidget::OnDispatcherChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta> data, QtNodes::Node &node)
+void ChainEditorWidget::OnDispatcherChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta> data, QtNodes::NodeId node)
 {
-    outboundNodes[data->getDisplayName()] = node.id();
+    outboundNodes[data->getDisplayName()] = node;
     const auto outboundCount = outboundNodes.count();
     const static int offsets[]{ 300, 0, -300 };
     auto pos = this->pos();
     pos.setX(pos.x() + GRAPH_GLOBAL_OFFSET_X + offsets[outboundCount % 3]);
     pos.setY(pos.y() + outboundCount * 100 + GRAPH_GLOBAL_OFFSET_Y);
-    scene->setNodePosition(node, pos);
+    scene->model().setNodeData(node, QtNodes::NodeRole::Position, QPointF(pos));
 }
 
 void ChainEditorWidget::changeEvent(QEvent *e)
@@ -75,12 +78,10 @@ void ChainEditorWidget::ShowChainLinkedList()
 {
     if (dispatcher->IsNodeConstructing())
         return;
-    connectionSignalBlocked = true;
-    const auto connections = scene->connections();
-    for (const auto &connection : connections)
-    {
-        scene->deleteConnection(*connection.second);
-    }
+    const QScopedValueRollback blockSignals(connectionSignalBlocked, true);
+    auto &graph = scene->model();
+    for (const auto &connection : graph.Connections())
+        graph.deleteConnection(connection);
     //
     // Warn: Some outbound node MAY NOT be created YET!
     if (!currentChain)
@@ -101,102 +102,59 @@ void ChainEditorWidget::ShowChainLinkedList()
         }
         if (!hasErrorOccured)
         {
-            const auto &nodeIn = scene->node(outboundNodes[inTag]);
-            const auto &nodeOut = scene->node(outboundNodes[outTag]);
-            scene->createConnection(*nodeIn, 0, *nodeOut, 0);
+            graph.addConnection({ outboundNodes[outTag], 0, outboundNodes[inTag], 0 });
         }
     }
-    connectionSignalBlocked = false;
 }
 
-std::tuple<bool, QString, QStringList> ChainEditorWidget::VerifyChainLinkedList(const QUuid &ignoredConnectionId)
+std::tuple<bool, QString, QStringList> ChainEditorWidget::VerifyChainLinkedList()
 {
-    QList<QString> resultList;
-    auto conns = scene->connections();
-    bool needReIterate = true;
-    const auto expectedChainLength = conns.size() + uint(ignoredConnectionId.isNull());
-    for (auto i = 0u; i < expectedChainLength; i++)
+    const auto connections = scene->model().Connections();
+    QHash<QtNodes::NodeId, QtNodes::NodeId> next;
+    QSet<QtNodes::NodeId> incoming;
+    const auto invalid = std::make_tuple(false, tr("There's an error in your connection."), QStringList{});
+    for (const auto &edge : connections)
     {
-        auto iter = conns.begin();
-        // Loop against all items.
-        while (iter != conns.end())
-        {
-#define NEED_ITERATE(x)                                                                                                                              \
-    needReIterate = x;                                                                                                                               \
-    continue
-            const auto &id = iter->first;
-            const auto &connection = iter->second;
-            const auto &nodeInId = connection->getNode(QtNodes::PortType::In)->id();
-            const auto &nodeOutId = connection->getNode(QtNodes::PortType::Out)->id();
-            //
-            const auto &nextTag = outboundNodes.key(nodeInId);
-            const auto &previousTag = outboundNodes.key(nodeOutId);
-            //
-            // If we are ignoring this node.
-            if (id == ignoredConnectionId)
-            {
-                iter++;
-                NEED_ITERATE(false);
-            }
-            //
-            if (resultList.isEmpty())
-            {
-                iter++;
-                resultList << previousTag << nextTag;
-                NEED_ITERATE(false);
-            }
-
-            if (resultList.last() != previousTag && resultList.first() != nextTag)
-            {
-                iter++;
-                NEED_ITERATE(true);
-                // return std::make_tuple(false, tr("Two different chains detected."), QStringList());
-            }
-
-            if (resultList.contains(previousTag) && resultList.contains(nextTag))
-            {
-                iter++;
-                NEED_ITERATE(true);
-                // return std::make_tuple(false, tr("Looped chain detected."), QStringList());
-            }
-
-            if (resultList.last() == previousTag)
-            {
-                resultList << nextTag;
-                iter = conns.erase(iter);
-                NEED_ITERATE(false);
-            }
-
-            if (resultList.front() == nextTag)
-            {
-                resultList.prepend(previousTag);
-                iter = conns.erase(iter);
-                NEED_ITERATE(false);
-            }
-#undef NEED_ITERATE
-        }
-        if ((ulong) resultList.count() == expectedChainLength)
-        {
-            return { true, tr("OK"), resultList };
-        }
+        if (next.contains(edge.outNodeId) || incoming.contains(edge.inNodeId))
+            return invalid;
+        next.insert(edge.outNodeId, edge.inNodeId);
+        incoming.insert(edge.inNodeId);
     }
-    return { false, tr("There's an error in your connection."), resultList };
+
+    auto first = QtNodes::InvalidNodeId;
+    for (auto it = next.cbegin(); it != next.cend(); ++it)
+    {
+        if (incoming.contains(it.key()))
+            continue;
+        if (first != QtNodes::InvalidNodeId)
+            return invalid;
+        first = it.key();
+    }
+
+    QStringList tags;
+    for (auto id = first; id != QtNodes::InvalidNodeId; id = next.value(id, QtNodes::InvalidNodeId))
+        tags.append(outboundNodes.key(id));
+    if (tags.size() != static_cast<qsizetype>(connections.size()) + 1)
+        return invalid;
+    return { true, {}, tags };
 }
 
 void ChainEditorWidget::on_chainComboBox_currentIndexChanged(int arg1)
 {
-    currentChain = chains[chainComboBox->itemText(arg1)];
+    currentChain = chains.value(chainComboBox->itemText(arg1));
     ShowChainLinkedList();
 }
 
-void ChainEditorWidget::TrySaveChainOutboudData(const QUuid &ignoredConnectionId)
+void ChainEditorWidget::OnGraphChanged()
 {
+    if (connectionSignalBlocked)
+        return;
     if (!currentChain)
     {
         QvMessageBoxWarn(this, tr("Chain Editor"), tr("Please Select a Chain"));
         return;
     }
-    const auto &[result, errMessage, list] = VerifyChainLinkedList(ignoredConnectionId);
+    const auto &[result, errMessage, list] = VerifyChainLinkedList();
     if (!result)
     {
         RED(statusLabel);
@@ -210,26 +168,12 @@ void ChainEditorWidget::TrySaveChainOutboudData(const QUuid &ignoredConnectionId
     }
 }
 
-void ChainEditorWidget::OnSceneConnectionCreated(const QtNodes::Connection &)
-{
-    if (connectionSignalBlocked)
-        return;
-    TrySaveChainOutboudData();
-}
-
-void ChainEditorWidget::OnSceneConnectionRemoved(const QtNodes::Connection &c)
-{
-    if (connectionSignalBlocked)
-        return;
-    TrySaveChainOutboudData(c.id());
-}
-
 void ChainEditorWidget::OnDispatcherChainedOutboundDeleted(const OutboundObjectMeta &data)
 {
     const auto displayName = data.getDisplayName();
     if (outboundNodes.contains(displayName))
     {
-        scene->removeNode(*scene->node(outboundNodes[displayName]));
+        scene->model().deleteNode(outboundNodes[displayName]);
         outboundNodes.remove(displayName);
     }
 }
