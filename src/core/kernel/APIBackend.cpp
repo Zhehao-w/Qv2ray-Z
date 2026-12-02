@@ -1,10 +1,15 @@
 #include "APIBackend.hpp"
 
-#include "v2ray_api.pb.h"
+#include "base/Qv2rayBase.hpp"
+#include "v2ray_api.grpc.pb.h"
 
 #include <QMetaObject>
 #include <QThread>
 #include <QTimer>
+
+#include <grpc/grpc.h>
+#include <grpcpp/create_channel.h>
+#include <grpcpp/security/credentials.h>
 
 #include <atomic>
 #include <chrono>
@@ -13,7 +18,6 @@
 using namespace v2ray::core::app::stats::command;
 using grpc::Channel;
 using grpc::ClientContext;
-using grpc::Status;
 
 #define QV_MODULE_NAME "gRPCBackend"
 
@@ -22,13 +26,23 @@ namespace
     constexpr int API_POLL_INTERVAL_MS = 1000;
     constexpr int API_CALL_TIMEOUT_MS = 1500;
     constexpr int API_THREAD_SHUTDOWN_TIMEOUT_MS = 5000;
+    constexpr int API_FAILED_CALL_THRESHOLD = 30;
 } // namespace
 
 namespace Qv2ray::core::kernel
 {
+    struct APIConfigObject
+    {
+        QString protocol;
+        StatisticsType type;
+    };
+
+    using QvAPITagProtocolConfig = std::map<QString, APIConfigObject>;
+    using QvAPIDataTypeConfig = std::map<StatisticsType, QStringList>;
+
     constexpr auto Qv2ray_GRPC_ERROR_RETCODE = -1;
-    static QvAPIDataTypeConfig DefaultInboundAPIConfig{ { API_INBOUND, { "dokodemo-door", "http", "socks" } } };
-    static QvAPIDataTypeConfig DefaultOutboundAPIConfig{ { API_OUTBOUND_PROXY,
+    static const QvAPIDataTypeConfig DefaultInboundAPIConfig{ { API_INBOUND, { "dokodemo-door", "http", "socks" } } };
+    static const QvAPIDataTypeConfig DefaultOutboundAPIConfig{ { API_OUTBOUND_PROXY,
                                                            { "dns", "http", "hysteria", "mtproto", "shadowsocks", "socks", "vmess", "vless", "trojan" } },
                                                          { API_OUTBOUND_DIRECT, { "freedom" } },
                                                          { API_OUTBOUND_BLACKHOLE, { "blackhole" } } };
@@ -40,7 +54,7 @@ namespace Qv2ray::core::kernel
             QvAPITagProtocolConfig result;
             for (const auto &key : tagProtocolPair.keys())
             {
-                const auto config = key ? DefaultOutboundAPIConfig : DefaultInboundAPIConfig;
+                const auto &config = key ? DefaultOutboundAPIConfig : DefaultInboundAPIConfig;
                 for (const auto &[tag, protocol] : tagProtocolPair[key].toStdMap())
                 {
                     for (const auto &[type, protocols] : config)
@@ -73,7 +87,7 @@ namespace Qv2ray::core::kernel
             apiFailCounter = 0;
 
             const auto channelAddress = "127.0.0.1:" + QString::number(statsPort);
-            LOG("gRPC Version: " + QString::fromStdString(grpc::Version()));
+            LOG("gRPC Version: " + QString::fromLatin1(grpc_version_string()));
             grpcChannel = grpc::CreateChannel(channelAddress.toStdString(), grpc::InsecureChannelCredentials());
             v2ray::core::app::stats::command::StatsService service;
             statsServiceStub = service.NewStub(grpcChannel);
@@ -179,9 +193,9 @@ namespace Qv2ray::core::kernel
             if (stopRequested.load(std::memory_order_acquire))
                 return;
 
-            if (apiFailCounter >= QV2RAY_API_CALL_FAILEDCHECK_THRESHOLD)
+            if (apiFailCounter >= API_FAILED_CALL_THRESHOLD)
             {
-                if (apiFailCounter == QV2RAY_API_CALL_FAILEDCHECK_THRESHOLD)
+                if (apiFailCounter == API_FAILED_CALL_THRESHOLD)
                 {
                     LOG("API call failure threshold reached, cancelling further API calls.");
                     PublishError(APIWorker::tr("Failed to get statistics data, please check if V2Ray is running properly"));

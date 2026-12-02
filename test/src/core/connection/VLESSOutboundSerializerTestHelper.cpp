@@ -3,6 +3,15 @@
 #include "base/VLESSShareLinkOpaque.hpp"
 #include "plugins/protocols/core/OutboundHandler.hpp"
 
+#include <QJsonArray>
+
+QJsonObject MakeVLESSVNextSettings(const QString &address, const QString &encryption)
+{
+    const QJsonObject user{ { "id", "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc" }, { "encryption", encryption } };
+    const QJsonObject server{ { "address", address }, { "port", 443 }, { "users", QJsonArray{ user } } };
+    return { { "vnext", QJsonArray{ server } } };
+}
+
 QString SerializeVLESSOutboundForTest(const QString &alias, const QJsonObject &settings, const QJsonObject &streamSettings)
 {
     const auto serialized = BuiltinSerializer().SerializeOutbound("vless", alias, {}, settings, streamSettings);

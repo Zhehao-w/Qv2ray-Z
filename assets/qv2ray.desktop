@@ -19,7 +19,7 @@ Terminal=false
 Icon=qv2ray
 Exec=qv2ray %u
 MimeType=x-scheme-handler/qv2ray;
-Actions=debug;noPlugin;noScaleFactor;noAPI;noAutoConnection;
+Actions=debug;noScaleFactor;noAPI;noAutoConnection;
 
 [Desktop Action debug]
 Name=Start with Debug Mode
@@ -27,13 +27,6 @@ Name[zh_CN]=以调试模式运行
 Name[zh_TW]=以調試模式運行
 Name[ja]=デバッグモードで起動
 Exec=qv2ray --debug
-
-[Desktop Action noPlugin]
-Name=Start without Plugins
-Name[zh_CN]=不使用插件启动
-Name[zh_TW]=不使用外掛程式啟動
-Name[ja]=プラグイン使用せずに起動
-Exec=qv2ray --noPlugin
 
 [Desktop Action noScaleFactor]
 Name=Start without Scaling Factor

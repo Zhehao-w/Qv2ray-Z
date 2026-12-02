@@ -1,0 +1,74 @@
+name: Source validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-checks:
+    name: Source and UI checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check committed whitespace
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_BASE_SHA" ]]; then
+            git diff --check "$PR_BASE_SHA" HEAD
+          elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] &&
+               git cat-file -e "$BEFORE_SHA^{commit}"; then
+            git diff --check "$BEFORE_SHA" HEAD
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git diff-tree --check --root HEAD
+          fi
+
+      - name: Validate Qt Designer XML
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          files = sorted(Path("src").rglob("*.ui"))
+          for path in files:
+              ET.parse(path)
+              print(f"valid XML: {path}")
+          print(f"validated {len(files)} Qt Designer files")
+          PY
+
+      - name: Verify obsolete implementation and UI entries are absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git grep -n -E 'xtlsSettings|allowInsecure|xtls-rprx-(direct|origin|splice)' -- \
+            'src/**' ':!src/**/*.ts'; then
+            echo "::error::Obsolete Xray implementation or UI entries remain."
+            exit 1
+          fi
+
+          grep -Fq '<string notr="true">xtls-rprx-vision</string>' src/plugins/protocols/ui/outbound/vless.ui
+          grep -Fq '<string notr="true">xtls-rprx-vision-udp443</string>' src/plugins/protocols/ui/outbound/vless.ui
+          grep -Fq '<string notr="true">TLS</string>' src/ui/widgets/widgets/StreamSettingsWidget.ui
+          grep -Fq '<string notr="true">REALITY</string>' src/ui/widgets/widgets/StreamSettingsWidget.ui
+          grep -Fq 'transportCombo->addItem(QStringLiteral("xhttp"))' src/ui/widgets/widgets/StreamSettingsWidget.cpp
+          grep -Fq 'StreamTransportEditorForNetwork' src/ui/widgets/widgets/StreamSettingsWidget.cpp

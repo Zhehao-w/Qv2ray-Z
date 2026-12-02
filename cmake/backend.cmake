@@ -1,53 +1,40 @@
-find_program(GRPC_CPP_PLUGIN grpc_cpp_plugin)
+find_package(Protobuf CONFIG QUIET)
+if(NOT Protobuf_FOUND)
+    # Debian and Ubuntu provide Protobuf through CMake's FindProtobuf module.
+    find_package(Protobuf REQUIRED)
+endif()
+find_package(gRPC CONFIG REQUIRED)
 
-find_package(gRPC CONFIG QUIET)
-find_package(Protobuf REQUIRED)
-protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS ${CMAKE_SOURCE_DIR}/assets/v2ray_geosite.proto)
+if(TARGET gRPC::grpc_cpp_plugin)
+    set(qv2ray_grpc_plugin "$<TARGET_FILE:gRPC::grpc_cpp_plugin>")
+else()
+    find_program(qv2ray_grpc_plugin grpc_cpp_plugin REQUIRED)
+endif()
 
-# Debian, for example, cannot find gRPC in a proper way.
-# This is used as a fallback searching method
-if(NOT gRPC_FOUND)
-    if(WIN32)
-        message(FATAL_ERROR "gRPC Not Found")
-    else()
-        find_package(PkgConfig REQUIRED)
-        if(UNIX AND NOT APPLE)
-            pkg_check_modules(GRPC REQUIRED grpc++ grpc)
-            set(QV2RAY_BACKEND_LIBRARY ${GRPC_LIBRARIES})
-        else()
-            find_library(UPB_LIBRARY NAMES upb)
-            find_library(ADDRESS_SORTING NAMES address_sorting)
-            pkg_check_modules(GRPC REQUIRED grpc++ grpc gpr)
-            set(QV2RAY_BACKEND_LIBRARY ${GRPC_LINK_LIBRARIES} ${UPB_LIBRARY} ${ADDRESS_SORTING})
-        endif()
+set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++ protobuf::libprotobuf)
+set(qv2ray_proto_dir "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+foreach(qv2ray_proto IN ITEMS v2ray_geosite v2ray_api)
+    set(qv2ray_proto_input "${qv2ray_proto_dir}/${qv2ray_proto}.proto")
+    set(qv2ray_proto_outputs
+        "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.pb.cc"
+        "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.pb.h")
+    set(qv2ray_grpc_args)
+    if(qv2ray_proto STREQUAL "v2ray_api")
+        list(APPEND qv2ray_proto_outputs
+            "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.cc"
+            "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.h")
+        list(APPEND qv2ray_grpc_args
+            "--grpc_out=${CMAKE_CURRENT_BINARY_DIR}"
+            "--plugin=protoc-gen-grpc=${qv2ray_grpc_plugin}")
     endif()
-else()
-    set(QV2RAY_BACKEND_LIBRARY gRPC::gpr gRPC::grpc gRPC::grpc++ gRPC::grpc++_alts)
-endif()
-
-# qv2ray_baselib contains generated protobuf objects, so every static-library
-# consumer needs the protobuf runtime alongside gRPC. Prefer CMake's imported
-# target so Windows links the import library instead of treating the runtime
-# DLL as linker input.
-if(TARGET protobuf::libprotobuf)
-    list(APPEND QV2RAY_BACKEND_LIBRARY protobuf::libprotobuf)
-else()
-    list(APPEND QV2RAY_BACKEND_LIBRARY ${Protobuf_LIBRARIES})
-endif()
-
-set(API_PROTO "${CMAKE_SOURCE_DIR}/assets/v2ray_api.proto")
-set(API_PROTO_PATH "${CMAKE_SOURCE_DIR}/assets")
-set(API_PROTO_SRCS "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.pb.cc")
-set(API_PROTO_HDRS "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.pb.h")
-set(API_GRPC_SRCS "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.cc")
-set(API_GRPC_HDRS "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.h")
-add_custom_command(
-    OUTPUT "${API_GRPC_SRCS}" "${API_GRPC_HDRS}" "${API_PROTO_HDRS}" "${API_PROTO_SRCS}"
-    COMMAND ${Protobuf_PROTOC_EXECUTABLE}
-    ARGS --grpc_out "${CMAKE_CURRENT_BINARY_DIR}"
-    --cpp_out "${CMAKE_CURRENT_BINARY_DIR}"
-    -I "${API_PROTO_PATH}"
-    --plugin=protoc-gen-grpc="${GRPC_CPP_PLUGIN}"
-    "${API_PROTO}"
-    DEPENDS "${API_PROTO}"
-    )
+    add_custom_command(
+        OUTPUT ${qv2ray_proto_outputs}
+        COMMAND protobuf::protoc
+            "--proto_path=${qv2ray_proto_dir}"
+            "--cpp_out=${CMAKE_CURRENT_BINARY_DIR}"
+            ${qv2ray_grpc_args}
+            "${qv2ray_proto_input}"
+        DEPENDS "${qv2ray_proto_input}" protobuf::protoc
+        VERBATIM)
+    list(APPEND QV2RAY_PROTO_SOURCES ${qv2ray_proto_outputs})
+endforeach()

@@ -1,4 +1,4 @@
-/* Qv2ray-Z maintained Qt5 visual system. */
+/* Qv2ray-Z visual system. */
 
 QMainWindow,
 QDialog {
@@ -9,20 +9,25 @@ QGroupBox {
     background: #f5f5f7;
     border: 1px solid #e6e6ea;
     border-radius: 10px;
-    margin-top: 12px;
-    padding: 12px 10px 10px 10px;
+    margin-top: 24px;
+    padding: 10px;
 }
 
 QGroupBox::title {
     subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 4px;
-    background: #f5f5f7;
-    font-weight: 600;
+    subcontrol-position: top left;
+    left: 2px;
+    top: 1px;
+    background: transparent;
+    color: #394555;
 }
 
 QGroupBox#outboundSettingWrapper {
     margin-top: 0;
+}
+
+QDialog#PreferencesWindow QGroupBox {
+    padding: 5px;
 }
 
 QLabel#outboundSettingsHeading {
@@ -50,7 +55,8 @@ QToolButton:pressed {
 }
 
 QPushButton:disabled,
-QToolButton:disabled {
+QToolButton:disabled,
+QComboBox:disabled {
     color: #919197;
     background: #f2f2f4;
     border-color: #e4e4e8;
@@ -82,13 +88,27 @@ QTextBrowser:focus {
     border-color: #397fbb;
 }
 
+QComboBox {
+    combobox-popup: 0;
+    combobox-list-mousetracking: 1;
+}
+
 QComboBox::drop-down {
+    subcontrol-origin: padding;
     border: 0;
     width: 24px;
 }
 
-QComboBox#loopbackStatusFilter {
-    padding-right: 24px;
+QComboBox QLineEdit {
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+
+QComboBox::down-arrow {
+    image: url(:/assets/icons/ui_light/arrow-down.svg);
+    width: 12px;
+    height: 12px;
 }
 
 QComboBox#loopbackStatusFilter::down-arrow {
@@ -179,24 +199,24 @@ QHeaderView::section {
     font-weight: 600;
 }
 
-/* Native Qt/Fusion scroll bars otherwise remain square and visually fight the
-   rounded cards. Use a narrow, arrowless macOS-like track and thumb. */
+/* Keep the rounded thumb inset from the surrounding card. */
 QScrollBar:vertical {
-    width: 10px;
-    margin: 2px;
+    width: 12px;
+    margin: 3px 2px;
     background: transparent;
     border: 0;
 }
 
 QScrollBar::handle:vertical {
     min-height: 28px;
-    background: #c8c8ce;
-    border: 0;
+    background: #c5c7cf;
+    border: 1px solid #c5c7cf;
     border-radius: 4px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: #a9a9b0;
+    background: #a7aab4;
+    border-color: #a7aab4;
 }
 
 QScrollBar::add-line:vertical,
@@ -212,21 +232,22 @@ QScrollBar::sub-page:vertical {
 }
 
 QScrollBar:horizontal {
-    height: 10px;
-    margin: 2px;
+    height: 12px;
+    margin: 2px 3px;
     background: transparent;
     border: 0;
 }
 
 QScrollBar::handle:horizontal {
     min-width: 28px;
-    background: #c8c8ce;
-    border: 0;
+    background: #c5c7cf;
+    border: 1px solid #c5c7cf;
     border-radius: 4px;
 }
 
 QScrollBar::handle:horizontal:hover {
-    background: #a9a9b0;
+    background: #a7aab4;
+    border-color: #a7aab4;
 }
 
 QScrollBar::add-line:horizontal,
@@ -245,21 +266,58 @@ QAbstractScrollArea::corner {
     background: transparent;
 }
 
-QMenu {
-    min-width: 176px;
+QMenu,
+QComboBox QAbstractItemView {
     background: #ffffff;
     border: 1px solid #d9d9de;
     border-radius: 7px;
     padding: 4px;
 }
 
-QMenu::item {
-    padding: 6px 38px 6px 10px;
+QComboBox > QFrame {
+    background: transparent;
+    border: 0;
+}
+
+QComboBox QAbstractItemView {
+    outline: 0;
+    selection-background-color: #e7f0f7;
+    selection-color: #1f1f22;
+}
+
+QMenu {
+    min-width: 176px;
+}
+
+QMenu::item,
+QComboBox QAbstractItemView::item {
+    padding: 6px 12px 6px 10px;
     border-radius: 5px;
 }
 
-QMenu::item:selected {
+QMenu::item {
+    padding-right: 38px;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 16px;
+}
+
+QMenu::item:selected,
+QComboBox QAbstractItemView::item:selected,
+QComboBox QAbstractItemView::item:hover {
     background: #e7f0f7;
+}
+
+QComboBox QAbstractItemView::indicator {
+    background: transparent;
+    border: 0;
+    width: 14px;
+    height: 14px;
+}
+
+QComboBox QAbstractItemView::indicator:checked {
+    image: url(:/assets/icons/ui_light/check.svg);
 }
 
 QMenu::separator {
@@ -400,7 +458,9 @@ QToolButton#deleteBtn:hover {
 }
 
 QScrollArea#scrollArea,
-QWidget#scrollAreaWidgetContents {
+QWidget#scrollAreaWidgetContents,
+QScrollArea#inboundScrollArea,
+QWidget#inboundScrollContents {
     background: transparent;
     border: 0;
 }

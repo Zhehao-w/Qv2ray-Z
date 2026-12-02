@@ -8,14 +8,17 @@ on:
       - ".github/workflows/windows-vless-vision-package.yml"
       - ".github/workflows/windows-release.yml"
       - ".github/actions/windows-package/**"
+      - ".github/actions/windows-dependencies/**"
+      - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
-      - ".github/scripts/**"
+      - ".github/scripts/*.ps1"
+      - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/**"
       - "src/**"
       - "test/**"
       - "assets/**"
       - "3rdparty/**"
-      - "libs/**"
+      - "vcpkg.json"
       - "cmake/**"
       - "CMakeLists.txt"
       - "makespec/**"
@@ -27,67 +30,59 @@ on:
       - ".github/workflows/windows-vless-vision-package.yml"
       - ".github/workflows/windows-release.yml"
       - ".github/actions/windows-package/**"
+      - ".github/actions/windows-dependencies/**"
+      - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
-      - ".github/scripts/**"
+      - ".github/scripts/*.ps1"
+      - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/**"
+      - "vcpkg.json"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: windows-package-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   package:
-    name: Qt 5.15.2 / MSVC 14.2 build, tests, package
-    runs-on: windows-2022
-    timeout-minutes: 45
+    name: Qt 6 / MSVC 2022 build, tests, package
+    runs-on: windows-2025
+    timeout-minutes: 75
     env:
       _QV2RAY_BUILD_INFO_: Qv2ray-Z Windows package
-      _QV2RAY_BUILD_EXTRA_INFO_: qt5.15.2-${{ github.sha }}-windows-2022
+      _QV2RAY_BUILD_EXTRA_INFO_: qt6-${{ github.sha }}-windows-2025
 
     steps:
       - name: Check out source and recursive submodules
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
-          fetch-depth: 0
 
-      - name: Check committed whitespace
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            git diff --check "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
-            git diff --check "${{ github.event.before }}" "${{ github.sha }}"
-          elif git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --check HEAD^ HEAD
-          else
-            git diff-tree --check --root HEAD
-          fi
+      - name: Prepare Windows SDK and compile Release dependencies
+        uses: ./.github/actions/windows-dependencies
 
       - name: Build and verify Windows package
         uses: ./.github/actions/windows-package
-        with:
-          routing-ui-tests: ${{ (github.event_name == 'workflow_dispatch' || github.run_attempt > 1) && 'ON' || 'OFF' }}
 
       - name: Upload Windows verification logs on failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-verification-logs
           path: |
             verify-release-inputs.log
+            qt-install.log
+            configure.log
             build.log
             ctest.log
           if-no-files-found: ignore
 
       - name: Upload Windows deployment
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Qv2ray-Z-Windows-x64-Qt5.15.2-with-Xray
+          name: Qv2ray-Z-Windows-x64-Qt6-with-Xray
           path: build/deployment/
           if-no-files-found: error

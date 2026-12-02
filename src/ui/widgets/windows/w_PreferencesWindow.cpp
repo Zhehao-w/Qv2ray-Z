@@ -47,20 +47,18 @@ using Qv2ray::common::validation::IsValidIPAddress;
 
 #define SET_AUTOSTART_START_MINIMIZED_ENABLED(_enabled) startMinimizedCB->setEnabled(_enabled);
 
-PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWindow", parent), CurrentConfig()
+PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), CurrentConfig()
 {
-    addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
-    addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
-    addStateOptions("x", { [&] { return x(); }, [&](QJsonValue val) { move(val.toInt(), y()); } });
-    addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
-
     setupUi(this);
 #ifdef Q_OS_WIN
-    loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
+    auto *loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
     loopbackButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     loopbackButton->setAutoDefault(false);
     loopbackButton->setAccessibleName(tr("Manage AppContainer Loopback Exemptions"));
     loopbackButton->setToolTip(tr("Allow Windows Store apps to reach the local system proxy."));
+    formLayout_9->insertRow(3, tr("AppContainer Loopback"), loopbackButton);
+    QWidget::setTabOrder(setSysProxyCB, loopbackButton);
+    QWidget::setTabOrder(loopbackButton, exitByCloseEventCB);
     connect(loopbackButton, &QPushButton::clicked, this, [this] {
         AppContainerLoopbackDialog dialog(this);
         dialog.exec();
@@ -212,7 +210,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
         auto *routingMode = new QComboBox(groupBox);
         routingMode->setObjectName("routingModeCombo");
         routingMode->addItem(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
-        routingMode->addItem(tr("Bypass Mainland China (Recommended in mainland China)"), QvConfig_Connection::BypassMainlandChina);
+        routingMode->addItem(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
         routingMode->addItem(tr("Direct"), QvConfig_Connection::Direct);
         routingMode->addItem(tr("Custom"), QvConfig_Connection::Custom);
         const auto &legacyRoute = CurrentConfig.defaultRouteConfig.connectionConfig;
@@ -260,7 +258,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
             else
                 summary->setText(tr("Advanced routing controls and explicit rule order are used unchanged."));
         };
-        connect(routingMode, QOverload<int>::of(&QComboBox::currentIndexChanged), updateRoutingMode);
+        connect(routingMode, &QComboBox::currentIndexChanged, updateRoutingMode);
         updateRoutingMode(routingMode->currentIndex());
     }
     //

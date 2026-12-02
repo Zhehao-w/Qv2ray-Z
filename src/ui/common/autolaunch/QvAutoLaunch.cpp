@@ -187,7 +187,6 @@ namespace Qv2ray::components::autolaunch
             }
 
             QTextStream ts(&iniFile);
-            ts.setCodec("UTF-8");
             ts << QLatin1String("[Desktop Entry]") << NEWLINE                                 //
                << QLatin1String("Name=") << appName << NEWLINE                                //
                << QLatin1String("GenericName=") << QLatin1String("V2Ray Frontend") << NEWLINE //

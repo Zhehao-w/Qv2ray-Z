@@ -21,6 +21,8 @@ class AppContainerLoopbackDialog final : public QDialog
     explicit AppContainerLoopbackDialog(QWidget *parent);
 
   private:
+    enum class StatusFilter { All, Enabled, Disabled };
+
     struct OperationResult
     {
         std::optional<Qv2ray::platform::windows::loopback::Inventory> inventory;

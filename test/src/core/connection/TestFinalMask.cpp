@@ -1,4 +1,4 @@
-#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/QvJsonIO.hpp"
 #include "Common.hpp"
 #include "VLESSOutboundSerializerTestHelper.hpp"
 #include "src/core/connection/ConnectionIO.hpp"
@@ -119,11 +119,7 @@ TEST_CASE("VLESS FinalMask import fails closed for invalid fm")
 
 TEST_CASE("FinalMask runtime generation preserves transport security and opaque JSON")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "198.51.100.1", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("198.51.100.1");
 
     StreamSettingsObject stream;
     stream.network = "xhttp";
@@ -145,11 +141,7 @@ TEST_CASE("FinalMask runtime generation preserves transport security and opaque 
 
 TEST_CASE("VLESS FinalMask serializer fails closed for non-object input")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "example.com", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("example.com");
 
     const QJsonObject stream{ { "network", "tcp" }, { "finalmask", QJsonArray{} } };
     REQUIRE(SerializeVLESSOutboundForTest("bad", settings, stream) == "(Invalid FinalMask JSON object)");

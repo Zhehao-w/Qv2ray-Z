@@ -13,9 +13,6 @@ namespace Qv2ray
         Q_OBJECT
       public:
         explicit Qv2rayWidgetApplication(int &argc, char *argv[]);
-        QJsonObject UIStates;
-
-      public:
         void MessageBoxWarn(QWidget *parent, const QString &title, const QString &text) override;
         void MessageBoxInfo(QWidget *parent, const QString &title, const QString &text) override;
         MessageOpt MessageBoxAsk(QWidget *parent, const QString &title, const QString &text, const QList<MessageOpt> &buttons) override;

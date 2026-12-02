@@ -93,7 +93,7 @@ void BalancerWidget::on_showHideBtn_clicked()
     tabWidget->setVisible(!tabWidget->isVisible());
 }
 
-void BalancerWidget::on_strategyCB_currentIndexChanged(const QString &arg1)
+void BalancerWidget::on_strategyCB_currentTextChanged(const QString &strategy)
 {
-    outboundData->strategyType = arg1;
+    outboundData->strategyType = strategy;
 }

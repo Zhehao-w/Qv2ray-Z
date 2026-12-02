@@ -68,7 +68,7 @@ void RouteEditor::updateColorScheme()
     ConnectionStyle::setConnectionStyle(LightConnectionStyle);
 }
 
-RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog("RouteEditor", parent), root(connection), original(connection)
+RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(parent), root(connection), original(connection)
 {
     setupUi(this);
     connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &RouteEditor::updateColorScheme);

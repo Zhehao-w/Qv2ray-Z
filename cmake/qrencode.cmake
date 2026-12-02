@@ -31,8 +31,6 @@ set(QT_QRENCODE_SOURCES
     ${QT_QRENCODE_BASEDIR}/qtqrcodepainter.cpp
     )
 
-find_package(${QV_QT_LIBNAME} COMPONENTS Core Gui Svg REQUIRED)
-
 set(QV2RAY_QRENCODE_LIBRARY qv2ray_qrencode)
 add_library(qv2ray_qrencode STATIC ${QT_QRENCODE_SOURCES})
 target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
@@ -41,7 +39,10 @@ target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
     -DMINOR_VERSION=9
     -DMICRO_VERSION=0
     -DVERSION="0.0.0")
+if(MSVC)
+    target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE HAVE_STRDUP=1 _CRT_NONSTDC_NO_WARNINGS)
+endif()
 target_link_libraries(${QV2RAY_QRENCODE_LIBRARY}
-    ${QV_QT_LIBNAME}::Core
-    ${QV_QT_LIBNAME}::Gui
-    ${QV_QT_LIBNAME}::Svg)
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Svg)

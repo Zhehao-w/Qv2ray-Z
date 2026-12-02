@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace Loopback = Qv2ray::platform::windows::loopback;
 
@@ -55,7 +56,10 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     filter = new QComboBox(this);
     filter->setObjectName(QStringLiteral("loopbackStatusFilter"));
     filter->setAccessibleName(tr("Exemption status"));
-    filter->addItems({ tr("All statuses"), tr("Enabled"), tr("Disabled") });
+    filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    filter->addItem(tr("All statuses"), static_cast<int>(StatusFilter::All));
+    filter->addItem(tr("Enabled"), static_cast<int>(StatusFilter::Enabled));
+    filter->addItem(tr("Disabled"), static_cast<int>(StatusFilter::Disabled));
     refreshButton = new QPushButton(tr("Refresh"), this);
     refreshButton->setToolTip(tr("Detect newly installed apps and reload Windows exemptions."));
     searchRow->addWidget(search, 1);
@@ -113,7 +117,6 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     layout->addLayout(actions);
 
     connect(search, &QLineEdit::textChanged, this, &AppContainerLoopbackDialog::rebuildList);
-    connect(filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AppContainerLoopbackDialog::rebuildList);
     connect(tabs, &QTabBar::currentChanged, this, &AppContainerLoopbackDialog::rebuildList);
     connect(refreshButton, &QPushButton::clicked, this, &AppContainerLoopbackDialog::refresh);
     connect(closeButton, &QPushButton::clicked, this, &AppContainerLoopbackDialog::reject);
@@ -134,6 +137,8 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     connect(disableSelected, &QPushButton::clicked, this, [this] { change(selectedSids(), false); });
     connect(enableAll, &QPushButton::clicked, this, [this] { change(detectedSids, true, true); });
     connect(disableAll, &QPushButton::clicked, this, [this] { change(detectedSids, false, true); });
+
+    connect(filter, &QComboBox::currentIndexChanged, this, &AppContainerLoopbackDialog::rebuildList);
 
     refresh();
 }
@@ -206,6 +211,7 @@ void AppContainerLoopbackDialog::rebuildList()
         selectedKeys.insert(item->data(0, ItemKeyRole).toString());
     tree->clear();
 
+    const auto statusFilter = static_cast<StatusFilter>(filter->currentData().toInt());
     const auto query = search->text().trimmed();
     const auto matches = [&](const QString &text) { return text.contains(query, Qt::CaseInsensitive); };
     const auto historical = tabs->currentIndex() == 1;
@@ -269,7 +275,7 @@ void AppContainerLoopbackDialog::rebuildList()
             for (const auto app : members)
             {
                 const bool enabled = exemptSids.contains(app->sid);
-                if (stateKnown && ((filter->currentIndex() == 1 && !enabled) || (filter->currentIndex() == 2 && enabled)))
+                if (stateKnown && ((statusFilter == StatusFilter::Enabled && !enabled) || (statusFilter == StatusFilter::Disabled && enabled)))
                     continue;
                 if (!matches(app->name) && !matches(app->containerName) && !matches(app->packageFullName) && !matches(app->sid) &&
                     !matches(group.key()) && !matches(appName))
@@ -321,7 +327,7 @@ void AppContainerLoopbackDialog::rebuildList()
     }
     else if (!busy && visible == 0)
     {
-        summary->setText(query.isEmpty() && filter->currentIndex() == 0 ? tr("No AppContainers detected.") : tr("No apps match the current filter."));
+        summary->setText(query.isEmpty() && statusFilter == StatusFilter::All ? tr("No AppContainers detected.") : tr("No apps match the current filter."));
     }
     else
     {
@@ -383,7 +389,7 @@ void AppContainerLoopbackDialog::change(const QSet<QString> &targets, bool enabl
         QMessageBox confirm(QMessageBox::Question, enable ? tr("Enable loopback exemptions") : tr("Disable loopback exemptions"),
                             scope, QMessageBox::Yes | QMessageBox::Cancel, this);
         confirm.setTextFormat(Qt::PlainText);
-        confirm.setButtonText(QMessageBox::Yes, enable ? tr("Enable") : tr("Disable"));
+        confirm.button(QMessageBox::Yes)->setText(enable ? tr("Enable") : tr("Disable"));
         confirm.setDefaultButton(QMessageBox::Cancel);
         if (confirm.exec() != QMessageBox::Yes)
             return;

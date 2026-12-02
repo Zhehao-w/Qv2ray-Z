@@ -1,4 +1,4 @@
-#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "base/QvJsonIO.hpp"
 #include "Common.hpp"
 #include "VLESSOutboundSerializerTestHelper.hpp"
 #include "src/core/connection/Serialization.hpp"
@@ -34,11 +34,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("Removed values are not serialized")
     {
-        QJsonObject settings;
-        QJsonIO::SetValue(settings, "example.com", { "vnext", 0, "address" });
-        QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-        QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-        QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+        auto settings = MakeVLESSVNextSettings("example.com");
 
         QJsonObject stream{ { "network", "tcp" }, { "security", "xtls" } };
         REQUIRE(SerializeVLESSOutboundForTest("legacy", settings, stream) == "(Unsupported VLESS stream security)");
@@ -188,11 +184,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("Ordinary VLESS TLS export keeps legacy default omission")
     {
-        QJsonObject settings;
-        QJsonIO::SetValue(settings, "example.com", { "vnext", 0, "address" });
-        QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-        QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-        QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+        auto settings = MakeVLESSVNextSettings("example.com");
         QJsonObject stream;
         stream["network"] = "tcp";
         stream["security"] = "tls";

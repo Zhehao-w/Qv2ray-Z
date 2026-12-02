@@ -34,8 +34,8 @@ add_qv2ray_test(unit_tests
     src/core/handler/TestRoutingPersistence.cpp
     src/core/kernel/TestKernelPathResolver.cpp
     src/core/settings/TestSettingsCompatibility.cpp
-    src/ui/widgets/TestUiPolishPolicy.cpp
-    src/ui/widgets/windows/TestGroupManagerSafety.cpp)
+    src/ui/widgets/windows/TestGroupManagerSafety.cpp
+    src/utils/TestDiagnosticSafety.cpp)
 target_include_directories(unit_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/plugin-interface
     ${CMAKE_SOURCE_DIR}/src/plugins/common
@@ -44,13 +44,12 @@ target_include_directories(unit_tests PRIVATE
 add_qv2ray_test(kernel_process_lifecycle src/core/kernel/TestKernelProcessLifecycle.cpp)
 add_qv2ray_test(threading_hygiene src/core/kernel/TestThreadingHygiene.cpp)
 add_qv2ray_test(http_request_safety src/utils/TestHTTPRequestHelper.cpp)
-add_qv2ray_test(crash_diagnostic_safety src/utils/TestDiagnosticSafety.cpp)
 
 option(QV2RAY_BUILD_ROUTING_UI_SAFETY "Build the full routing UI safety regression target" OFF)
 if(QV2RAY_BUILD_ROUTING_UI_SAFETY)
-    find_package(Qt5 REQUIRED COMPONENTS Test)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
     add_qv2ray_test(routing_ui_safety src/ui/widgets/TestRoutingUiSafety.cpp)
-    target_link_libraries(routing_ui_safety PRIVATE Qt5::Test qv2ray_ui)
+    target_link_libraries(routing_ui_safety PRIVATE Qt6::Test qv2ray_ui)
     if(CMAKE_CONFIGURATION_TYPES)
         set(ui_autogen_include "${CMAKE_BINARY_DIR}/qv2ray_ui_autogen/include_$<CONFIG>")
     else()

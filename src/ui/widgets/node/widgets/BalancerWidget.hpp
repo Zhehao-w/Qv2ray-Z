@@ -17,7 +17,7 @@ class BalancerWidget
     void on_balancerDelBtn_clicked();
     void on_balancerTagTxt_textEdited(const QString &arg1);
     void on_showHideBtn_clicked();
-    void on_strategyCB_currentIndexChanged(const QString &arg1);
+    void on_strategyCB_currentTextChanged(const QString &strategy);
 
   private:
     void OutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::Node &);

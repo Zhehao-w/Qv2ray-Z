@@ -2,6 +2,8 @@
 
 #include "base/Qv2rayBase.hpp"
 
+#include <QStringDecoder>
+
 #define QV_MODULE_NAME "Utils"
 
 namespace
@@ -90,21 +92,20 @@ namespace Qv2ray::common
 
     QString StringFromFile(QFile &source)
     {
-        bool wasOpened = source.isOpen();
-        if (!wasOpened)
-            source.open(QFile::ReadOnly);
+        const bool wasOpened = source.isOpen();
+        if (!wasOpened && !source.open(QFile::ReadOnly))
+            return {};
         auto byteArray = source.readAll();
         if (!wasOpened)
             source.close();
-        QTextCodec *codec = QTextCodec::codecForName("UTF-8");
-        QTextCodec::ConverterState state;
-        const QString text = codec->toUnicode(byteArray.constData(), byteArray.size(), &state);
-        if (state.invalidChars > 0)
+        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+        const QString text = decoder(byteArray);
+        if (decoder.hasError())
         {
             LOG("Not a valid UTF-8 sequence: " + source.fileName());
+            return QString::fromUtf8(byteArray);
         }
-        return state.invalidChars > 0 ? byteArray : text;
-
+        return text;
     }
 
     bool StringToFile(const QString &text, const QString &targetpath)
@@ -240,11 +241,7 @@ namespace Qv2ray::common
 
     QStringList SplitLines(const QString &_string)
     {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-        return _string.split(QRegularExpression("[\r\n]"), Qt::SplitBehaviorFlags::SkipEmptyParts);
-#else
-        return _string.split(QRegularExpression("[\r\n]"), QString::SkipEmptyParts);
-#endif
+        return _string.split(QRegularExpression("[\r\n]"), Qt::SkipEmptyParts);
     }
 
     QStringList GetFileList(const QDir &dir)

@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.25)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS makespec/VERSION makespec/BUILDVERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/VERSION" QV2RAY_VERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/BUILDVERSION" QV2RAY_BUILD_VERSION)
 
@@ -36,8 +37,8 @@ if(ANDROID OR APPLE)
 endif()
 
 if(WIN32)
-    if(NOT MSVC)
-        message(FATAL_ERROR "Qv2ray-Z Windows builds require MSVC.")
+    if(NOT MSVC OR MSVC_VERSION LESS 1930)
+        message(FATAL_ERROR "Qv2ray-Z Windows builds require MSVC 2022 or newer.")
     endif()
     if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(FATAL_ERROR "Qv2ray-Z Windows builds require x64.")
@@ -62,17 +63,10 @@ if(WIN32)
         )
     add_definitions(-DUNICODE -D_UNICODE -DNOMINMAX)
     add_compile_options("/utf-8")
-    add_compile_options("/std:c++17")
-    add_definitions(-D_WIN32_WINNT=0x600 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
+    add_definitions(-D_WIN32_WINNT=0x0A00 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
     set(GUI_TYPE WIN32)
-    set(QV2RAY_PLATFORM_LIBS_PREFIX ${CMAKE_SOURCE_DIR}/libs/x64-windows/)
-    include(cmake/platforms/prefixes.cmake)
 elseif(NOT (UNIX AND NOT APPLE))
     message(FATAL_ERROR "Unsupported Qv2ray-Z build platform.")
-endif()
-
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.17.0")
-    cmake_policy(SET CMP0100 NEW)
 endif()
 
 message(" ")
@@ -95,9 +89,6 @@ message(" ")
 # ==================================================================================
 # Qv2ray compile arguments
 # ==================================================================================
-option(QV2RAY_AUTO_DEPLOY "Automatically run deploy command after build" ON)
-QVLOG(QV2RAY_AUTO_DEPLOY)
-
 option(BUILD_TESTING "Build Tests" OFF)
 QVLOG(BUILD_TESTING)
 
@@ -108,12 +99,6 @@ QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
 
 option(QV2RAY_USE_V5_CORE "Use current Xray/V2Ray v5 API layout" ON)
 QVLOG(QV2RAY_USE_V5_CORE)
-
-# Maintained frontend/tooling choices are fixed instead of exposing dead build
-# combinations (Android, QML, CLI, Qt6, MinGW, x86, external providers).
-set(QV_QT_MAJOR_VERSION 5)
-set(QV_QT_MINOR_VERSION 11)
-set(QV_QT_LIBNAME Qt5)
 
 # ==================================================================================
 # Default Core/Assets Path
@@ -154,15 +139,20 @@ message("Qv2ray Version: ${_QV2RAY_BUILD_INFO_STR_} - ${_QV2RAY_BUILD_EXTRA_INFO
 # Third-party and generated sources
 # ==================================================================================
 include(cmake/libuv.cmake)
-include(cmake/libcurl.cmake)
+find_package(CURL REQUIRED)
 include(cmake/backend.cmake)
-include(3rdparty/QJsonStruct/QJsonStruct.cmake)
 
 find_package(Threads REQUIRED)
-find_package(Qt5 ${QV_QT_MAJOR_VERSION}.${QV_QT_MINOR_VERSION} COMPONENTS Core Network Widgets Svg Gui REQUIRED)
-list(APPEND QV2RAY_QT_LIBS Qt5::Core Qt5::Network Qt5::Widgets Qt5::Svg Qt5::Gui)
+if(WIN32)
+    set(qv2ray_qt_minimum 6.12.1)
+else()
+    set(qv2ray_qt_minimum 6.4)
+endif()
+find_package(Qt6 ${qv2ray_qt_minimum} REQUIRED COMPONENTS Core Network Widgets Svg Gui)
+set(QV2RAY_QT_LIBS Qt6::Core Qt6::Network Qt6::Widgets Qt6::Svg Qt6::Gui)
 
 cmake_policy(SET CMP0071 NEW)
+set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
@@ -171,26 +161,33 @@ set(CMAKE_AUTOUIC ON)
 # Base library
 # ==================================================================================
 include(cmake/components/qv2ray-base.cmake)
-include(src/plugin-interface/QvPluginInterface.cmake)
-include(src/plugin-interface/QvGUIPluginInterface.cmake)
 include(cmake/singleapplication.cmake)
+
+set(QVPLUGIN_INTERFACE_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin-interface)
+set(QVPLUGIN_INTERFACE_HEADERS
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginBase.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginInterface.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginInterfaceModels.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvPluginProcessor.hpp
+    ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/QvGUIPluginInterface.hpp)
+if(QVPLUGIN_HAS_HTTP_TO_SOCKS_HELPER)
+    list(APPEND QVPLUGIN_INTERFACE_HEADERS
+        ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/utils/HttpProxy.hpp
+        ${QVPLUGIN_INTERFACE_INCLUDE_DIR}/utils/SocketStream.hpp)
+endif()
 
 add_library(qv2ray_baselib STATIC
     ${QV2RAY_BASE_SOURCES}
     ${SINGLEAPPLICATION_SOURCES}
     ${QVPLUGIN_INTERFACE_HEADERS}
-    ${QVGUIPLUGIN_INTERFACE_HEADERS}
-    ${PROTO_SRCS}
-    ${PROTO_HDRS}
-    ${API_GRPC_SRCS}
-    ${API_PROTO_SRCS}
+    ${QV2RAY_PROTO_SOURCES}
     )
 
 target_link_libraries(qv2ray_baselib
     ${QV2RAY_QT_LIBS}
     ${QV2RAY_BACKEND_LIBRARY}
-    ${LibUV_LIBRARIES}
-    ${CURL_LIBRARIES}
+    UVW_LIB
+    CURL::libcurl
     ${SINGLEAPPLICATION_LIBRARY}
     Threads::Threads
     )
@@ -198,12 +195,10 @@ target_link_libraries(qv2ray_baselib
 target_include_directories(qv2ray_baselib PUBLIC
     ${CMAKE_BINARY_DIR}
     ${QV2RAY_BASEDIR_COMPONENTS}
-    ${LibUV_INCLUDE_DIR}
     ${SINGLEAPPLICATION_DIR}
-    ${CURL_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${Protobuf_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/QJsonStruct
     )
 
 if(QV2RAY_USE_V5_CORE)
@@ -239,6 +234,11 @@ list(APPEND QV2RAY_QRC_RESOURCES
 add_library(qv2ray_ui OBJECT ${QV2RAY_UI_SOURCES} ${QV2RAY_PLATFORM_SOURCES} ${QV2RAY_QRC_RESOURCES})
 target_include_directories(qv2ray_ui PUBLIC ${QNODEEDITOR_INCLUDE_PATH})
 target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib ${QNODEEDITOR_LIBRARY} ${QV2RAY_PLATFORM_LIBS} ${QV2RAY_QRENCODE_LIBRARY})
+
+if(MSVC)
+    target_precompile_headers(qv2ray_baselib PRIVATE <QtCore>)
+    target_precompile_headers(qv2ray_ui PRIVATE <QtCore>)
+endif()
 
 add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_RC} src/main.cpp)
 target_link_libraries(qv2ray PRIVATE qv2ray_ui)

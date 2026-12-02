@@ -14,17 +14,17 @@ concurrency:
 
 jobs:
   package:
-    name: Build and publish Qt 5.15.2 / MSVC 14.2 package
-    runs-on: windows-2022
-    timeout-minutes: 45
+    name: Build and publish Qt 6 / MSVC 2022 package
+    runs-on: windows-2025
+    timeout-minutes: 75
     env:
       GH_TOKEN: ${{ github.token }}
       _QV2RAY_BUILD_INFO_: Qv2ray-Z official Windows release
-      _QV2RAY_BUILD_EXTRA_INFO_: qt5.15.2-${{ github.sha }}-windows-2022
+      _QV2RAY_BUILD_EXTRA_INFO_: qt6-${{ github.sha }}-windows-2025
 
     steps:
       - name: Check out source and recursive submodules
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
@@ -60,6 +60,9 @@ jobs:
           Write-Host "Release notes: $releaseNotes"
           Write-Host "Release commit is contained in dev history."
 
+      - name: Prepare Windows SDK and compile Release dependencies
+        uses: ./.github/actions/windows-dependencies
+
       - name: Build and verify Windows package
         uses: ./.github/actions/windows-package
 
@@ -76,7 +79,7 @@ jobs:
           "RELEASE_ARCHIVE=$archiveName" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Publish GitHub Release assets
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: Qv2ray-Z ${{ github.ref_name }}
           body_path: ${{ env.RELEASE_NOTES }}

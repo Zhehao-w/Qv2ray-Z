@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/vless-vision-validation.yml"
+      - ".github/scripts/download-linux-xray.sh"
       - ".github/xray-fixtures/**"
       - "src/base/models/CoreObjectModels.hpp"
       - "src/core/connection/serialization/vless.cpp"
@@ -16,6 +17,7 @@ on:
       - dev
     paths:
       - ".github/workflows/vless-vision-validation.yml"
+      - ".github/scripts/download-linux-xray.sh"
       - ".github/xray-fixtures/**"
       - "src/base/models/CoreObjectModels.hpp"
       - "src/core/connection/serialization/vless.cpp"
@@ -41,7 +43,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out fixtures
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download and verify latest stable official Xray release
         shell: bash
@@ -55,27 +57,8 @@ jobs:
             echo "::error::Latest Xray release does not publish a usable SHA256 digest for $asset_name."
             exit 1
           fi
-          expected_hash="${digest#sha256:}"
-
-          echo "Resolved latest stable Xray release: ${tag}"
-          echo "XRAY_RELEASE=${tag}" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/xray"
-          gh release download "$tag" \
-            --repo XTLS/Xray-core \
-            --pattern "$asset_name" \
-            --dir "$RUNNER_TEMP/xray"
-
-          archive="$RUNNER_TEMP/xray/$asset_name"
-          actual_hash="$(sha256sum "$archive" | awk '{print $1}')"
-          if [[ "${actual_hash,,}" != "${expected_hash,,}" ]]; then
-            echo "::error::Xray checksum mismatch: expected $expected_hash, got $actual_hash"
-            exit 1
-          fi
-          echo "Verified Xray asset SHA256: $actual_hash"
-
-          unzip -q "$archive" -d "$RUNNER_TEMP/xray/bin"
-          chmod +x "$RUNNER_TEMP/xray/bin/xray"
-          echo "XRAY_BIN=$RUNNER_TEMP/xray/bin/xray" >> "$GITHUB_ENV"
+          echo "XRAY_RELEASE=$tag" >> "$GITHUB_ENV"
+          bash .github/scripts/download-linux-xray.sh "$tag" "$asset_name" "${digest#sha256:}"
 
       - name: Inspect Xray version, help, and validation interface
         shell: bash
@@ -233,55 +216,3 @@ jobs:
           jq '.outbounds[0].streamSettings.tlsSettings.allowInsecure = true' \
             .github/xray-fixtures/vless-tls-vision.json > "$allow_insecure"
           reject "$allow_insecure" 'feature "allowInsecure" has been removed'
-
-  source-checks:
-    name: Source and UI checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-
-      - name: Check committed whitespace
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == pull_request ]]; then
-            git diff --check "${{ github.event.pull_request.base.sha }}" HEAD
-          elif git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --check HEAD^ HEAD
-          else
-            git diff-tree --check --root HEAD
-          fi
-
-      - name: Validate Qt Designer XML
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          files = sorted(Path("src").rglob("*.ui"))
-          for path in files:
-              ET.parse(path)
-              print(f"valid XML: {path}")
-          print(f"validated {len(files)} Qt Designer files")
-          PY
-
-      - name: Verify obsolete implementation and UI entries are absent
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git grep -n -E 'xtlsSettings|allowInsecure|xtls-rprx-(direct|origin|splice)' -- \
-            'src/**' ':!src/**/*.ts'; then
-            echo "::error::Obsolete Xray implementation or UI entries remain."
-            exit 1
-          fi
-
-          grep -Fq '<string notr="true">xtls-rprx-vision</string>' src/plugins/protocols/ui/outbound/vless.ui
-          grep -Fq '<string notr="true">xtls-rprx-vision-udp443</string>' src/plugins/protocols/ui/outbound/vless.ui
-          grep -Fq '<string notr="true">TLS</string>' src/ui/widgets/widgets/StreamSettingsWidget.ui
-          grep -Fq '<string notr="true">REALITY</string>' src/ui/widgets/widgets/StreamSettingsWidget.ui
-          grep -Fq 'transportCombo->addItem(QStringLiteral("xhttp"))' src/ui/widgets/widgets/StreamSettingsWidget.cpp
-          grep -Fq 'StreamTransportEditorForNetwork' src/ui/widgets/widgets/StreamSettingsWidget.cpp

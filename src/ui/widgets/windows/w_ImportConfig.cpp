@@ -1,5 +1,7 @@
 #include "w_ImportConfig.hpp"
 
+#include <utility>
+
 #include "ui/common/QvMessageBus.hpp"
 
 #include "core/connection/Serialization.hpp"
@@ -18,13 +20,8 @@ namespace
     constexpr auto ADVANCED_PAGE = 1;
 } // namespace
 
-ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog("ImportWindow", parent)
+ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
 {
-    addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
-    addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
-    addStateOptions("x", { [&] { return x(); }, [&](QJsonValue val) { move(val.toInt(), y()); } });
-    addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
-
     setupUi(this);
     connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ImportConfigWindow::updateColorScheme);
     //
@@ -172,7 +169,7 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
 
             if (!linkErrors.isEmpty())
             {
-                for (const auto &item : qAsConst(linkErrors))
+                for (const auto &item : std::as_const(linkErrors))
                 {
                     vmessConnectionStringTxt->appendPlainText(linkErrors.key(item));
                     errorsList->addItem(item);

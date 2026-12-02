@@ -1,13 +1,56 @@
 param(
     [Parameter(Mandatory)]
-    [string]$Deployment
+    [string]$Deployment,
+    [Parameter(Mandatory)]
+    [string]$VcpkgInstalled,
+    [Parameter(Mandatory)]
+    [string]$VcpkgTriplet
 )
 
 $ErrorActionPreference = 'Stop'
 $deploymentPath = (Resolve-Path $Deployment).Path
 $app = Join-Path $deploymentPath 'Qv2ray-Z.exe'
-& windeployqt --release --compiler-runtime --no-translations --verbose 2 --dir $deploymentPath $app
-if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed.' }
+$windowsPins = (Get-Content '.github/release-dependencies.json' -Raw | ConvertFrom-Json).windows_toolchain
+$vcpkgPin = (Get-Content 'vcpkg.json' -Raw | ConvertFrom-Json).'builtin-baseline'
+
+foreach ($runtime in @('Qt6Core.dll', 'libssl-3-x64.dll', 'libcrypto-3-x64.dll')) {
+    if (-not (Test-Path (Join-Path $deploymentPath $runtime) -PathType Leaf)) {
+        throw "Missing runtime: $runtime"
+    }
+}
+foreach ($plugin in @('qwindows.dll', 'qopensslbackend.dll')) {
+    if (-not (Get-ChildItem $deploymentPath -Recurse -File -Filter $plugin)) {
+        throw "Missing Qt platform or TLS plugin: $plugin"
+    }
+}
+if (Get-ChildItem $deploymentPath -Recurse -File |
+    Where-Object Name -Match '^(Qt5.*|libssl-1_1.*|libcrypto-1_1.*)\.dll$') {
+    throw 'Deployment contains legacy Qt 5 or OpenSSL 1.1 DLLs.'
+}
+$qtInfo = (Get-Item (Join-Path $deploymentPath 'Qt6Core.dll')).VersionInfo
+$qtVersion = "$($qtInfo.ProductMajorPart).$($qtInfo.ProductMinorPart).$($qtInfo.ProductBuildPart)"
+if ($qtVersion -ne $windowsPins.qt_version) {
+    throw "Packaged Qt version $qtVersion does not match $($windowsPins.qt_version)."
+}
+if ($env:VCToolsVersion -notmatch "^$([regex]::Escape($windowsPins.msvc_toolset))\.") {
+    throw "Unexpected MSVC toolset version: $env:VCToolsVersion"
+}
+
+$dependencyVersions = [ordered]@{}
+$architecturePattern = "(?m)^Architecture: $([regex]::Escape($VcpkgTriplet))\s*$"
+foreach ($package in ((Get-Content (Join-Path $VcpkgInstalled 'vcpkg/status') -Raw) -split '\r?\n\r?\n')) {
+    if ($package -notmatch $architecturePattern -or $package -match '(?m)^Feature:') { continue }
+    if ($package -match '(?m)^Package: (curl|grpc|libuv|openssl|protobuf)\s*$') {
+        $name = $Matches[1]
+        if ($package -match '(?m)^Version: ([^\r\n]+)') {
+            $dependencyVersions[$name] = $Matches[1]
+        }
+    }
+}
+foreach ($name in @('curl', 'grpc', 'libuv', 'openssl', 'protobuf')) {
+    if (-not $dependencyVersions[$name]) { throw "Missing installed vcpkg dependency version: $name" }
+}
+if ($dependencyVersions.openssl -notmatch '^3\.') { throw 'The vcpkg OpenSSL package must be version 3.' }
 
 foreach ($check in @(
     @{ Directory = 'plugins'; Pattern = 'QvPlugin-*.dll' },
@@ -39,7 +82,7 @@ $xray = Join-Path $deploymentPath 'xray.exe'
 Copy-Item $env:XRAY_BIN -Destination $xray -Force
 $sourceVersion = (Get-Content 'makespec/VERSION' -Raw).Trim()
 $metadata = [ordered]@{
-    schema_version = 2
+    schema_version = 3
     qv2ray_version = $sourceVersion
     qv2ray_commit = $env:GITHUB_SHA
     xray_version = $env:XRAY_VERSION
@@ -52,9 +95,13 @@ $metadata = [ordered]@{
     geo_cn_private_source = $env:GEO_CN_PRIVATE_SOURCE
     geo_cn_private_version = $env:GEO_CN_PRIVATE_VERSION
     geoip_cn_private_asset = $env:GEOIP_CN_PRIVATE_ASSET
-    qt_version = '5.15.2'
-    msvc_toolset = '14.2'
-    runner_image = 'windows-2022'
+    qt_version = $qtVersion
+    msvc_toolset = $env:VCToolsVersion
+    runner_image = $env:ImageOS
+    runner_image_version = $env:ImageVersion
+    vcpkg_baseline = $vcpkgPin
+    vcpkg_triplet = $VcpkgTriplet
+    windows_dependencies = $dependencyVersions
     component_model = 'in-process'
 }
 $assets = @(
@@ -82,17 +129,49 @@ if ($LASTEXITCODE -ne 0 -or $xrayVersionOutput -notmatch [regex]::Escape($expect
 }
 Write-Host $xrayVersionOutput
 
-$appVersionOutput = & $app --version 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $appVersionOutput -notmatch [regex]::Escape($sourceVersion)) {
-    throw "Packaged Qv2ray-Z.exe did not report source version $sourceVersion."
+# The package must load its own Qt plugins, OpenSSL, and transitive DLLs.
+$smokeDirectory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("qv2ray-smoke-" + [guid]::NewGuid()))
+try {
+    $start = [System.Diagnostics.ProcessStartInfo]::new($app, '--version')
+    $start.UseShellExecute = $false
+    $start.WorkingDirectory = $smokeDirectory.FullName
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    $start.Environment['QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES'] = '1'
+    foreach ($name in @('QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'OPENSSL_CONF', 'OPENSSL_MODULES')) {
+        [void]$start.Environment.Remove($name)
+    }
+    $process = [System.Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(30000)) {
+            $process.Kill($true)
+            throw 'The packaged application did not complete its startup check.'
+        }
+
+        $appVersionOutput = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
+        Write-Host $appVersionOutput
+        if ($process.ExitCode -ne 0 -or $appVersionOutput -notmatch [regex]::Escape($sourceVersion)) {
+            throw "Packaged Qv2ray-Z.exe did not report source version $sourceVersion."
+        }
+        $opensslVersion = ($dependencyVersions.openssl -split '#')[0]
+        if ($appVersionOutput -notmatch "Qt TLS runtime: openssl / OpenSSL $([regex]::Escape($opensslVersion))\b") {
+            throw "Packaged Qt Network did not load OpenSSL $opensslVersion."
+        }
+    } finally {
+        $process.Dispose()
+    }
+} finally {
+    Remove-Item $smokeDirectory.FullName -Recurse -Force
 }
-Write-Host $appVersionOutput
 
 $manifestPath = Join-Path $deploymentPath 'release-manifest.json'
-$metadata | ConvertTo-Json | Set-Content $manifestPath -Encoding utf8
+$metadata | ConvertTo-Json -Depth 5 | Set-Content $manifestPath -Encoding utf8
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
 foreach ($field in $metadata.Keys) {
-    if ($manifest[$field] -ne $metadata[$field]) {
+    if (($manifest[$field] | ConvertTo-Json -Depth 5 -Compress) -ne ($metadata[$field] | ConvertTo-Json -Depth 5 -Compress)) {
         throw "Packaged release manifest has an unexpected value for $field."
     }
 }

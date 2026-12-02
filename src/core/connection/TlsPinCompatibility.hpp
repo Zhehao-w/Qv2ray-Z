@@ -7,11 +7,7 @@ namespace Qv2ray::core::connection::tls_pin
 {
     inline QStringList ParseCurrentTlsPin(const QString &value)
     {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
         auto pins = value.split(',', Qt::SkipEmptyParts);
-#else
-        auto pins = value.split(',', QString::SkipEmptyParts);
-#endif
         for (auto &pin : pins)
             pin = Qv2ray::base::tls::NormalizeCertificatePin(pin);
         pins.removeAll(QString{});
