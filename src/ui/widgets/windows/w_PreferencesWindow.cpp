@@ -24,9 +24,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
-#include <QHBoxLayout>
 #include <QMessageBox>
-#include <QVBoxLayout>
 
 using Qv2ray::common::validation::IsIPv4Address;
 using Qv2ray::common::validation::IsIPv6Address;
@@ -206,67 +204,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         //
     }
     // Connection Settings
-    {
-        bypassCNCb->setChecked(CurrentConfig.defaultRouteConfig.connectionConfig.bypassCN);
-        bypassBTCb->setChecked(CurrentConfig.defaultRouteConfig.connectionConfig.bypassBT);
-        proxyDefaultCb->setChecked(!CurrentConfig.defaultRouteConfig.connectionConfig.enableProxy);
-        bypassPrivateCb->setChecked(CurrentConfig.defaultRouteConfig.connectionConfig.bypassLAN);
-
-        auto *routingMode = new QComboBox(groupBox);
-        routingMode->setObjectName("routingModeCombo");
-        routingMode->addItem(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
-        routingMode->addItem(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
-        routingMode->addItem(tr("Direct"), QvConfig_Connection::Direct);
-        routingMode->addItem(tr("Custom"), QvConfig_Connection::Custom);
-        const auto &legacyRoute = CurrentConfig.defaultRouteConfig.connectionConfig;
-        int effectiveMode = legacyRoute.routingMode;
-        // Infer presets from the long-standing flags as well. This prevents a
-        // newly introduced UI preference from changing an older configuration.
-        if (!legacyRoute.enableProxy)
-            effectiveMode = QvConfig_Connection::Direct;
-        else if (legacyRoute.bypassCN && legacyRoute.bypassLAN)
-            effectiveMode = QvConfig_Connection::BypassMainlandChina;
-        else if (!legacyRoute.bypassCN && legacyRoute.bypassLAN)
-            effectiveMode = QvConfig_Connection::GlobalProxy;
-        else
-            effectiveMode = QvConfig_Connection::Custom;
-        routingMode->setCurrentIndex(routingMode->findData(effectiveMode));
-        auto *summary = new QLabel(groupBox);
-        summary->setWordWrap(true);
-        summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        formLayout->insertRow(0, tr("Routing Mode"), routingMode);
-        formLayout->insertRow(1, tr("Effective Routing"), summary);
-        SetupGeoRulesUpdate();
-
-        const auto updateRoutingMode = [this, routingMode, summary](int) {
-            auto &connection = CurrentConfig.defaultRouteConfig.connectionConfig;
-            const auto mode = routingMode->currentData().toInt();
-            connection.routingMode = mode;
-            const bool custom = mode == QvConfig_Connection::Custom;
-            label_16->setVisible(custom);
-            proxyDefaultCb->setVisible(custom);
-            label_41->setVisible(custom);
-            bypassPrivateCb->setVisible(custom);
-            label_17->setVisible(custom);
-            bypassCNCb->setVisible(custom);
-            if (!custom)
-            {
-                connection.enableProxy = mode != QvConfig_Connection::Direct;
-                connection.bypassCN = mode == QvConfig_Connection::BypassMainlandChina;
-                connection.bypassLAN = true;
-            }
-            if (mode == QvConfig_Connection::GlobalProxy)
-                summary->setText(tr("Private/LAN → Direct; everything else → Proxy."));
-            else if (mode == QvConfig_Connection::BypassMainlandChina)
-                summary->setText(tr("Private/LAN → Direct; custom Block, Proxy and Direct rules take precedence; geoip:cn and geosite:cn → Direct; everything else → Proxy."));
-            else if (mode == QvConfig_Connection::Direct)
-                summary->setText(tr("Internet traffic → Direct. Advanced rules are retained for later use."));
-            else
-                summary->setText(tr("Advanced routing controls and explicit rule order are used unchanged."));
-        };
-        connect(routingMode, &QComboBox::currentIndexChanged, updateRoutingMode);
-        updateRoutingMode(routingMode->currentIndex());
-    }
+    SetupRoutingMode();
+    SetupGeoRulesUpdate();
     //
     //
     latencyTCPingRB->setChecked(CurrentConfig.networkConfig.latencyTestingMethod == TCPING);
@@ -355,35 +294,85 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
 
 PreferencesWindow::~PreferencesWindow(){};
 
+void PreferencesWindow::SetupRoutingMode()
+{
+    auto &connection = CurrentConfig.defaultRouteConfig.connectionConfig;
+    bypassCNCb->setChecked(connection.bypassCN);
+    bypassBTCb->setChecked(connection.bypassBT);
+    proxyDefaultCb->setChecked(!connection.enableProxy);
+    bypassPrivateCb->setChecked(connection.bypassLAN);
+
+    routingModeCombo->addItem(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
+    routingModeCombo->addItem(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
+    routingModeCombo->addItem(tr("Direct"), QvConfig_Connection::Direct);
+    routingModeCombo->addItem(tr("Custom"), QvConfig_Connection::Custom);
+
+    // Infer the initial preset from the persisted routing flags.
+    auto effectiveMode = QvConfig_Connection::Custom;
+    if (!connection.enableProxy)
+        effectiveMode = QvConfig_Connection::Direct;
+    else if (connection.bypassLAN)
+        effectiveMode = connection.bypassCN ? QvConfig_Connection::BypassMainlandChina : QvConfig_Connection::GlobalProxy;
+    routingModeCombo->setCurrentIndex(routingModeCombo->findData(effectiveMode));
+
+    const auto addRule = [this](const QString &match, const QString &action) {
+        auto *result = new QLabel(action, effectiveRoutingCard);
+        result->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        routingRulesLayout->addRow(match, result);
+        return result;
+    };
+    // Present matches in the same order as GenerateRoutes.
+    auto *privateRule = addRule(tr("Private and local network"), tr("Direct"));
+    auto *customRules = addRule(tr("Custom rules"), tr("Block, Proxy or Direct"));
+    auto *mainlandRule = addRule(tr("Mainland China IPs and domains"), tr("Direct"));
+    auto *proxyFallback = addRule(tr("Other traffic"), tr("Proxy"));
+    auto *directRule = addRule(tr("All traffic"), tr("Direct"));
+
+    const auto updateRoutingMode = [this, privateRule, customRules, mainlandRule, proxyFallback, directRule] {
+        auto &connection = CurrentConfig.defaultRouteConfig.connectionConfig;
+        const auto mode = routingModeCombo->currentData().toInt();
+        const bool custom = mode == QvConfig_Connection::Custom;
+        const bool direct = mode == QvConfig_Connection::Direct;
+        const bool bypassChina = mode == QvConfig_Connection::BypassMainlandChina;
+        connection.routingMode = mode;
+        proxyDefaultCb->setVisible(custom);
+        bypassPrivateCb->setVisible(custom);
+        bypassCNCb->setVisible(custom);
+        if (!custom)
+        {
+            connection.enableProxy = !direct;
+            connection.bypassCN = bypassChina;
+            connection.bypassLAN = true;
+        }
+        routingRulesLayout->setRowVisible(privateRule, !custom && !direct);
+        routingRulesLayout->setRowVisible(customRules, !custom && !direct);
+        routingRulesLayout->setRowVisible(mainlandRule, bypassChina);
+        routingRulesLayout->setRowVisible(proxyFallback, !custom && !direct);
+        routingRulesLayout->setRowVisible(directRule, direct);
+        customRoutingHint->setVisible(custom);
+    };
+    connect(routingModeCombo, &QComboBox::currentIndexChanged, this, updateRoutingMode);
+    updateRoutingMode();
+}
+
 void PreferencesWindow::SetupGeoRulesUpdate()
 {
     using namespace Qv2ray::core::kernel;
     const auto assetPaths = [] {
         return V2RayKernelInstance::EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
     };
-    auto *row = new QWidget(groupBox);
-    auto *layout = new QVBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-    auto *controls = new QHBoxLayout;
-    auto *version = new QLabel(GeoRulesUpdater::InstalledVersions(assetPaths().assets), row);
-    version->setTextFormat(Qt::PlainText);
-    version->setWordWrap(true);
-    auto *update = new QPushButton(tr("Update"), row);
-    update->setObjectName("updateGeoRules");
-    update->setAccessibleName(tr("Update Geo Rules"));
-    update->setAutoDefault(false);
-    auto *status = new QLabel(row);
-    status->setObjectName("geoRulesStatus");
-    status->setTextFormat(Qt::PlainText);
-    status->setWordWrap(true);
-    status->setVisible(false);
-    controls->addWidget(version, 1);
-    controls->addWidget(update);
-    layout->addLayout(controls);
-    layout->addWidget(status);
-    formLayout->insertRow(2, tr("Geo Rules"), row);
+    const auto showVersions = [this](const GeoRulesVersions &versions) {
+        const bool known = !versions.full.isEmpty();
+        geoFullVersion->setText(versions.full);
+        geoCnPrivateVersion->setText(versions.cnPrivate);
+        geoRuleVersionsLayout->setRowVisible(geoFullVersion, known);
+        geoRuleVersionsLayout->setRowVisible(geoCnPrivateVersion, known);
+        geoVersionUnknown->setVisible(!known);
+    };
+    showVersions(GeoRulesUpdater::InstalledVersions(assetPaths().assets));
+    geoRulesStatus->hide();
 
-    connect(update, &QPushButton::clicked, this, [this, assetPaths, update, version, status] {
+    connect(updateGeoRules, &QPushButton::clicked, this, [this, assetPaths, showVersions] {
         auto paths = assetPaths();
         const auto target = QDir(paths.assets).canonicalPath();
         if (!paths.assets.isEmpty() && !target.isEmpty() &&
@@ -398,7 +387,7 @@ void PreferencesWindow::SetupGeoRulesUpdate()
             if (confirmation.exec() != QMessageBox::Yes)
                 return;
         }
-        status->show();
+        geoRulesStatus->show();
 
         std::optional<QNetworkProxy> proxy;
         if (KernelInstance && KernelInstance->IsKernelRunning())
@@ -409,20 +398,20 @@ void PreferencesWindow::SetupGeoRulesUpdate()
             const auto &url = useHttp ? http : socks;
             if (url.isEmpty())
             {
-                status->setText(tr("The active connection has no usable local HTTP or SOCKS proxy."));
+                geoRulesStatus->setText(tr("The active connection has no usable local HTTP or SOCKS proxy."));
                 return;
             }
             proxy.emplace(useHttp ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy, url.host(),
                           static_cast<quint16>(url.port()), url.userName(), url.password());
         }
-        update->setEnabled(false);
+        updateGeoRules->setEnabled(false);
         auto *job = new GeoRulesUpdater(std::move(paths), std::move(proxy), this);
-        connect(job, &GeoRulesUpdater::Progress, status, &QLabel::setText);
-        connect(job, &GeoRulesUpdater::Finished, this, [job, update, version, status](const QString &text, const QString &versions) {
-            status->setText(text);
-            if (!versions.isEmpty())
-                version->setText(versions);
-            update->setEnabled(true);
+        connect(job, &GeoRulesUpdater::Progress, geoRulesStatus, &QLabel::setText);
+        connect(job, &GeoRulesUpdater::Finished, this, [this, job, showVersions](const QString &text, const GeoRulesVersions &versions) {
+            geoRulesStatus->setText(text);
+            if (!versions.full.isEmpty())
+                showVersions(versions);
+            updateGeoRules->setEnabled(true);
             job->deleteLater();
         });
         job->Start(QV2RAY_CONFIG_DIR);

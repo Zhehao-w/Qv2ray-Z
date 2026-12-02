@@ -124,10 +124,10 @@ namespace Qv2ray::core::kernel
         validator.disconnect(this);
     }
 
-    QString GeoRulesUpdater::InstalledVersions(const QString &assetsDirectory)
+    GeoRulesVersions GeoRulesUpdater::InstalledVersions(const QString &assetsDirectory)
     {
         if (assetsDirectory.isEmpty())
-            return tr("Version unknown");
+            return {};
         const QDir directory(assetsDirectory);
         for (const auto *filename : { metadataName, "release-manifest.json" })
         {
@@ -150,9 +150,9 @@ namespace Qv2ray::core::kernel
                 }
             }
             if (matches)
-                return tr("%1 · CN/private %2").arg(full, cn);
+                return { full, cn };
         }
-        return tr("Version unknown");
+        return {};
     }
 
     void GeoRulesUpdater::Start(const QString &configDirectory)
@@ -375,7 +375,7 @@ namespace Qv2ray::core::kernel
         mutations.append(PersistenceFileMutation::Write(directory.filePath(metadataName), QJsonDocument(metadata).toJson()));
         const auto result = CommitPersistenceTransaction(paths.assets, mutations, PersistenceScope::GeoRules);
         if (result.committed)
-            emit Finished(tr("Geo rules updated. Reconnect to apply them."), DownloadedVersions());
+            emit Finished(tr("Updated. Reconnect to apply."), DownloadedVersions());
         else
             emit Finished(tr("Could not install the Geo rules. %1").arg(result.error));
     }
@@ -386,8 +386,8 @@ namespace Qv2ray::core::kernel
         emit Finished(tr("%1 failed. %2").arg(action, reason));
     }
 
-    QString GeoRulesUpdater::DownloadedVersions() const
+    GeoRulesVersions GeoRulesUpdater::DownloadedVersions() const
     {
-        return tr("%1 · CN/private %2").arg(metadata.value(sources[0].versionKey).toString(), metadata.value(sources[1].versionKey).toString());
+        return { metadata.value(sources[0].versionKey).toString(), metadata.value(sources[1].versionKey).toString() };
     }
 } // namespace Qv2ray::core::kernel

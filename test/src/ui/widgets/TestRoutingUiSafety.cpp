@@ -17,6 +17,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFormLayout>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsView>
 #include <QGroupBox>
@@ -183,9 +184,21 @@ TEST_CASE("Geo Rules update belongs to Connection Settings and reports a missing
 
     PreferencesWindow preferences;
     preferences.processCommands("open", { "connection" }, {});
+    preferences.show();
+    application->processEvents();
     auto *tab = Child<QTabWidget>(preferences, "tabWidget")->currentWidget();
     auto *button = Child<QPushButton>(*tab, "updateGeoRules");
     auto *status = Child<QLabel>(*tab, "geoRulesStatus");
+    auto *mode = Child<QComboBox>(*tab, "routingModeCombo");
+    auto *rules = Child<QFormLayout>(*tab, "routingRulesLayout");
+    REQUIRE(Child<QLabel>(*tab, "geoVersionUnknown")->isVisible());
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::BypassMainlandChina));
+    REQUIRE(rules->isRowVisible(2));
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::GlobalProxy));
+    REQUIRE_FALSE(rules->isRowVisible(2));
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::Direct));
+    REQUIRE_FALSE(rules->isRowVisible(0));
+    REQUIRE(rules->isRowVisible(4));
     REQUIRE(status->isHidden());
     button->click();
     REQUIRE_FALSE(status->isHidden());

@@ -1613,108 +1613,243 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
          <property name="title">
           <string>General Connection Settings</string>
          </property>
-         <layout class="QFormLayout" name="formLayout">
-          <property name="rowWrapPolicy">
-           <enum>QFormLayout::WrapLongRows</enum>
+         <layout class="QVBoxLayout" name="connectionSettingsLayout">
+          <property name="spacing">
+           <number>12</number>
           </property>
-          <item row="0" column="0">
-           <widget class="QLabel" name="label_16">
+          <item>
+           <layout class="QHBoxLayout" name="routingModeLayout" stretch="0,1">
+            <property name="spacing">
+             <number>18</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="routingModeLabel">
+              <property name="text">
+               <string>Routing Mode</string>
+              </property>
+              <property name="buddy">
+               <cstring>routingModeCombo</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="routingModeCombo"/>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QFrame" name="effectiveRoutingCard">
+            <layout class="QVBoxLayout" name="effectiveRoutingLayout">
+             <property name="spacing">
+              <number>7</number>
+             </property>
+             <property name="leftMargin">
+              <number>12</number>
+             </property>
+             <property name="topMargin">
+              <number>10</number>
+             </property>
+             <property name="rightMargin">
+              <number>12</number>
+             </property>
+             <property name="bottomMargin">
+              <number>10</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="effectiveRoutingHeading">
+               <property name="text">
+                <string>Effective Routing</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QFormLayout" name="routingRulesLayout">
+               <property name="fieldGrowthPolicy">
+                <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
+               </property>
+               <property name="rowWrapPolicy">
+                <enum>QFormLayout::WrapLongRows</enum>
+               </property>
+               <property name="horizontalSpacing">
+                <number>12</number>
+               </property>
+               <property name="verticalSpacing">
+                <number>5</number>
+               </property>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="customRoutingHint">
+               <property name="text">
+                <string>Uses the options below and the rules in Advanced Route Settings.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <layout class="QVBoxLayout" name="geoRulesLayout">
+            <property name="spacing">
+             <number>5</number>
+            </property>
+            <item>
+             <layout class="QHBoxLayout" name="geoRulesHeaderLayout" stretch="1,0">
+              <item>
+               <widget class="QLabel" name="geoRulesHeading">
+                <property name="text">
+                 <string>Geo Rules</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="updateGeoRules">
+                <property name="text">
+                 <string>Update</string>
+                </property>
+                <property name="accessibleName">
+                 <string>Update Geo Rules</string>
+                </property>
+                <property name="autoDefault">
+                 <bool>false</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <layout class="QFormLayout" name="geoRuleVersionsLayout">
+              <property name="fieldGrowthPolicy">
+               <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
+              </property>
+              <property name="rowWrapPolicy">
+               <enum>QFormLayout::WrapLongRows</enum>
+              </property>
+              <property name="verticalSpacing">
+               <number>5</number>
+              </property>
+              <item row="0" column="0">
+               <widget class="QLabel" name="geoFullVersionLabel">
+                <property name="text">
+                 <string>GeoIP and GeoSite</string>
+                </property>
+               </widget>
+              </item>
+              <item row="0" column="1">
+               <widget class="QLabel" name="geoFullVersion">
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+              <item row="1" column="0">
+               <widget class="QLabel" name="geoCnPrivateVersionLabel">
+                <property name="text">
+                 <string>CN and private IPs</string>
+                </property>
+               </widget>
+              </item>
+              <item row="1" column="1">
+               <widget class="QLabel" name="geoCnPrivateVersion">
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="geoVersionUnknown">
+              <property name="text">
+               <string>Installed version unknown</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="geoRulesStatus">
+              <property name="textFormat">
+               <enum>Qt::PlainText</enum>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QFrame" name="connectionOptionsDivider">
+            <property name="frameShape">
+             <enum>QFrame::HLine</enum>
+            </property>
+            <property name="frameShadow">
+             <enum>QFrame::Plain</enum>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="proxyDefaultCb">
             <property name="text">
              <string>Force Direct for All Connections</string>
             </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
            </widget>
           </item>
-          <item row="0" column="1">
-           <widget class="QCheckBox" name="proxyDefaultCb">
-            <property name="text">
-             <string>Enabled</string>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="0">
-           <widget class="QLabel" name="label_41">
+          <item>
+           <widget class="QCheckBox" name="bypassPrivateCb">
             <property name="text">
              <string>Bypass Private Addresses</string>
             </property>
            </widget>
           </item>
-          <item row="1" column="1">
-           <widget class="QCheckBox" name="bypassPrivateCb">
-            <property name="text">
-             <string>Enabled</string>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QLabel" name="label_17">
-            <property name="text">
-             <string>Bypass CN Mainland</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="1">
+          <item>
            <widget class="QCheckBox" name="bypassCNCb">
             <property name="text">
-             <string>Enabled</string>
+             <string>Bypass Mainland China</string>
             </property>
            </widget>
           </item>
-          <item row="3" column="0">
-           <widget class="QLabel" name="label_76">
-            <property name="text">
-             <string>Bypass Bittorrent Protocol</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="1">
+          <item>
            <widget class="QCheckBox" name="bypassBTCb">
             <property name="text">
-             <string>Enabled</string>
+             <string>Bypass BitTorrent</string>
             </property>
            </widget>
           </item>
-          <item row="4" column="0">
-           <widget class="QLabel" name="label_75">
-            <property name="text">
-             <string>Use V2Ray DNS for Direct Connection</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="4" column="1">
+          <item>
            <widget class="QCheckBox" name="dnsFreedomCb">
             <property name="text">
-             <string>Enabled</string>
+             <string>Use V2Ray DNS for direct connections</string>
             </property>
            </widget>
           </item>
-          <item row="5" column="0">
-           <widget class="QLabel" name="label_39">
-            <property name="text">
-             <string>DNS Intercept</string>
-            </property>
-            <property name="textFormat">
-             <enum>Qt::PlainText</enum>
-            </property>
-           </widget>
-          </item>
-          <item row="5" column="1">
+          <item>
            <widget class="QCheckBox" name="dnsIntercept">
             <property name="text">
-             <string>Enabled</string>
+             <string>Intercept DNS</string>
             </property>
            </widget>
+          </item>
+          <item>
+           <spacer name="connectionSettingsSpacer">
+            <property name="orientation">
+             <enum>Qt::Vertical</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
           </item>
          </layout>
         </widget>
@@ -2301,6 +2436,8 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
   <tabstop>tproxyOverrideFakeDNSOthersCB</tabstop>
   <tabstop>tproxyMode</tabstop>
   <tabstop>outboundMark</tabstop>
+  <tabstop>routingModeCombo</tabstop>
+  <tabstop>updateGeoRules</tabstop>
   <tabstop>proxyDefaultCb</tabstop>
   <tabstop>bypassPrivateCb</tabstop>
   <tabstop>bypassCNCb</tabstop>

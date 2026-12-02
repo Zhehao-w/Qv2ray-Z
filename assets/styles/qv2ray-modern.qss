@@ -34,6 +34,29 @@ QLabel#outboundSettingsHeading {
     font-weight: 600;
 }
 
+QFrame#effectiveRoutingCard {
+    background: #ffffff;
+    border: 1px solid #e6e6ea;
+    border-radius: 8px;
+}
+
+QLabel#effectiveRoutingHeading,
+QLabel#geoRulesHeading {
+    color: #394555;
+    font-weight: 600;
+}
+
+QLabel#geoFullVersion,
+QLabel#geoCnPrivateVersion,
+QLabel#geoVersionUnknown,
+QLabel#geoRulesStatus {
+    color: #596273;
+}
+
+QFrame#connectionOptionsDivider {
+    color: #dddde2;
+}
+
 QPushButton,
 QToolButton {
     min-height: 28px;

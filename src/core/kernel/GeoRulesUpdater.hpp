@@ -14,6 +14,12 @@ namespace Qv2ray::core::kernel
 {
     std::optional<QString> RecoverGeoRulesUpdate(const QString &assetsDirectory);
 
+    struct GeoRulesVersions
+    {
+        QString full;
+        QString cnPrivate;
+    };
+
     class GeoRulesUpdater : public QObject
     {
         Q_OBJECT
@@ -21,12 +27,12 @@ namespace Qv2ray::core::kernel
       public:
         GeoRulesUpdater(KernelPaths paths, std::optional<QNetworkProxy> proxy, QObject *parent);
         ~GeoRulesUpdater() override;
-        static QString InstalledVersions(const QString &assetsDirectory);
+        static GeoRulesVersions InstalledVersions(const QString &assetsDirectory);
         void Start(const QString &configDirectory);
 
       signals:
         void Progress(const QString &text);
-        void Finished(const QString &text, const QString &versions = {});
+        void Finished(const QString &text, const GeoRulesVersions &versions = {});
 
       private:
         struct Asset
@@ -41,7 +47,7 @@ namespace Qv2ray::core::kernel
         void Validate();
         void Install();
         void RequestFailed(const QString &action, const NetworkRequestResult &result);
-        QString DownloadedVersions() const;
+        GeoRulesVersions DownloadedVersions() const;
 
         KernelPaths paths;
         NetworkRequestOptions requestOptions;
