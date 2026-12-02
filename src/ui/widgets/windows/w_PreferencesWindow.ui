@@ -1605,12 +1605,18 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
        <string>Connection Settings</string>
       </attribute>
       <layout class="QHBoxLayout" name="horizontalLayout_11" stretch="1,1">
+       <property name="spacing">
+        <number>12</number>
+       </property>
        <item>
         <widget class="QGroupBox" name="groupBox">
          <property name="title">
           <string>General Connection Settings</string>
          </property>
          <layout class="QFormLayout" name="formLayout">
+          <property name="rowWrapPolicy">
+           <enum>QFormLayout::WrapLongRows</enum>
+          </property>
           <item row="0" column="0">
            <widget class="QLabel" name="label_16">
             <property name="text">

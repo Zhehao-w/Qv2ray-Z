@@ -215,7 +215,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
         auto *routingMode = new QComboBox(groupBox);
         routingMode->setObjectName("routingModeCombo");
         routingMode->addItem(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
-        routingMode->addItem(tr("Bypass Mainland China (Recommended in mainland China)"), QvConfig_Connection::BypassMainlandChina);
+        routingMode->addItem(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
         routingMode->addItem(tr("Direct"), QvConfig_Connection::Direct);
         routingMode->addItem(tr("Custom"), QvConfig_Connection::Custom);
         const auto &legacyRoute = CurrentConfig.defaultRouteConfig.connectionConfig;

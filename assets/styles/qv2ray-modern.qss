@@ -55,7 +55,8 @@ QToolButton:pressed {
 }
 
 QPushButton:disabled,
-QToolButton:disabled {
+QToolButton:disabled,
+QComboBox:disabled {
     color: #919197;
     background: #f2f2f4;
     border-color: #e4e4e8;
@@ -87,9 +88,21 @@ QTextBrowser:focus {
     border-color: #397fbb;
 }
 
+QComboBox {
+    combobox-popup: 0;
+    combobox-list-mousetracking: 1;
+}
+
 QComboBox::drop-down {
+    subcontrol-origin: padding;
     border: 0;
     width: 24px;
+}
+
+QComboBox QLineEdit {
+    background: transparent;
+    border: 0;
+    padding: 0;
 }
 
 QPushButton#loopbackStatusFilter {
@@ -104,6 +117,13 @@ QPushButton#loopbackStatusFilter::menu-indicator {
     subcontrol-origin: padding;
     subcontrol-position: center right;
     right: 8px;
+}
+
+QComboBox::down-arrow,
+QPushButton#loopbackStatusFilter::menu-indicator {
+    image: url(:/assets/icons/ui_light/arrow-down.svg);
+    width: 12px;
+    height: 12px;
 }
 
 /* Keep numeric fields visually consistent with the rest of the form. Values
@@ -255,20 +275,46 @@ QAbstractScrollArea::corner {
     background: transparent;
 }
 
-QMenu {
-    min-width: 176px;
+QMenu,
+QComboBox QAbstractItemView {
     background: #ffffff;
     border: 1px solid #d9d9de;
     border-radius: 7px;
     padding: 4px;
 }
 
-QMenu::item {
-    padding: 6px 38px 6px 10px;
+QComboBox > QFrame {
+    background: transparent;
+    border: 0;
+}
+
+QComboBox QAbstractItemView {
+    outline: 0;
+    selection-background-color: #e7f0f7;
+    selection-color: #1f1f22;
+}
+
+QMenu {
+    min-width: 176px;
+}
+
+QMenu::item,
+QComboBox QAbstractItemView::item {
+    padding: 6px 12px 6px 10px;
     border-radius: 5px;
 }
 
-QMenu::item:selected {
+QMenu::item {
+    padding-right: 38px;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 16px;
+}
+
+QMenu::item:selected,
+QComboBox QAbstractItemView::item:selected,
+QComboBox QAbstractItemView::item:hover {
     background: #e7f0f7;
 }
 
@@ -278,6 +324,19 @@ QMenu#loopbackStatusMenu {
 
 QMenu#loopbackStatusMenu::item {
     padding-right: 12px;
+}
+
+QMenu#loopbackStatusMenu::indicator,
+QComboBox QAbstractItemView::indicator {
+    background: transparent;
+    border: 0;
+    width: 14px;
+    height: 14px;
+}
+
+QMenu#loopbackStatusMenu::indicator:checked,
+QComboBox QAbstractItemView::indicator:checked {
+    image: url(:/assets/icons/ui_light/check.svg);
 }
 
 QMenu::separator {
