@@ -283,6 +283,14 @@ TEST_CASE("Advanced routing preserves the automatic strategy separately from exp
     REQUIRE(edited.domains.block == QStringList{ "full:example.net" });
     REQUIRE(edited.domains.proxy == original.domains.proxy);
     REQUIRE(GenerateRoutes(true, true, true, "proxy", edited).value("domainStrategy").toString() == "AsIs");
+
+    auto *blockAds = Child<QToolButton>(editor, "builtInSchemeBtn")->menu()->actions().at(1);
+    REQUIRE(blockAds->text() == "Block Ads");
+    blockAds->trigger();
+    const auto ads = editor.GetRouteConfig();
+    REQUIRE(strategy->currentText() == "Automatic");
+    REQUIRE(ads.domainStrategy.isEmpty());
+    REQUIRE(ads.domains.block == QStringList{ "geosite:category-ads-all" });
 }
 
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")
