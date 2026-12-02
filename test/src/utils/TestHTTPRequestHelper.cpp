@@ -44,7 +44,8 @@ namespace
 
                         const auto requestLine = requestBuffer->left(requestBuffer->indexOf("\r\n"));
                         const auto parts = requestLine.split(' ');
-                        const auto path = parts.size() >= 2 ? parts.at(1) : QByteArray{};
+                        const auto target = parts.size() >= 2 ? parts.at(1) : QByteArray{};
+                        const auto path = target.startsWith("http://") ? QUrl::fromEncoded(target).path().toUtf8() : target;
 
                         if (path == "/slow")
                         {
@@ -174,6 +175,24 @@ TEST_CASE("Safe redirects are followed")
     REQUIRE(result.ok());
     REQUIRE(result.httpStatus == 200);
     REQUIRE(result.body == QByteArray("subscription-data"));
+}
+
+TEST_CASE("An async request can use the active inbound instead of the application proxy setting")
+{
+    LocalHttpServer proxy;
+    NetworkRequestOptions options;
+    options.proxyOverride = QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", proxy.port());
+    options.timeoutMs = 1000;
+    NetworkRequestResult result;
+    QEventLoop loop;
+    NetworkRequestHelper::AsyncHttpGetResult("http://qv2ray-routing.test/ok", &loop, [&](const NetworkRequestResult &reply) {
+        result = reply;
+        loop.quit();
+    }, options);
+    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+    loop.exec();
+    REQUIRE(result.ok());
+    REQUIRE(result.body == "subscription-data");
 }
 
 TEST_CASE("HTTP requests time out and abort")

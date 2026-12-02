@@ -1,5 +1,6 @@
 #include "core/handler/ConfigDataSafety.hpp"
 #include "core/handler/PersistenceTransaction.hpp"
+#include "core/kernel/GeoRulesUpdater.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCryptographicHash>
@@ -34,12 +35,12 @@ namespace
     }
 
     void stageJournal(const QString &root, const QString &phase, const QList<QString> &targets, const QList<std::optional<QByteArray>> &oldPayloads,
-                      const QList<std::optional<QByteArray>> &newPayloads)
+                      const QList<std::optional<QByteArray>> &newPayloads, PersistenceScope scope = PersistenceScope::Configuration)
     {
         REQUIRE(targets.size() == oldPayloads.size());
         REQUIRE(targets.size() == newPayloads.size());
 
-        const auto journal = PersistenceTransactionDirectory(root);
+        const auto journal = PersistenceTransactionDirectory(root, scope);
         QJsonArray entries;
         for (int i = 0; i < targets.size(); ++i)
         {
@@ -218,6 +219,23 @@ TEST_CASE("Prepared persistence journal removes a newly created target during ro
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[1])) == "old-connections");
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[2])) == "old-groups");
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
+}
+
+TEST_CASE("Interrupted Geo rules updates recover without touching the configuration journal")
+{
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    const auto path = QDir(root.path()).filePath("geoip.dat");
+    const auto configurationJournal = PersistenceTransactionDirectory(root.path());
+    REQUIRE(QDir().mkpath(configurationJournal));
+    stageJournal(root.path(), "prepared", { "geoip.dat" }, { QByteArray("original") }, { QByteArray("uncommitted") },
+                 PersistenceScope::GeoRules);
+    writeBytes(path, "uncommitted");
+
+    REQUIRE_FALSE(Qv2ray::core::kernel::RecoverGeoRulesUpdate(root.path()));
+    REQUIRE(StringFromFile(path) == "original");
+    REQUIRE(QDir(configurationJournal).exists());
+    REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path(), PersistenceScope::GeoRules)).exists());
 }
 
 TEST_CASE("Committed persistence journal rolls forward all targets after a crash before cleanup")

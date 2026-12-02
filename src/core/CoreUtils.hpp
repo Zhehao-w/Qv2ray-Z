@@ -63,6 +63,7 @@ namespace Qv2ray::core
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const CONFIGROOT &root);
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const ConnectionId &id);
     QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig);
+    QUrl GetSocksProxyUrl(const CONFIGROOT &runtimeConfig);
 } // namespace Qv2ray::core
 
 using namespace Qv2ray::core;

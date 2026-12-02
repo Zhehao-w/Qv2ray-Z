@@ -65,6 +65,7 @@ namespace Qv2ray::core::handler
             return error;
         }
         httpProxyUrl = GetHttpProxyUrl(fullConfig);
+        socksProxyUrl = GetSocksProxyUrl(fullConfig);
         emit OnConnected(id);
         return std::nullopt;
     }
@@ -108,6 +109,7 @@ namespace Qv2ray::core::handler
         }
         currentId.clear();
         httpProxyUrl.clear();
+        socksProxyUrl.clear();
         stoppingConnection = false;
     }
 

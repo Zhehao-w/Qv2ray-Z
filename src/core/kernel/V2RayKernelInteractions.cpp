@@ -1,6 +1,7 @@
 #include "V2RayKernelInteractions.hpp"
 
 #include "APIBackend.hpp"
+#include "GeoRulesUpdater.hpp"
 #include "KernelProcessLifecycle.hpp"
 #include "core/connection/ConnectionIO.hpp"
 #include "core/connection/TlsPinCompatibility.hpp"
@@ -164,6 +165,8 @@ namespace Qv2ray::core::kernel
     std::optional<QString> V2RayKernelInstance::ValidateConfig(const QString &path)
     {
         const auto paths = EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
+        if (const auto error = RecoverGeoRulesUpdate(paths.assets))
+            return error;
         const auto &kernelPath = paths.executable;
         const auto &assetsPath = paths.assets;
         if (const auto &[result, msg] = ValidateKernel(kernelPath, assetsPath); result)

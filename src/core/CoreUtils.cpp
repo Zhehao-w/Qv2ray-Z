@@ -14,17 +14,18 @@ namespace Qv2ray::core
 {
     namespace
     {
-        QUrl HttpInboundUrl(const INBOUND &inbound)
+        QUrl ProxyInboundUrl(const INBOUND &inbound, const QString &protocol)
         {
             const auto info = GetInboundInfo(inbound);
-            if (info.protocol != "http" || info.port < 1 || info.port > 65535)
+            if (info.protocol != protocol || info.port < 1 || info.port > 65535)
                 return {};
 
+            const bool http = protocol == "http";
             const auto stream = inbound.value("streamSettings").toObject();
             const auto network = stream.value("network").toString();
             const auto security = stream.value("security").toString();
             if ((!network.isEmpty() && network != "tcp" && network != "raw") ||
-                (!security.isEmpty() && security != "none" && security != "tls"))
+                (!security.isEmpty() && security != "none" && !(http && security == "tls")))
                 return {};
 
             auto host = info.address;
@@ -37,17 +38,36 @@ namespace Qv2ray::core
                 return {};
 
             QUrl url;
-            url.setScheme(security == "tls" ? QStringLiteral("https") : QStringLiteral("http"));
+            url.setScheme(http ? (security == "tls" ? QStringLiteral("https") : QStringLiteral("http")) : QStringLiteral("socks5"));
             url.setHost(host);
             url.setPort(info.port);
-            const auto accounts = inbound.value("settings").toObject().value("accounts").toArray();
-            if (!accounts.isEmpty())
+            const auto settings = inbound.value("settings").toObject();
+            const auto accounts = settings.value("accounts").toArray();
+            if (!accounts.isEmpty() && (http || settings.value("auth") == "password"))
             {
                 const auto account = accounts.first().toObject();
                 url.setUserName(account.value("user").toString());
                 url.setPassword(account.value("pass").toString());
             }
             return url;
+        }
+
+        QUrl GetProxyUrl(const CONFIGROOT &runtimeConfig, const QString &protocol, const QString &preferredTag)
+        {
+            QUrl fallback;
+            const auto inbounds = runtimeConfig.value("inbounds").toArray();
+            for (const auto &value : inbounds)
+            {
+                const INBOUND inbound{ value.toObject() };
+                const auto url = ProxyInboundUrl(inbound, protocol);
+                if (url.isEmpty())
+                    continue;
+                if (getTag(inbound) == preferredTag)
+                    return url;
+                if (fallback.isEmpty())
+                    fallback = url;
+            }
+            return fallback;
         }
     } // namespace
 
@@ -209,20 +229,12 @@ namespace Qv2ray::core
 
     QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig)
     {
-        QUrl fallback;
-        const auto inbounds = runtimeConfig.value("inbounds").toArray();
-        for (const auto &value : inbounds)
-        {
-            const INBOUND inbound{ value.toObject() };
-            const auto url = HttpInboundUrl(inbound);
-            if (url.isEmpty())
-                continue;
-            if (getTag(inbound) == "http_IN")
-                return url;
-            if (fallback.isEmpty())
-                fallback = url;
-        }
-        return fallback;
+        return GetProxyUrl(runtimeConfig, QStringLiteral("http"), QStringLiteral("http_IN"));
+    }
+
+    QUrl GetSocksProxyUrl(const CONFIGROOT &runtimeConfig)
+    {
+        return GetProxyUrl(runtimeConfig, QStringLiteral("socks"), QStringLiteral("socks_IN"));
     }
 
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const ConnectionId &id)

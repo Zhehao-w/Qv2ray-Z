@@ -135,6 +135,7 @@ class PreferencesWindow
     DnsSettingsWidget *dnsSettingsWidget;
     RouteSettingsMatrixWidget *routeSettingsWidget;
     void SetAutoStartButtonsState(bool isAutoStart);
+    void SetupGeoRulesUpdate();
     //
     bool NeedRestart = false;
     bool finishedLoading = false;

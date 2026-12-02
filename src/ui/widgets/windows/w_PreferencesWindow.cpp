@@ -4,6 +4,7 @@
 
 #include "core/connection/ConnectionIO.hpp"
 #include "core/handler/ConfigHandler.hpp"
+#include "core/kernel/GeoRulesUpdater.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "src/plugin-interface/QvPluginInterface.hpp"
@@ -19,9 +20,13 @@
 
 #include <QColorDialog>
 #include <QCompleter>
+#include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QMessageBox>
+#include <QVBoxLayout>
 
 using Qv2ray::common::validation::IsIPv4Address;
 using Qv2ray::common::validation::IsIPv6Address;
@@ -231,6 +236,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
         formLayout->insertRow(0, tr("Routing Mode"), routingMode);
         formLayout->insertRow(1, tr("Effective Routing"), summary);
+        SetupGeoRulesUpdate();
 
         const auto updateRoutingMode = [this, routingMode, summary](int) {
             auto &connection = CurrentConfig.defaultRouteConfig.connectionConfig;
@@ -348,6 +354,80 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
 }
 
 PreferencesWindow::~PreferencesWindow(){};
+
+void PreferencesWindow::SetupGeoRulesUpdate()
+{
+    using namespace Qv2ray::core::kernel;
+    const auto assetPaths = [] {
+        return V2RayKernelInstance::EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
+    };
+    auto *row = new QWidget(groupBox);
+    auto *layout = new QVBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *controls = new QHBoxLayout;
+    auto *version = new QLabel(GeoRulesUpdater::InstalledVersions(assetPaths().assets), row);
+    version->setTextFormat(Qt::PlainText);
+    version->setWordWrap(true);
+    auto *update = new QPushButton(tr("Update"), row);
+    update->setObjectName("updateGeoRules");
+    update->setAccessibleName(tr("Update Geo Rules"));
+    update->setAutoDefault(false);
+    auto *status = new QLabel(row);
+    status->setObjectName("geoRulesStatus");
+    status->setTextFormat(Qt::PlainText);
+    status->setWordWrap(true);
+    status->setVisible(false);
+    controls->addWidget(version, 1);
+    controls->addWidget(update);
+    layout->addLayout(controls);
+    layout->addWidget(status);
+    formLayout->insertRow(2, tr("Geo Rules"), row);
+
+    connect(update, &QPushButton::clicked, this, [this, assetPaths, update, version, status] {
+        auto paths = assetPaths();
+        const auto target = QDir(paths.assets).canonicalPath();
+        if (!paths.assets.isEmpty() && !target.isEmpty() &&
+            target != QDir(QCoreApplication::applicationDirPath()).canonicalPath() && target != QDir(QV2RAY_DEFAULT_VASSETS_PATH).canonicalPath())
+        {
+            QMessageBox confirmation(QMessageBox::Question, tr("Update Geo Rules"),
+                                     tr("Replace geoip.dat, geosite.dat and geoip-only-cn-private.dat in this custom assets directory?\n\n%1")
+                                         .arg(QDir::toNativeSeparators(target)),
+                                     QMessageBox::Yes | QMessageBox::No, this);
+            confirmation.setTextFormat(Qt::PlainText);
+            confirmation.setDefaultButton(QMessageBox::No);
+            if (confirmation.exec() != QMessageBox::Yes)
+                return;
+        }
+        status->show();
+
+        std::optional<QNetworkProxy> proxy;
+        if (KernelInstance && KernelInstance->IsKernelRunning())
+        {
+            const auto &http = KernelInstance->CurrentHttpProxyUrl();
+            const auto &socks = KernelInstance->CurrentSocksProxyUrl();
+            const bool useHttp = http.scheme() == "http";
+            const auto &url = useHttp ? http : socks;
+            if (url.isEmpty())
+            {
+                status->setText(tr("The active connection has no usable local HTTP or SOCKS proxy."));
+                return;
+            }
+            proxy.emplace(useHttp ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy, url.host(),
+                          static_cast<quint16>(url.port()), url.userName(), url.password());
+        }
+        update->setEnabled(false);
+        auto *job = new GeoRulesUpdater(std::move(paths), std::move(proxy), this);
+        connect(job, &GeoRulesUpdater::Progress, status, &QLabel::setText);
+        connect(job, &GeoRulesUpdater::Finished, this, [job, update, version, status](const QString &text, const QString &versions) {
+            status->setText(text);
+            if (!versions.isEmpty())
+                version->setText(versions);
+            update->setEnabled(true);
+            job->deleteLater();
+        });
+        job->Start(QV2RAY_CONFIG_DIR);
+    });
+}
 
 std::optional<QString> PreferencesWindow::checkTProxySettings() const
 {

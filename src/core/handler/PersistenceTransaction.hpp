@@ -49,7 +49,14 @@ namespace Qv2ray::core::handler::data_safety
         QString error;
     };
 
-    QString PersistenceTransactionDirectory(const QString &rootDirectory);
-    PersistenceRecoveryResult RecoverPersistenceTransaction(const QString &rootDirectory);
-    PersistenceTransactionResult CommitPersistenceTransaction(const QString &rootDirectory, const QList<PersistenceFileMutation> &mutations);
+    enum class PersistenceScope
+    {
+        Configuration,
+        GeoRules
+    };
+
+    QString PersistenceTransactionDirectory(const QString &rootDirectory, PersistenceScope scope = PersistenceScope::Configuration);
+    PersistenceRecoveryResult RecoverPersistenceTransaction(const QString &rootDirectory, PersistenceScope scope = PersistenceScope::Configuration);
+    PersistenceTransactionResult CommitPersistenceTransaction(const QString &rootDirectory, const QList<PersistenceFileMutation> &mutations,
+                                                              PersistenceScope scope = PersistenceScope::Configuration);
 } // namespace Qv2ray::core::handler::data_safety

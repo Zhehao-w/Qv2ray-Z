@@ -178,6 +178,8 @@ For example, **Bypass Mainland China** sends:
 
 The tray **Bypass CN Mainland** action and the Preferences checkbox use the same persisted `bypassCN` state. Changing the tray toggle while connected reuses the existing connection restart path so the routing change takes effect.
 
+To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. Reconnect once after a successful update to load the new data.
+
 ## Release integrity
 
 Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
