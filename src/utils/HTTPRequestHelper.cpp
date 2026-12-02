@@ -123,41 +123,30 @@ namespace Qv2ray::common::network
         request.setRawHeader(key, value);
     }
 
-    void NetworkRequestHelper::setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager)
+    void NetworkRequestHelper::setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
+                                                          const NetworkRequestOptions &options)
     {
-        switch (GlobalConfig.networkConfig.proxyType)
+        QNetworkProxy proxy = options.proxyOverride.value_or(QNetworkProxy(QNetworkProxy::NoProxy));
+        if (!options.proxyOverride)
         {
-            case Qv2rayConfig_Network::QVPROXY_NONE:
+            switch (GlobalConfig.networkConfig.proxyType)
             {
-                DEBUG("Get without proxy.");
-                accessManager.setProxy(QNetworkProxy(QNetworkProxy::ProxyType::NoProxy));
-                break;
+                case Qv2rayConfig_Network::QVPROXY_NONE: DEBUG("Get without proxy."); break;
+                case Qv2rayConfig_Network::QVPROXY_SYSTEM: proxy = QNetworkProxyFactory::systemProxyForQuery().first(); break;
+                case Qv2rayConfig_Network::QVPROXY_CUSTOM:
+                    proxy = QNetworkProxy(GlobalConfig.networkConfig.type == "http" ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy,
+                                          GlobalConfig.networkConfig.address, quint16(GlobalConfig.networkConfig.port));
+                    break;
+                default: Q_UNREACHABLE();
             }
-            case Qv2rayConfig_Network::QVPROXY_SYSTEM:
-            {
-                accessManager.setProxy(QNetworkProxyFactory::systemProxyForQuery().first());
-                break;
-            }
-            case Qv2rayConfig_Network::QVPROXY_CUSTOM:
-            {
-                QNetworkProxy p{
-                    GlobalConfig.networkConfig.type == "http" ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy, //
-                    GlobalConfig.networkConfig.address,                                                                //
-                    quint16(GlobalConfig.networkConfig.port)                                                           //
-                };
-                accessManager.setProxy(p);
-                break;
-            }
-            default: Q_UNREACHABLE();
         }
 
-        if (accessManager.proxy().type() == QNetworkProxy::Socks5Proxy)
+        if (proxy.type() == QNetworkProxy::Socks5Proxy)
         {
             DEBUG("Adding HostNameLookupCapability to proxy.");
-            auto proxy = accessManager.proxy();
             proxy.setCapabilities(proxy.capabilities() | QNetworkProxy::HostNameLookupCapability);
-            accessManager.setProxy(proxy);
         }
+        accessManager.setProxy(proxy);
 
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
@@ -171,7 +160,7 @@ namespace Qv2ray::common::network
         QNetworkRequest request;
         QNetworkAccessManager accessManager;
         request.setUrl(url);
-        setAccessManagerAttributes(request, accessManager);
+        setAccessManagerAttributes(request, accessManager, options);
 
         const auto maxResponseBytes = boundedResponseSize(options);
         auto reply = accessManager.get(request);
@@ -217,7 +206,7 @@ namespace Qv2ray::common::network
         QNetworkRequest request;
         request.setUrl(url);
         auto accessManagerPtr = new QNetworkAccessManager();
-        setAccessManagerAttributes(request, *accessManagerPtr);
+        setAccessManagerAttributes(request, *accessManagerPtr, options);
 
         const auto maxResponseBytes = boundedResponseSize(options);
         auto reply = accessManagerPtr->get(request);

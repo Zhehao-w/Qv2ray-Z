@@ -12,8 +12,9 @@
 TEST_CASE("App launcher uses the active HTTP inbound and keeps local traffic outside the proxy")
 {
     const QJsonObject alternate{ { "protocol", "http" }, { "port", 18080 } };
-    const QJsonObject socks{ { "protocol", "socks" }, { "port", 1080 } };
     const QJsonArray accounts{ QJsonObject{ { "user", "local user" }, { "pass", "p@ss%" } } };
+    const QJsonObject socks{ { "protocol", "socks" }, { "port", 1080 },
+                             { "settings", QJsonObject{ { "auth", "password" }, { "accounts", accounts } } } };
     const QJsonObject preferred{ { "protocol", "http" }, { "tag", "http_IN" }, { "listen", "::" }, { "port", 18889 },
                                  { "settings", QJsonObject{ { "accounts", accounts } } } };
 
@@ -24,6 +25,7 @@ TEST_CASE("App launcher uses the active HTTP inbound and keeps local traffic out
     REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ socks, alternate } } } }).toEncoded() ==
             "http://127.0.0.1:18080");
     REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ socks } } } }).isEmpty());
+    REQUIRE(GetSocksProxyUrl(runtime).toEncoded() == QByteArray("socks5://local%20user:p%40ss%25@127.0.0.1:1080"));
 
     QProcessEnvironment parent;
     parent.insert("HTTPS_PROXY", "http://previous.test:8888");

@@ -15,6 +15,7 @@ namespace Qv2ray::core::handler::data_safety
     namespace
     {
         constexpr auto JOURNAL_DIRECTORY_NAME = ".persistence-transaction";
+        constexpr auto GEO_JOURNAL_DIRECTORY_NAME = ".geo-rules-transaction";
         constexpr auto MANIFEST_FILE_NAME = "manifest.json";
         constexpr auto OLD_DIRECTORY_NAME = "old";
         constexpr auto NEW_DIRECTORY_NAME = "new";
@@ -162,14 +163,16 @@ namespace Qv2ray::core::handler::data_safety
                 return false;
             }
 
-            const auto journalName = QString::fromLatin1(JOURNAL_DIRECTORY_NAME);
-            const auto journalPrefix = journalName + "/";
             const auto caseSensitivity = PathCaseSensitivity();
-            if (relative.compare(journalName, caseSensitivity) == 0 || relative.startsWith(journalPrefix, caseSensitivity))
+            for (const auto *name : { JOURNAL_DIRECTORY_NAME, GEO_JOURNAL_DIRECTORY_NAME })
             {
-                if (error)
-                    *error = QStringLiteral("Transaction target overlaps the transaction journal: %1").arg(targetPath);
-                return false;
+                const auto journalName = QString::fromLatin1(name);
+                if (relative.compare(journalName, caseSensitivity) == 0 || relative.startsWith(journalName + "/", caseSensitivity))
+                {
+                    if (error)
+                        *error = QStringLiteral("Transaction target overlaps a transaction journal: %1").arg(targetPath);
+                    return false;
+                }
             }
 
             if (relativeTarget)
@@ -410,14 +413,15 @@ namespace Qv2ray::core::handler::data_safety
         }
     } // namespace
 
-    QString PersistenceTransactionDirectory(const QString &rootDirectory)
+    QString PersistenceTransactionDirectory(const QString &rootDirectory, PersistenceScope scope)
     {
-        return QDir(QDir::cleanPath(QFileInfo(rootDirectory).absoluteFilePath())).filePath(JOURNAL_DIRECTORY_NAME);
+        const auto name = scope == PersistenceScope::GeoRules ? GEO_JOURNAL_DIRECTORY_NAME : JOURNAL_DIRECTORY_NAME;
+        return QDir(QDir::cleanPath(QFileInfo(rootDirectory).absoluteFilePath())).filePath(name);
     }
 
-    PersistenceRecoveryResult RecoverPersistenceTransaction(const QString &rootDirectory)
+    PersistenceRecoveryResult RecoverPersistenceTransaction(const QString &rootDirectory, PersistenceScope scope)
     {
-        const auto journalDirectory = PersistenceTransactionDirectory(rootDirectory);
+        const auto journalDirectory = PersistenceTransactionDirectory(rootDirectory, scope);
         QDir journal(journalDirectory);
         if (!journal.exists())
             return {};
@@ -450,7 +454,8 @@ namespace Qv2ray::core::handler::data_safety
         return { action, retirement.directoryRemoved ? QString() : retirement.error };
     }
 
-    PersistenceTransactionResult CommitPersistenceTransaction(const QString &rootDirectory, const QList<PersistenceFileMutation> &mutations)
+    PersistenceTransactionResult CommitPersistenceTransaction(const QString &rootDirectory, const QList<PersistenceFileMutation> &mutations,
+                                                              PersistenceScope scope)
     {
         if (mutations.isEmpty())
             return { true, true, {} };
@@ -458,11 +463,11 @@ namespace Qv2ray::core::handler::data_safety
         if (!QDir().mkpath(rootDirectory))
             return { false, true, QStringLiteral("Cannot create persistence root directory: %1").arg(rootDirectory) };
 
-        const auto priorRecovery = RecoverPersistenceTransaction(rootDirectory);
+        const auto priorRecovery = RecoverPersistenceTransaction(rootDirectory, scope);
         if (!priorRecovery.ok())
             return { false, false, priorRecovery.error };
 
-        const auto journalDirectory = PersistenceTransactionDirectory(rootDirectory);
+        const auto journalDirectory = PersistenceTransactionDirectory(rootDirectory, scope);
         if (!QDir().mkpath(QDir(journalDirectory).filePath(OLD_DIRECTORY_NAME)) ||
             !QDir().mkpath(QDir(journalDirectory).filePath(NEW_DIRECTORY_NAME)))
         {
@@ -557,7 +562,7 @@ namespace Qv2ray::core::handler::data_safety
 
         if (!error.isEmpty())
         {
-            const auto recovery = RecoverPersistenceTransaction(rootDirectory);
+            const auto recovery = RecoverPersistenceTransaction(rootDirectory, scope);
             const auto recoveryDetail = recovery.ok() ? recovery.error : QStringLiteral("rollback failed: ") + recovery.error;
             return { false, recovery.ok(), JoinErrors(error, recoveryDetail) };
         }
@@ -566,7 +571,7 @@ namespace Qv2ray::core::handler::data_safety
         if (!WriteBytesAtomically(manifestPath, QJsonDocument(ManifestToJson(manifest)).toJson(QJsonDocument::Compact), &error))
         {
             const auto markerError = error;
-            const auto recovery = RecoverPersistenceTransaction(rootDirectory);
+            const auto recovery = RecoverPersistenceTransaction(rootDirectory, scope);
             const auto recoveryDetail = recovery.ok() ? recovery.error : QStringLiteral("commit-state recovery failed: ") + recovery.error;
             if (recovery.action == PersistenceRecoveryAction::RolledForward)
                 return { true, true, JoinErrors(markerError, recoveryDetail) };

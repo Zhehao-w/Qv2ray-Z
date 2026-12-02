@@ -1,5 +1,6 @@
 #include "core/handler/ConfigDataSafety.hpp"
 #include "core/handler/PersistenceTransaction.hpp"
+#include "core/kernel/GeoRulesUpdater.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCryptographicHash>
@@ -14,6 +15,7 @@
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 using Qv2ray::common::JsonObjectFileStatus;
 using namespace Qv2ray::core::handler::data_safety;
@@ -34,12 +36,12 @@ namespace
     }
 
     void stageJournal(const QString &root, const QString &phase, const QList<QString> &targets, const QList<std::optional<QByteArray>> &oldPayloads,
-                      const QList<std::optional<QByteArray>> &newPayloads)
+                      const QList<std::optional<QByteArray>> &newPayloads, PersistenceScope scope = PersistenceScope::Configuration)
     {
         REQUIRE(targets.size() == oldPayloads.size());
         REQUIRE(targets.size() == newPayloads.size());
 
-        const auto journal = PersistenceTransactionDirectory(root);
+        const auto journal = PersistenceTransactionDirectory(root, scope);
         QJsonArray entries;
         for (int i = 0; i < targets.size(); ++i)
         {
@@ -124,28 +126,20 @@ TEST_CASE("Strict JSON object reads distinguish missing invalid and valid metada
     REQUIRE(validResult.object.value("connection").toObject().value("name").toString() == "kept");
 }
 
-TEST_CASE("Subscription membership preserves unmatched nodes when removal is declined")
+TEST_CASE("Subscription membership removes unmatched nodes only after confirmation")
 {
+    const auto confirmed = GENERATE(false, true);
+    CAPTURE(confirmed);
     const ConnectionId a{ "a" };
     const ConnectionId b{ "b" };
     const ConnectionId c{ "c" };
 
-    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, false);
-    REQUIRE((delta.finalConnections == QList<ConnectionId>{ a, c, b }));
+    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, confirmed);
+    const auto expectedConnections = confirmed ? QList<ConnectionId>{ a, c } : QList<ConnectionId>{ a, c, b };
+    const auto expectedRemoved = confirmed ? QList<ConnectionId>{ b } : QList<ConnectionId>{};
+    REQUIRE(delta.finalConnections == expectedConnections);
     REQUIRE((delta.added == QList<ConnectionId>{ c }));
-    REQUIRE(delta.removed.isEmpty());
-}
-
-TEST_CASE("Subscription membership removes only explicitly confirmed unmatched nodes")
-{
-    const ConnectionId a{ "a" };
-    const ConnectionId b{ "b" };
-    const ConnectionId c{ "c" };
-
-    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, true);
-    REQUIRE((delta.finalConnections == QList<ConnectionId>{ a, c }));
-    REQUIRE((delta.added == QList<ConnectionId>{ c }));
-    REQUIRE((delta.removed == QList<ConnectionId>{ b }));
+    REQUIRE(delta.removed == expectedRemoved);
 }
 
 TEST_CASE("Persistence transaction commits writes and deletes as one unit")
@@ -218,6 +212,23 @@ TEST_CASE("Prepared persistence journal removes a newly created target during ro
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[1])) == "old-connections");
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[2])) == "old-groups");
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
+}
+
+TEST_CASE("Interrupted Geo rules updates recover without touching the configuration journal")
+{
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    const auto path = QDir(root.path()).filePath("geoip.dat");
+    const auto configurationJournal = PersistenceTransactionDirectory(root.path());
+    REQUIRE(QDir().mkpath(configurationJournal));
+    stageJournal(root.path(), "prepared", { "geoip.dat" }, { QByteArray("original") }, { QByteArray("uncommitted") },
+                 PersistenceScope::GeoRules);
+    writeBytes(path, "uncommitted");
+
+    REQUIRE_FALSE(Qv2ray::core::kernel::RecoverGeoRulesUpdate(root.path()));
+    REQUIRE(StringFromFile(path) == "original");
+    REQUIRE(QDir(configurationJournal).exists());
+    REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path(), PersistenceScope::GeoRules)).exists());
 }
 
 TEST_CASE("Committed persistence journal rolls forward all targets after a crash before cleanup")

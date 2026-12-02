@@ -12,18 +12,23 @@
 #include "ui/widgets/styles/StyleManager.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
+#include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFormLayout>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsView>
 #include <QGroupBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest/QTest>
@@ -167,6 +172,38 @@ int main(int argc, char **argv)
     QvStyleManager style;
     style.ApplyStyle();
     return RunCatchTests(argc, argv);
+}
+
+TEST_CASE("Geo Rules update belongs to Connection Settings and reports a missing assets directory inline")
+{
+    Fixture fixture;
+    const auto kernel = QDir(fixture.directory.path()).filePath("xray.exe");
+    REQUIRE(StringToFile("fixture", kernel));
+    GlobalConfig.kernelConfig.KernelPath(kernel);
+    GlobalConfig.kernelConfig.AssetsPath(QDir(fixture.directory.path()).filePath("missing-assets"));
+
+    PreferencesWindow preferences;
+    preferences.processCommands("open", { "connection" }, {});
+    preferences.show();
+    application->processEvents();
+    auto *tab = Child<QTabWidget>(preferences, "tabWidget")->currentWidget();
+    auto *button = Child<QPushButton>(*tab, "updateGeoRules");
+    auto *status = Child<QLabel>(*tab, "geoRulesStatus");
+    auto *mode = Child<QComboBox>(*tab, "routingModeCombo");
+    auto *rules = Child<QFormLayout>(*tab, "routingRulesLayout");
+    REQUIRE(Child<QLabel>(*tab, "geoVersionUnknown")->isVisible());
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::BypassMainlandChina));
+    REQUIRE(rules->isRowVisible(2));
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::GlobalProxy));
+    REQUIRE_FALSE(rules->isRowVisible(2));
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::Direct));
+    REQUIRE_FALSE(rules->isRowVisible(0));
+    REQUIRE(rules->isRowVisible(4));
+    REQUIRE(status->isHidden());
+    button->click();
+    REQUIRE_FALSE(status->isHidden());
+    REQUIRE(status->text().contains("assets directory"));
+    REQUIRE(button->isEnabled());
 }
 
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")

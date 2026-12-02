@@ -91,6 +91,8 @@ set(QV2RAY_BASE_SOURCES
     #
     ${QV2RAY_BASEDIR_CORE}/kernel/APIBackend.cpp
     ${QV2RAY_BASEDIR_CORE}/kernel/APIBackend.hpp
+    ${QV2RAY_BASEDIR_CORE}/kernel/GeoRulesUpdater.cpp
+    ${QV2RAY_BASEDIR_CORE}/kernel/GeoRulesUpdater.hpp
     ${QV2RAY_BASEDIR_CORE}/kernel/KernelProcessLifecycle.cpp
     ${QV2RAY_BASEDIR_CORE}/kernel/KernelProcessLifecycle.hpp
     ${QV2RAY_BASEDIR_CORE}/kernel/V2RayKernelInteractions.cpp

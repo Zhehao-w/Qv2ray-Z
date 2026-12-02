@@ -12,6 +12,7 @@
 
 #include "CatchRunner.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
@@ -44,7 +45,8 @@ namespace
 
                         const auto requestLine = requestBuffer->left(requestBuffer->indexOf("\r\n"));
                         const auto parts = requestLine.split(' ');
-                        const auto path = parts.size() >= 2 ? parts.at(1) : QByteArray{};
+                        const auto target = parts.size() >= 2 ? parts.at(1) : QByteArray{};
+                        const auto path = target.startsWith("http://") ? QUrl::fromEncoded(target).path().toUtf8() : target;
 
                         if (path == "/slow")
                         {
@@ -104,11 +106,6 @@ namespace
             return server.serverPort();
         }
 
-        void stop()
-        {
-            server.close();
-        }
-
       private:
         QTcpServer server;
     };
@@ -123,10 +120,12 @@ int main(int argc, char *argv[])
     return RunCatchTests(argc, argv);
 }
 
-TEST_CASE("Successful HTTP response returns its bounded body")
+TEST_CASE("Successful HTTP responses return their bounded body after direct requests or redirects")
 {
+    const auto path = GENERATE("/ok", "/redirect");
+    CAPTURE(path);
     LocalHttpServer server;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url("/ok"));
+    const auto result = NetworkRequestHelper::HttpGetResult(server.url(path));
     REQUIRE(result.ok());
     REQUIRE(result.httpStatus == 200);
     REQUIRE(result.body == QByteArray("subscription-data"));
@@ -158,22 +157,36 @@ TEST_CASE("Legacy async callbacks complete with an empty body on HTTP failure")
         loop.quit();
     });
 
-    QTimer watchdog;
-    watchdog.setSingleShot(true);
-    QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
-    watchdog.start(2000);
+    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
     loop.exec();
     REQUIRE(callbackCalled);
     REQUIRE(callbackBody.isEmpty());
 }
 
-TEST_CASE("Safe redirects are followed")
+TEST_CASE("Async HTTP requests return structured success through direct or active-proxy requests")
 {
+    const auto throughActiveProxy = GENERATE(false, true);
+    CAPTURE(throughActiveProxy);
     LocalHttpServer server;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url("/redirect"));
+    auto url = server.url("/ok").toString();
+    NetworkRequestOptions options;
+    if (throughActiveProxy)
+    {
+        options.proxyOverride = QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", server.port());
+        options.timeoutMs = 1000;
+        url = "http://qv2ray-routing.test/ok";
+    }
+    NetworkRequestResult result;
+    QEventLoop loop;
+    NetworkRequestHelper::AsyncHttpGetResult(url, &loop, [&](const NetworkRequestResult &reply) {
+        result = reply;
+        loop.quit();
+    }, options);
+    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+    loop.exec();
     REQUIRE(result.ok());
     REQUIRE(result.httpStatus == 200);
-    REQUIRE(result.body == QByteArray("subscription-data"));
+    REQUIRE(result.body == "subscription-data");
 }
 
 TEST_CASE("HTTP requests time out and abort")
@@ -207,28 +220,6 @@ TEST_CASE("Transport failures are distinct from HTTP failures")
     REQUIRE(result.status == NetworkRequestStatus::NetworkError);
     REQUIRE(result.httpStatus == 0);
     REQUIRE(result.networkError != QNetworkReply::NoError);
-}
-
-TEST_CASE("Async request completes with structured success")
-{
-    LocalHttpServer server;
-    QObject context;
-    QEventLoop loop;
-    bool callbackCalled = false;
-
-    NetworkRequestHelper::AsyncHttpGetResult(server.url("/ok").toString(), &context, [&](const NetworkRequestResult &result) {
-        callbackCalled = true;
-        REQUIRE(result.ok());
-        REQUIRE(result.body == QByteArray("subscription-data"));
-        loop.quit();
-    });
-
-    QTimer watchdog;
-    watchdog.setSingleShot(true);
-    QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
-    watchdog.start(2000);
-    loop.exec();
-    REQUIRE(callbackCalled);
 }
 
 TEST_CASE("Destroying async request context suppresses late callbacks")

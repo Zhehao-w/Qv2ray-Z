@@ -1,10 +1,12 @@
 #pragma once
 
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QObject>
 #include <functional>
+#include <optional>
 
 namespace Qv2ray::common::network
 {
@@ -23,6 +25,7 @@ namespace Qv2ray::common::network
     {
         int timeoutMs = 15000;
         qint64 maxResponseBytes = 4 * 1024 * 1024;
+        std::optional<QNetworkProxy> proxyOverride;
     };
 
     struct NetworkRequestResult
@@ -58,7 +61,8 @@ namespace Qv2ray::common::network
         static QByteArray HttpGet(const QUrl &url);
 
       private:
-        static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager);
+        static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
+                                               const NetworkRequestOptions &options);
         static void setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value);
     };
 } // namespace Qv2ray::common::network

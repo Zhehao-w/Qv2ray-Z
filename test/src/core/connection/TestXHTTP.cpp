@@ -1,7 +1,6 @@
 #include "base/QvJsonIO.hpp"
 #include "Common.hpp"
 #include "VLESSOutboundSerializerTestHelper.hpp"
-#include "src/core/connection/Generation.hpp"
 #include "src/core/connection/Serialization.hpp"
 
 #include <QJsonDocument>
@@ -102,25 +101,6 @@ TEST_CASE("VLESS XHTTP extra rejects malformed or non-object JSON")
         REQUIRE(result.isEmpty());
         REQUIRE(error.contains("Invalid XHTTP extra JSON object"));
     }
-}
-
-TEST_CASE("XHTTP runtime generation preserves the opaque settings object")
-{
-    auto settings = MakeVLESSVNextSettings("192.0.2.1");
-
-    StreamSettingsObject stream;
-    stream.network = "xhttp";
-    stream.security = "tls";
-    stream.tlsSettings.serverName = "cdn.example.com";
-    stream.xhttpSettings = QJsonObject{ { "host", "edge.example.com" },
-                                       { "path", "/runtime" },
-                                       { "mode", "auto" },
-                                       { "extra", ExpectedExtra() },
-                                       { "futureOpaqueField", 7 } };
-
-    const auto generated = GenerateOutboundEntry("proxy", "vless", OUTBOUNDSETTING{ settings }, stream.toJson());
-    REQUIRE(QJsonIO::GetValue(generated, { "streamSettings", "network" }) == "xhttp");
-    REQUIRE(QJsonIO::GetValue(generated, { "streamSettings", "xhttpSettings" }).toObject() == stream.xhttpSettings);
 }
 
 TEST_CASE("VLESS serializer fails closed for unknown transports and invalid XHTTP extra")

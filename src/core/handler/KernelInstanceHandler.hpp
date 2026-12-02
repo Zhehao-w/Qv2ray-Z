@@ -27,6 +27,7 @@ namespace Qv2ray::core::handler
         }
         bool IsKernelRunning() const;
         const QUrl &CurrentHttpProxyUrl() const { return httpProxyUrl; }
+        const QUrl &CurrentSocksProxyUrl() const { return socksProxyUrl; }
 
       signals:
         void OnConnected(const ConnectionGroupPair &id);
@@ -45,6 +46,7 @@ namespace Qv2ray::core::handler
 
         QMap<QString, ProtocolSettingsInfoObject> inboundInfo;
         QUrl httpProxyUrl;
+        QUrl socksProxyUrl;
         V2RayKernelInstance *vCoreInstance = nullptr;
         ConnectionGroupPair currentId = {};
         bool stoppingConnection = false;
