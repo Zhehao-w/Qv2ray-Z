@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "core/handler/ConfigHandler.hpp"
+#include "core/connection/Generation.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
@@ -11,6 +12,7 @@
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui/widgets/styles/StyleManager.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
+#include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
@@ -251,6 +253,36 @@ TEST_CASE("Preferences shows DNS scope and links to the related routing controls
     REQUIRE_FALSE(advanced->isHidden());
     Child<QPushButton>(*page, "dnsConnectionSettingsButton")->click();
     REQUIRE(tabs->currentWidget()->objectName() == "connectionSettingsPage");
+}
+
+TEST_CASE("Advanced routing preserves the automatic strategy separately from explicit AsIs")
+{
+    Fixture fixture;
+    RouteSettingsMatrixWidget editor(fixture.directory.path());
+    QvConfig_Route original;
+    original.domainMatcher = "";
+    original.domains.proxy = { "domain:example.com" };
+    editor.SetRouteConfig(original);
+    auto *strategy = Child<QComboBox>(editor, "domainStrategyCombo");
+    REQUIRE(strategy->currentText() == "Automatic");
+    REQUIRE(Child<QLabel>(editor, "proxyRuleCount")->text() == "1 rule");
+
+    auto *blockToggle = Child<QToolButton>(editor, "blockRuleToggle");
+    auto *blockPanel = Child<QWidget>(editor, "blockRulePanel");
+    REQUIRE(blockPanel->isHidden());
+    blockToggle->click();
+    REQUIRE_FALSE(blockPanel->isHidden());
+    const auto unchanged = editor.GetRouteConfig();
+    REQUIRE(unchanged == original);
+    REQUIRE(GenerateRoutes(true, true, true, "proxy", unchanged).value("domainStrategy").toString() == "IPIfNonMatch");
+
+    strategy->setCurrentIndex(strategy->findData("AsIs"));
+    Child<QPlainTextEdit>(editor, "blockDomains")->setPlainText("full:example.net");
+    const auto edited = editor.GetRouteConfig();
+    REQUIRE(edited.domainStrategy == "AsIs");
+    REQUIRE(edited.domains.block == QStringList{ "full:example.net" });
+    REQUIRE(edited.domains.proxy == original.domains.proxy);
+    REQUIRE(GenerateRoutes(true, true, true, "proxy", edited).value("domainStrategy").toString() == "AsIs");
 }
 
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")

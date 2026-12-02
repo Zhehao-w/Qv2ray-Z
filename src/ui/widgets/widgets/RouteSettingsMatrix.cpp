@@ -2,101 +2,167 @@
 
 #include "components/geosite/QvGeositeReader.hpp"
 #include "components/route/RouteSchemeIO.hpp"
-#include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QMenu>
+#include <QTimer>
 
 #define QV_MODULE_NAME "RouteSettingsMatrix"
 
-RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPath, QWidget *parent) : QWidget(parent), assetsDirPath(assetsDirPath)
+namespace
+{
+    QStringList RuleLines(const QPlainTextEdit *edit)
+    {
+        return SplitLines(edit->toPlainText().remove(' '));
+    }
+} // namespace
+
+RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPath, QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
-    //
-    builtInSchemesMenu = new QMenu(this);
-    builtInSchemesMenu->addActions(this->getBuiltInSchemes());
-    builtInSchemeBtn->setMenu(builtInSchemesMenu);
-    //
-    auto sourceStringsDomain = ReadGeoSiteFromFile(assetsDirPath + "/geosite.dat");
-    directDomainTxt = new AutoCompleteTextEdit("geosite", sourceStringsDomain, this);
-    proxyDomainTxt = new AutoCompleteTextEdit("geosite", sourceStringsDomain, this);
-    blockDomainTxt = new AutoCompleteTextEdit("geosite", sourceStringsDomain, this);
-    //
-    auto sourceStringsIP = ReadGeoSiteFromFile(assetsDirPath + "/geoip.dat");
-    directIPTxt = new AutoCompleteTextEdit("geoip", sourceStringsIP, this);
-    proxyIPTxt = new AutoCompleteTextEdit("geoip", sourceStringsIP, this);
-    blockIPTxt = new AutoCompleteTextEdit("geoip", sourceStringsIP, this);
-    //
-    directTxtLayout->addWidget(directDomainTxt, 0, 0);
-    proxyTxtLayout->addWidget(proxyDomainTxt, 0, 0);
-    blockTxtLayout->addWidget(blockDomainTxt, 0, 0);
-    //
-    directIPLayout->addWidget(directIPTxt, 0, 0);
-    proxyIPLayout->addWidget(proxyIPTxt, 0, 0);
-    blockIPLayout->addWidget(blockIPTxt, 0, 0);
+    auto *schemes = new QMenu(builtInSchemeBtn);
+    const auto addScheme = [this, schemes](const QString &name, const QvConfig_Route &scheme) {
+        connect(schemes->addAction(name), &QAction::triggered, this, [this, scheme] { SetRouteConfig(scheme); });
+    };
+    addScheme(tr("Empty Rules"), emptyScheme);
+    addScheme(tr("Block Ads"), noAdsScheme);
+    builtInSchemeBtn->setMenu(schemes);
+
+    const auto addStrategy = [this](const QString &value, const QString &label, const QString &description) {
+        domainStrategyCombo->addItem(label, value);
+        domainStrategyCombo->setItemData(domainStrategyCombo->count() - 1, description, Qt::ToolTipRole);
+    };
+    addStrategy("", tr("Automatic"),
+                tr("When Mainland China bypass is enabled, looks up IPs if no rule matches. Otherwise uses the available address."));
+    addStrategy("AsIs", tr("Use the available address"), tr("Matches the domain or IP already available to Xray."));
+    addStrategy("IPIfNonMatch", tr("Look up IPs if no rule matches"), tr("Tries the rules first. If none match, resolves the domain and tries again."));
+    addStrategy("IPOnDemand", tr("Look up IPs when a rule needs them"), tr("Resolves the domain as soon as matching an IP rule requires it."));
+    connect(domainStrategyCombo, &QComboBox::currentIndexChanged, this, [this] {
+        routeStrategyDescription->setText(domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
+    });
+
+    const auto domains = ReadGeoSiteFromFile(assetsDirPath + "/geosite.dat");
+    const auto ips = ReadGeoSiteFromFile(assetsDirPath + "/geoip.dat");
+    blockRules = AddRuleGroup("block", tr("Block"), tr("Drop matching connections"), domains, ips);
+    proxyRules = AddRuleGroup("proxy", tr("Proxy"), tr("Use the selected proxy node"), domains, ips);
+    directRules = AddRuleGroup("direct", tr("Direct"), tr("Connect directly"), domains, ips);
+    SetRouteConfig({});
 }
 
-/**
- * @brief RouteSettingsMatrixWidget::getBuiltInSchemes
- * @return
- */
-QList<QAction *> RouteSettingsMatrixWidget::getBuiltInSchemes()
+RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(const QString &key, const QString &action, const QString &description,
+                                                                            const QStringList &geoDomains, const QStringList &geoIPs)
 {
-    QList<QAction *> list;
-    list.append(this->schemeToAction(tr("empty scheme"), emptyScheme));
-    list.append(this->schemeToAction(tr("empty scheme (no ads)"), noAdsScheme));
-    return list;
-}
+    auto *card = new QFrame(this);
+    card->setProperty("routeRuleCard", true);
+    auto *layout = new QVBoxLayout(card);
+    layout->setContentsMargins(12, 8, 12, 8);
+    layout->setSpacing(7);
 
-QAction *RouteSettingsMatrixWidget::schemeToAction(const QString &name, const QvConfig_Route &scheme)
-{
-    QAction *action = new QAction(this);
-    action->setText(name);
-    connect(action, &QAction::triggered, [this, &scheme] { this->SetRouteConfig(scheme); });
-    return action;
+    auto *header = new QHBoxLayout;
+    layout->addLayout(header);
+    auto *toggle = new QToolButton(card);
+    toggle->setObjectName(key + "RuleToggle");
+    toggle->setText(action);
+    toggle->setMinimumWidth(93);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    header->addWidget(toggle);
+    auto *summary = new QLabel(description, card);
+    summary->setProperty("routeRuleSummary", true);
+    summary->setWordWrap(true);
+    header->addWidget(summary, 1);
+    auto *count = new QLabel(card);
+    count->setObjectName(key + "RuleCount");
+    count->setProperty("routeRuleSummary", true);
+    header->addWidget(count);
+
+    auto *panel = new QWidget(card);
+    panel->setObjectName(key + "RulePanel");
+    auto *fields = new QGridLayout(panel);
+    fields->setContentsMargins(0, 0, 0, 0);
+    fields->setColumnStretch(0, 1);
+    fields->setColumnStretch(1, 1);
+
+    auto *domains = new AutoCompleteTextEdit("geosite", geoDomains, panel);
+    domains->setObjectName(key + "Domains");
+    domains->setFixedHeight(92);
+    domains->setPlaceholderText(tr("One per line, e.g. domain:example.com or geosite:cn"));
+    auto *domainLabel = new QLabel(tr("Domains"), panel);
+    domainLabel->setBuddy(domains);
+    fields->addWidget(domainLabel, 0, 0);
+    fields->addWidget(domains, 1, 0);
+
+    auto *ips = new AutoCompleteTextEdit("geoip", geoIPs, panel);
+    ips->setObjectName(key + "Addresses");
+    ips->setFixedHeight(92);
+    ips->setPlaceholderText(tr("One per line, e.g. 192.0.2.0/24 or geoip:cn"));
+    auto *ipLabel = new QLabel(tr("IP Addresses and Ranges"), panel);
+    ipLabel->setBuddy(ips);
+    fields->addWidget(ipLabel, 0, 1);
+    fields->addWidget(ips, 1, 1);
+
+    const auto updateCount = [this, domains, ips, count] {
+        const auto ruleCount = RuleLines(domains).size() + RuleLines(ips).size();
+        count->setText(ruleCount == 1 ? tr("1 rule") : tr("%1 rules").arg(ruleCount));
+    };
+    connect(domains, &QPlainTextEdit::textChanged, count, updateCount);
+    connect(ips, &QPlainTextEdit::textChanged, count, updateCount);
+    updateCount();
+    panel->hide();
+    layout->addWidget(panel);
+    connect(toggle, &QToolButton::toggled, panel, [this, toggle, panel](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        panel->setVisible(expanded);
+        if (expanded && toggle->hasFocus())
+            QTimer::singleShot(0, panel, [this, panel] { routeScrollArea->ensureWidgetVisible(panel, 0, 0); });
+    });
+    routeRulesLayout->addWidget(card);
+    return { toggle, domains, ips };
 }
 
 void RouteSettingsMatrixWidget::SetRouteConfig(const QvConfig_Route &conf)
 {
-    domainStrategyCombo->setCurrentText(conf.domainStrategy);
-    domainMatcherCombo->setCurrentIndex(conf.domainMatcher == "mph" ? 1 : 0);
-    //
-    directDomainTxt->setPlainText(conf.domains.direct.join(NEWLINE));
-    proxyDomainTxt->setPlainText(conf.domains.proxy.join(NEWLINE));
-    blockDomainTxt->setPlainText(conf.domains.block.join(NEWLINE));
-    //
-    blockIPTxt->setPlainText(conf.ips.block.join(NEWLINE));
-    directIPTxt->setPlainText(conf.ips.direct.join(NEWLINE));
-    proxyIPTxt->setPlainText(conf.ips.proxy.join(NEWLINE));
+    // Preserve this legacy field for older cores and exported schemes.
+    domainMatcher = conf.domainMatcher;
+    if (domainStrategyCombo->count() > 4)
+        domainStrategyCombo->removeItem(4);
+    int index = domainStrategyCombo->findData(conf.domainStrategy);
+    if (index < 0)
+    {
+        index = domainStrategyCombo->count();
+        domainStrategyCombo->addItem(conf.domainStrategy, conf.domainStrategy);
+    }
+    domainStrategyCombo->setCurrentIndex(index);
+    routeStrategyDescription->setText(domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
+
+    blockRules.domains->setPlainText(conf.domains.block.join(NEWLINE));
+    proxyRules.domains->setPlainText(conf.domains.proxy.join(NEWLINE));
+    directRules.domains->setPlainText(conf.domains.direct.join(NEWLINE));
+    blockRules.ips->setPlainText(conf.ips.block.join(NEWLINE));
+    proxyRules.ips->setPlainText(conf.ips.proxy.join(NEWLINE));
+    directRules.ips->setPlainText(conf.ips.direct.join(NEWLINE));
+
+    const bool hasBlockRules = !conf.domains.block.isEmpty() || !conf.ips.block.isEmpty();
+    const bool hasProxyRules = !conf.domains.proxy.isEmpty() || !conf.ips.proxy.isEmpty();
+    const bool hasDirectRules = !conf.domains.direct.isEmpty() || !conf.ips.direct.isEmpty();
+    blockRules.toggle->setChecked(hasBlockRules);
+    proxyRules.toggle->setChecked(!hasBlockRules && (hasProxyRules || !hasDirectRules));
+    directRules.toggle->setChecked(!hasBlockRules && !hasProxyRules && hasDirectRules);
 }
 
 QvConfig_Route RouteSettingsMatrixWidget::GetRouteConfig() const
 {
     QvConfig_Route conf;
-    // Workaround for translation
-    const auto index = domainMatcherCombo->currentIndex();
-    conf.domainMatcher = index == 0 ? "" : "mph";
-    conf.domainStrategy = domainStrategyCombo->currentText();
-    conf.domains.block = SplitLines(blockDomainTxt->toPlainText().replace(" ", ""));
-    conf.domains.direct = SplitLines(directDomainTxt->toPlainText().replace(" ", ""));
-    conf.domains.proxy = SplitLines(proxyDomainTxt->toPlainText().replace(" ", ""));
-    //
-    conf.ips.block = SplitLines(blockIPTxt->toPlainText().replace(" ", ""));
-    conf.ips.direct = SplitLines(directIPTxt->toPlainText().replace(" ", ""));
-    conf.ips.proxy = SplitLines(proxyIPTxt->toPlainText().replace(" ", ""));
+    conf.domainMatcher = domainMatcher;
+    conf.domainStrategy = domainStrategyCombo->currentData().toString();
+    conf.domains = { RuleLines(directRules.domains), RuleLines(blockRules.domains), RuleLines(proxyRules.domains) };
+    conf.ips = { RuleLines(directRules.ips), RuleLines(blockRules.ips), RuleLines(proxyRules.ips) };
     return conf;
 }
 
-RouteSettingsMatrixWidget::~RouteSettingsMatrixWidget()
-{
-}
-
-/**
- * @brief RouteSettingsMatrixWidget::on_importSchemeBtn_clicked
- * @author DuckSoft <realducksoft@gmail.com>
- * @todo add some debug output
- */
 void RouteSettingsMatrixWidget::on_importSchemeBtn_clicked()
 {
     try
@@ -174,9 +240,7 @@ void RouteSettingsMatrixWidget::on_exportSchemeBtn_clicked()
         scheme.name = schemeName;
         scheme.author = schemeAuthor;
         scheme.description = schemeDescription;
-        scheme.domainStrategy = config.domainStrategy;
-        scheme.ips = config.ips;
-        scheme.domains = config.domains;
+        static_cast<QvConfig_Route &>(scheme) = config;
 
         // serialize and write out
         auto content = JsonToString(scheme.toJson());

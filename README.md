@@ -174,6 +174,8 @@ Qv2ray-Z keeps the desktop workflow intentionally compact while modernizing the 
 
 The simplified routing presets are built on the existing Qv2ray routing model.
 
+In **Preferences → Advanced Route Settings**, open **Block**, **Proxy**, or **Direct** to edit its domain and IP rules. The groups appear in matching order after any private network bypass. **Automatic** under **DNS lookups for routing** uses IP lookup as a fallback when Mainland China bypass is enabled. Choose an explicit lookup strategy to override that behavior.
+
 For example, **Bypass Mainland China** sends:
 
 - private / LAN traffic → Direct
