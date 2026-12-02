@@ -137,6 +137,7 @@ class PreferencesWindow
     void SetAutoStartButtonsState(bool isAutoStart);
     void SetupRoutingMode();
     void SetupGeoRulesUpdate();
+    void UpdateDnsPageSummary();
     //
     bool NeedRestart = false;
     bool finishedLoading = false;

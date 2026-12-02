@@ -1,359 +1,388 @@
 #include "DnsSettingsWidget.hpp"
 
-#include "ui/common/QvMessageBus.hpp"
-
 #include "components/geosite/QvGeositeReader.hpp"
 #include "core/connection/Generation.hpp"
-#include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/widgets/QvAutoCompleteTextEdit.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QHeaderView>
+#include <QMenu>
 #include <QScopedValueRollback>
+#include <QTimer>
+#include <QUrl>
 
-using Qv2ray::common::validation::IsIPv4Address;
-using Qv2ray::common::validation::IsIPv6Address;
-using Qv2ray::common::validation::IsValidDNSServer;
-using Qv2ray::common::validation::IsValidIPAddress;
-
-#define CHECK_DISABLE_MOVE_BTN                                                                                                                       \
-    if (serversListbox->count() <= 1)                                                                                                                \
-    {                                                                                                                                                \
-        moveServerUpBtn->setEnabled(false);                                                                                                          \
-        moveServerDownBtn->setEnabled(false);                                                                                                        \
+namespace
+{
+    bool IsDnsEndpoint(const QString &address)
+    {
+        if (!address.contains("://"))
+            return IsValidDNSServer(address);
+        const QUrl endpoint(address, QUrl::StrictMode);
+        const auto scheme = endpoint.scheme();
+        return endpoint.isValid() && !endpoint.host().isEmpty() &&
+               (scheme == "https" || scheme == "https+local" || scheme == "h2c" || scheme == "h2c+local" ||
+                scheme == "tcp" || scheme == "tcp+local" || scheme == "quic+local");
     }
 
-#define UPDATE_UI_ENABLED_STATE                                                                                                                      \
-    detailsSettingsGB->setEnabled(serversListbox->count() > 0);                                                                                      \
-    serverAddressTxt->setEnabled(serversListbox->count() > 0);                                                                                       \
-    removeServerBtn->setEnabled(serversListbox->count() > 0);                                                                                        \
-    ProcessDnsPortEnabledState();                                                                                                                    \
-    CHECK_DISABLE_MOVE_BTN
-
-#define currentServerIndex serversListbox->currentRow()
-
-void DnsSettingsWidget::updateColorScheme()
-{
-    addServerBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
-    removeServerBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("minus")));
-    moveServerUpBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("arrow-up")));
-    moveServerDownBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("arrow-down")));
-    addStaticHostBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
-    removeStaticHostBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("minus")));
-}
+    void BindDisclosure(QToolButton *button, QWidget *content, QScrollArea *scrollArea)
+    {
+        content->hide();
+        QObject::connect(button, &QToolButton::toggled, content, [button, content, scrollArea](bool expanded) {
+            button->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+            content->setVisible(expanded);
+            if (expanded)
+                QTimer::singleShot(0, content, [content, scrollArea] {
+                    if (content->isVisible())
+                        scrollArea->ensureWidgetVisible(content, 0, 0);
+                });
+        });
+    }
+} // namespace
 
 DnsSettingsWidget::DnsSettingsWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
-    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &DnsSettingsWidget::updateColorScheme);
-    //
-    auto sourceStringsDomain = ReadGeoSiteFromFile(GlobalConfig.kernelConfig.AssetsPath() + "/geosite.dat");
-    auto sourceStringsIP = ReadGeoSiteFromFile(GlobalConfig.kernelConfig.AssetsPath() + "/geoip.dat");
-    //
-    domainListTxt = new AutoCompleteTextEdit("geosite", sourceStringsDomain, this);
-    ipListTxt = new AutoCompleteTextEdit("geoip", sourceStringsIP, this);
-    connect(domainListTxt, &AutoCompleteTextEdit::textChanged,
-            [&]()
-            {
-                if (!isLoading && currentServerIndex >= 0)
-                    this->dns.servers[currentServerIndex].domains = SplitLines(domainListTxt->toPlainText());
-            });
-    connect(ipListTxt, &AutoCompleteTextEdit::textChanged,
-            [&]()
-            {
-                if (!isLoading && currentServerIndex >= 0)
-                    this->dns.servers[currentServerIndex].expectIPs = SplitLines(ipListTxt->toPlainText());
-            });
+    dnsQueryStrategyCB->addItem(tr("IPv4 and IPv6"), "UseIP");
+    dnsQueryStrategyCB->addItem(tr("IPv4 only"), "UseIPv4");
+    dnsQueryStrategyCB->addItem(tr("IPv6 only"), "UseIPv6");
 
+    auto *addMenu = new QMenu(addServerBtn);
+    addMenu->addAction(tr("Plain DNS (UDP)"))->setData("1.1.1.1");
+    addMenu->addAction(tr("Encrypted DNS (DoH)"))->setData("https://1.1.1.1/dns-query");
+    addMenu->addAction(tr("System DNS"))->setData("localhost");
+    addServerBtn->setMenu(addMenu);
+    connect(addMenu, &QMenu::triggered, this, [this](const QAction *action) {
+        AddServer(action->data().toString());
+    });
+
+    for (auto *table : { serversTable, staticResolvedDomainsTable })
+    {
+        table->verticalHeader()->hide();
+        table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    }
+    serversTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    connect(serversTable, &QTableWidget::currentCellChanged, this, &DnsSettingsWidget::ShowCurrentDnsServerDetails);
+    connect(staticResolvedDomainsTable, &QTableWidget::currentCellChanged, this, [this] {
+        removeStaticHostBtn->setEnabled(staticResolvedDomainsTable->currentRow() >= 0);
+    });
+
+    BindDisclosure(serverRulesToggle, serverRulesPanel, dnsScrollArea);
+    BindDisclosure(dnsAdvancedToggle, dnsAdvancedPanel, dnsScrollArea);
+    const auto assets = GlobalConfig.kernelConfig.AssetsPath();
+    domainListTxt = new AutoCompleteTextEdit("geosite", ReadGeoSiteFromFile(assets + "/geosite.dat"), this);
+    ipListTxt = new AutoCompleteTextEdit("geoip", ReadGeoSiteFromFile(assets + "/geoip.dat"), this);
+    domainListTxt->setAccessibleName(tr("Preferred domains"));
+    ipListTxt->setAccessibleName(tr("Accepted IP ranges"));
+    domainListTxt->setPlaceholderText(tr("One rule per line, e.g. geosite:cn"));
+    ipListTxt->setPlaceholderText(tr("One rule per line, e.g. geoip:cn"));
+    domainListTxt->setFixedHeight(84);
+    ipListTxt->setFixedHeight(84);
     domainsLayout->addWidget(domainListTxt);
     expectedIPsLayout->addWidget(ipListTxt);
-    detailsSettingsGB->setCheckable(true);
-    detailsSettingsGB->setChecked(false);
-    UPDATE_UI_ENABLED_STATE;
-    updateColorScheme();
+    connect(domainListTxt, &QPlainTextEdit::textChanged, this, [this] {
+        const int row = serversTable->currentRow();
+        if (!isLoading && row >= 0)
+        {
+            EditableServerDetails(row).domains = SplitLines(domainListTxt->toPlainText());
+            UpdateDomainRuleTitle(row);
+        }
+    });
+    connect(ipListTxt, &QPlainTextEdit::textChanged, this, [this] {
+        const int row = serversTable->currentRow();
+        if (!isLoading && row >= 0)
+            EditableServerDetails(row).expectIPs = SplitLines(ipListTxt->toPlainText());
+    });
+    SetDNSObject({}, {});
 }
 
-void DnsSettingsWidget::SetDNSObject(const DNSObject &_dns, const FakeDNSObject &_fakeDNS)
+void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject &fakeModel)
 {
     const QScopedValueRollback<bool> loading(isLoading, true);
     preserveJson = false;
     serverJsonStates.clear();
-    this->dns = _dns;
-    this->fakeDNS = _fakeDNS;
+    dns = model;
+    fakeDNS = fakeModel;
 
     dnsClientIPTxt->setText(dns.clientIp);
     dnsTagTxt->setText(dns.tag);
-
-    serversListbox->clear();
-    std::for_each(dns.servers.begin(), dns.servers.end(), [&](const auto &dns) { serversListbox->addItem(dns.address); });
-
-    if (serversListbox->count() > 0)
+    for (int i = dnsQueryStrategyCB->count() - 1; i >= 3; --i)
+        dnsQueryStrategyCB->removeItem(i);
+    int strategy = dnsQueryStrategyCB->findData(dns.queryStrategy);
+    if (strategy < 0)
     {
-        serversListbox->setCurrentRow(0);
-        ShowCurrentDnsServerDetails();
+        strategy = dnsQueryStrategyCB->count();
+        dnsQueryStrategyCB->addItem(dns.queryStrategy, dns.queryStrategy);
     }
-
-    staticResolvedDomainsTable->setRowCount(0);
-    for (const auto &[host, ip] : dns.hosts.toStdMap())
-    {
-        const auto rowId = staticResolvedDomainsTable->rowCount();
-        staticResolvedDomainsTable->insertRow(rowId);
-        staticResolvedDomainsTable->setItem(rowId, 0, new QTableWidgetItem(host));
-        staticResolvedDomainsTable->setItem(rowId, 1, new QTableWidgetItem(ip));
-    }
-    staticResolvedDomainsTable->resizeColumnsToContents();
-
-    dnsQueryStrategyCB->setCurrentText(dns.queryStrategy);
+    dnsQueryStrategyCB->setCurrentIndex(strategy);
     dnsDisableFallbackCB->setChecked(dns.disableFallback);
     dnsDisableCacheCB->setChecked(dns.disableCache);
-
     fakeDNSIPPool->setCurrentText(fakeDNS.ipPool);
     fakeDNSIPPoolSize->setValue(fakeDNS.poolSize);
-    UPDATE_UI_ENABLED_STATE
+    dnsAdvancedToggle->setChecked(false);
+    serverRulesToggle->setChecked(false);
+
+    serversTable->setRowCount(0);
+    serversTable->setRowCount(dns.servers.size());
+    for (int row = 0; row < dns.servers.size(); ++row)
+        UpdateServerRow(row);
+    if (!dns.servers.isEmpty())
+        serversTable->setCurrentCell(0, 0);
+    ShowCurrentDnsServerDetails();
+
+    staticResolvedDomainsTable->setRowCount(0);
+    for (auto it = dns.hosts.cbegin(); it != dns.hosts.cend(); ++it)
+    {
+        const auto row = staticResolvedDomainsTable->rowCount();
+        staticResolvedDomainsTable->insertRow(row);
+        staticResolvedDomainsTable->setItem(row, 0, new QTableWidgetItem(it.key()));
+        staticResolvedDomainsTable->setItem(row, 1, new QTableWidgetItem(it.value()));
+    }
+    staticResolvedDomainsTable->setVisible(!dns.hosts.isEmpty());
+    removeStaticHostBtn->setEnabled(false);
 }
 
-bool DnsSettingsWidget::CheckIsValidDNS() const
+QString DnsSettingsWidget::ValidationError() const
 {
     if (!dns.clientIp.isEmpty() && !IsValidIPAddress(dns.clientIp))
-        return false;
-    for (const auto &server : dns.servers)
+        return tr("Client IP in Advanced Settings must be a valid IPv4 or IPv6 address.");
+    for (int row = 0; row < dns.servers.size(); ++row)
     {
-        if (!IsValidDNSServer(server.address))
-            return false;
+        if (!IsDnsEndpoint(dns.servers[row].address))
+            return tr("DNS server %1 needs a valid IP address or DNS URL.").arg(row + 1);
     }
-    return true;
+    return {};
 }
 
-void DnsSettingsWidget::ProcessDnsPortEnabledState()
+QString DnsSettingsWidget::ServerTransport(const QString &address) const
 {
-    if (detailsSettingsGB->isChecked())
+    if (IsValidIPAddress(address))
+        return tr("UDP");
+    if (address == "localhost")
+        return tr("System DNS");
+    if (address == "fakedns")
+        return tr("FakeDNS");
+    const auto scheme = QUrl(address).scheme();
+    if (scheme == "https" || scheme == "h2c")
+        return tr("DoH · Xray routing");
+    if (scheme == "https+local" || scheme == "h2c+local")
+        return tr("DoH · Direct");
+    if (scheme == "tcp" || scheme == "tcp+local")
+        return tr("TCP");
+    if (scheme == "quic+local")
+        return tr("DoQ · Direct");
+    return tr("Custom");
+}
+
+void DnsSettingsWidget::UpdateServerRow(int row)
+{
+    const auto &server = dns.servers[row];
+    if (!serversTable->item(row, 0))
     {
-        const auto isDoHDoT = serverAddressTxt->text().startsWith("https:") || serverAddressTxt->text().startsWith("https+");
-        serverPortSB->setEnabled(!isDoHDoT);
+        serversTable->setItem(row, 0, new QTableWidgetItem);
+        serversTable->setItem(row, 1, new QTableWidgetItem);
     }
+    auto *address = serversTable->item(row, 0);
+    address->setText(server.address);
+    address->setToolTip(server.address);
+    serversTable->item(row, 1)->setText(ServerTransport(server.address));
+}
+
+void DnsSettingsWidget::UpdateDomainRuleTitle(int row)
+{
+    const auto &server = dns.servers[row];
+    serverRulesToggle->setText(server.QV2RAY_DNS_IS_COMPLEX_DNS && !server.domains.isEmpty()
+                                  ? tr("Domain Rules (%1)").arg(server.domains.size())
+                                  : tr("Domain Rules"));
+}
+
+void DnsSettingsWidget::UpdateServerEndpointFields()
+{
+    const auto address = serverAddressTxt->text().trimmed();
+    const bool hasPort = IsValidIPAddress(address);
+    serverPortLabel->setVisible(hasPort);
+    serverPortSB->setVisible(hasPort);
+    serverPortSB->setEnabled(hasPort);
+    serverAddressError->setVisible(!IsDnsEndpoint(address));
 }
 
 void DnsSettingsWidget::ShowCurrentDnsServerDetails()
 {
-    if (currentServerIndex < 0 || currentServerIndex >= dns.servers.size())
+    const int row = serversTable->currentRow();
+    const bool selected = row >= 0 && row < dns.servers.size();
+    serverEditor->setVisible(selected);
+    serversTable->setVisible(!dns.servers.isEmpty());
+    noDnsServers->setVisible(dns.servers.isEmpty());
+    removeServerBtn->setEnabled(selected);
+    moveServerUpBtn->setEnabled(selected && row > 0);
+    moveServerDownBtn->setEnabled(selected && row + 1 < dns.servers.size());
+    if (!selected)
         return;
+
     const QScopedValueRollback<bool> loading(isLoading, true);
-    detailsSettingsGB->setCheckable(!preserveJson || !serverJsonStates[currentServerIndex].original.isObject());
-    serverAddressTxt->setText(dns.servers[currentServerIndex].address);
-    //
-    domainListTxt->setPlainText(dns.servers[currentServerIndex].domains.join(NEWLINE));
-    ipListTxt->setPlainText(dns.servers[currentServerIndex].expectIPs.join(NEWLINE));
-    //
-    serverPortSB->setValue(dns.servers[currentServerIndex].port);
-    detailsSettingsGB->setChecked(dns.servers[currentServerIndex].QV2RAY_DNS_IS_COMPLEX_DNS);
-    //
-    if (serverAddressTxt->text().isEmpty() || IsValidDNSServer(serverAddressTxt->text()))
+    const auto &server = dns.servers[row];
+    const bool details = server.QV2RAY_DNS_IS_COMPLEX_DNS;
+    serverAddressTxt->setText(server.address);
+    serverPortSB->setValue(details ? server.port : 53);
+    domainListTxt->setPlainText(details ? server.domains.join(NEWLINE) : QString());
+    ipListTxt->setPlainText(details ? server.expectIPs.join(NEWLINE) : QString());
+    UpdateServerEndpointFields();
+    UpdateDomainRuleTitle(row);
+}
+
+DNSObject::DNSServerObject &DnsSettingsWidget::EditableServerDetails(int row)
+{
+    auto &server = dns.servers[row];
+    if (!server.QV2RAY_DNS_IS_COMPLEX_DNS)
     {
-        BLACK(serverAddressTxt);
+        server.port = 53;
+        server.domains.clear();
+        server.expectIPs.clear();
+        server.QV2RAY_DNS_IS_COMPLEX_DNS = true;
     }
-    else
-    {
-        RED(serverAddressTxt);
-    }
-    ProcessDnsPortEnabledState();
+    return server;
 }
 
 std::pair<DNSObject, FakeDNSObject> DnsSettingsWidget::GetDNSObject()
 {
     dns.hosts.clear();
-    for (auto i = 0; i < staticResolvedDomainsTable->rowCount(); i++)
+    for (int row = 0; row < staticResolvedDomainsTable->rowCount(); ++row)
     {
-        const auto &item1 = staticResolvedDomainsTable->item(i, 0);
-        const auto &item2 = staticResolvedDomainsTable->item(i, 1);
-        if (item1 && item2)
-            dns.hosts[item1->text()] = item2->text();
+        const auto *domain = staticResolvedDomainsTable->item(row, 0);
+        const auto *address = staticResolvedDomainsTable->item(row, 1);
+        if (domain && address)
+            dns.hosts[domain->text()] = address->text();
     }
     return { dns, fakeDNS };
 }
 
-void DnsSettingsWidget::on_dnsClientIPTxt_textEdited(const QString &arg1)
+void DnsSettingsWidget::on_dnsClientIPTxt_textEdited(const QString &value)
 {
-    if (isLoading)
-        return;
-    dns.clientIp = arg1;
+    if (!isLoading)
+        dns.clientIp = value.trimmed();
 }
 
-void DnsSettingsWidget::on_dnsTagTxt_textEdited(const QString &arg1)
+void DnsSettingsWidget::on_dnsTagTxt_textEdited(const QString &value)
 {
-    if (isLoading)
-        return;
-    dns.tag = arg1;
+    if (!isLoading)
+        dns.tag = value;
 }
-void DnsSettingsWidget::on_addServerBtn_clicked()
+
+void DnsSettingsWidget::AddServer(const QString &address)
 {
-    DNSObject::DNSServerObject o;
-    o.address = "1.1.1.1";
-    o.port = 53;
-    dns.servers.push_back(o);
+    const int row = dns.servers.size();
+    dns.servers.append(DNSObject::DNSServerObject(address));
     if (preserveJson)
-        serverJsonStates.push_back({ QJsonValue(QJsonValue::Undefined), o });
-    serversListbox->addItem(o.address);
-    serversListbox->setCurrentRow(serversListbox->count() - 1);
-    UPDATE_UI_ENABLED_STATE
-    ShowCurrentDnsServerDetails();
+        serverJsonStates.append({ QJsonValue(QJsonValue::Undefined), dns.servers.back() });
+    serversTable->insertRow(row);
+    UpdateServerRow(row);
+    serversTable->setCurrentCell(row, 0);
+    serverAddressTxt->setFocus();
+    serverAddressTxt->selectAll();
 }
 
 void DnsSettingsWidget::on_removeServerBtn_clicked()
 {
-    if (currentServerIndex < 0)
+    const int row = serversTable->currentRow();
+    if (row < 0)
         return;
     if (preserveJson)
-        serverJsonStates.removeAt(currentServerIndex);
-    dns.servers.removeAt(currentServerIndex);
-    // Block the signals
-    serversListbox->blockSignals(true);
-    auto item = serversListbox->item(currentServerIndex);
-    serversListbox->removeItemWidget(item);
-    delete item;
-    serversListbox->blockSignals(false);
-    UPDATE_UI_ENABLED_STATE
-
-    if (serversListbox->count() > 0)
-    {
-        if (currentServerIndex < 0)
-            serversListbox->setCurrentRow(0);
-        ShowCurrentDnsServerDetails();
-    }
+        serverJsonStates.removeAt(row);
+    dns.servers.removeAt(row);
+    serversTable->removeRow(row);
+    if (!dns.servers.isEmpty())
+        serversTable->setCurrentCell(qMin(row, int(dns.servers.size()) - 1), 0);
+    ShowCurrentDnsServerDetails();
 }
 
-void DnsSettingsWidget::on_serversListbox_currentRowChanged(int currentRow)
+void DnsSettingsWidget::MoveServer(int offset)
 {
-    if (currentRow < 0)
+    const int row = serversTable->currentRow();
+    const int target = row + offset;
+    if (row < 0 || target < 0 || target >= dns.servers.size())
         return;
-
-    moveServerUpBtn->setEnabled(true);
-    moveServerDownBtn->setEnabled(true);
-    if (currentRow == 0)
-    {
-        moveServerUpBtn->setEnabled(false);
-    }
-    if (currentRow == serversListbox->count() - 1)
-    {
-        moveServerDownBtn->setEnabled(false);
-    }
-
-    ShowCurrentDnsServerDetails();
+    if (preserveJson)
+        serverJsonStates.swapItemsAt(row, target);
+    dns.servers.swapItemsAt(row, target);
+    UpdateServerRow(row);
+    UpdateServerRow(target);
+    serversTable->setCurrentCell(target, 0);
 }
 
 void DnsSettingsWidget::on_moveServerUpBtn_clicked()
 {
-    if (preserveJson)
-        serverJsonStates.swapItemsAt(currentServerIndex - 1, currentServerIndex);
-    auto temp = dns.servers[currentServerIndex - 1];
-    dns.servers[currentServerIndex - 1] = dns.servers[currentServerIndex];
-    dns.servers[currentServerIndex] = temp;
-
-    serversListbox->currentItem()->setText(dns.servers[currentServerIndex].address);
-    serversListbox->setCurrentRow(currentServerIndex - 1);
-    serversListbox->currentItem()->setText(dns.servers[currentServerIndex].address);
+    MoveServer(-1);
 }
 
 void DnsSettingsWidget::on_moveServerDownBtn_clicked()
 {
-    if (preserveJson)
-        serverJsonStates.swapItemsAt(currentServerIndex + 1, currentServerIndex);
-    auto temp = dns.servers[currentServerIndex + 1];
-    dns.servers[currentServerIndex + 1] = dns.servers[currentServerIndex];
-    dns.servers[currentServerIndex] = temp;
-
-    serversListbox->currentItem()->setText(dns.servers[currentServerIndex].address);
-    serversListbox->setCurrentRow(currentServerIndex + 1);
-    serversListbox->currentItem()->setText(dns.servers[currentServerIndex].address);
+    MoveServer(1);
 }
 
-void DnsSettingsWidget::on_serverAddressTxt_textEdited(const QString &arg1)
+void DnsSettingsWidget::on_serverAddressTxt_textEdited(const QString &value)
 {
-    if (currentServerIndex < 0)
-        return;
-    if (isLoading)
-        return;
-    dns.servers[currentServerIndex].address = arg1;
-    serversListbox->currentItem()->setText(arg1);
-    if (arg1.isEmpty() || IsValidDNSServer(arg1))
+    const int row = serversTable->currentRow();
+    if (!isLoading && row >= 0)
     {
-        BLACK(serverAddressTxt);
+        dns.servers[row].address = value.trimmed();
+        UpdateServerRow(row);
+        UpdateServerEndpointFields();
     }
-    else
-    {
-        RED(serverAddressTxt);
-    }
-
-    ProcessDnsPortEnabledState();
 }
 
-void DnsSettingsWidget::on_serverPortSB_valueChanged(int arg1)
+void DnsSettingsWidget::on_serverPortSB_valueChanged(int port)
 {
-    if (currentServerIndex < 0)
-        return;
-    if (isLoading)
-        return;
-    dns.servers[currentServerIndex].port = arg1;
+    const int row = serversTable->currentRow();
+    if (!isLoading && row >= 0)
+        EditableServerDetails(row).port = port;
 }
 
 void DnsSettingsWidget::on_addStaticHostBtn_clicked()
 {
-    if (staticResolvedDomainsTable->rowCount() >= 0)
-        staticResolvedDomainsTable->insertRow(staticResolvedDomainsTable->rowCount());
+    const auto row = staticResolvedDomainsTable->rowCount();
+    staticResolvedDomainsTable->insertRow(row);
+    staticResolvedDomainsTable->show();
+    staticResolvedDomainsTable->setCurrentCell(row, 0);
+    staticResolvedDomainsTable->setFocus();
+    staticResolvedDomainsTable->edit(staticResolvedDomainsTable->model()->index(row, 0));
 }
 
 void DnsSettingsWidget::on_removeStaticHostBtn_clicked()
 {
-    if (staticResolvedDomainsTable->rowCount() >= 0)
-        staticResolvedDomainsTable->removeRow(staticResolvedDomainsTable->currentRow());
-    staticResolvedDomainsTable->resizeColumnsToContents();
+    const auto row = staticResolvedDomainsTable->currentRow();
+    if (row >= 0)
+        staticResolvedDomainsTable->removeRow(row);
+    staticResolvedDomainsTable->setVisible(staticResolvedDomainsTable->rowCount() > 0);
 }
 
-void DnsSettingsWidget::on_staticResolvedDomainsTable_cellChanged(int, int)
+void DnsSettingsWidget::on_fakeDNSIPPool_currentTextChanged(const QString &pool)
 {
-    staticResolvedDomainsTable->resizeColumnsToContents();
+    if (!isLoading)
+        fakeDNS.ipPool = pool;
 }
 
-void DnsSettingsWidget::on_detailsSettingsGB_toggled(bool arg1)
+void DnsSettingsWidget::on_fakeDNSIPPoolSize_valueChanged(int size)
 {
-    if (isLoading)
-        return;
-    if (currentServerIndex >= 0)
-        dns.servers[currentServerIndex].QV2RAY_DNS_IS_COMPLEX_DNS = arg1;
-    // detailsSettingsGB->setChecked(dns.servers[currentServerIndex].QV2RAY_DNS_IS_COMPLEX_DNS);
+    if (!isLoading)
+        fakeDNS.poolSize = size;
 }
 
-void DnsSettingsWidget::on_fakeDNSIPPool_currentTextChanged(const QString &arg1)
+void DnsSettingsWidget::on_dnsDisableCacheCB_toggled(bool disabled)
 {
-    if (isLoading)
-        return;
-    fakeDNS.ipPool = arg1;
+    if (!isLoading)
+        dns.disableCache = disabled;
 }
 
-void DnsSettingsWidget::on_fakeDNSIPPoolSize_valueChanged(int arg1)
+void DnsSettingsWidget::on_dnsDisableFallbackCB_toggled(bool disabled)
 {
-    if (isLoading)
-        return;
-    fakeDNS.poolSize = arg1;
+    if (!isLoading)
+        dns.disableFallback = disabled;
 }
 
-void DnsSettingsWidget::on_dnsDisableCacheCB_stateChanged(int arg1)
+void DnsSettingsWidget::on_dnsQueryStrategyCB_currentIndexChanged(int index)
 {
-    if (isLoading)
-        return;
-    dns.disableCache = arg1 == Qt::Checked;
-}
-
-void DnsSettingsWidget::on_dnsDisableFallbackCB_stateChanged(int arg1)
-{
-    if (isLoading)
-        return;
-    dns.disableFallback = arg1 == Qt::Checked;
-}
-
-void DnsSettingsWidget::on_dnsQueryStrategyCB_currentTextChanged(const QString &arg1)
-{
-    if (isLoading)
-        return;
-    dns.queryStrategy = arg1;
+    if (!isLoading)
+        dns.queryStrategy = dnsQueryStrategyCB->itemData(index).toString();
 }
 
 void DnsSettingsWidget::SetDNSJson(const QJsonValue &value)

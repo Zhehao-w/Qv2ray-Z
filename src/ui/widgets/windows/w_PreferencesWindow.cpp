@@ -7,7 +7,6 @@
 #include "core/kernel/GeoRulesUpdater.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 #include "core/settings/SettingsBackend.hpp"
-#include "src/plugin-interface/QvPluginInterface.hpp"
 #include "ui/common/autolaunch/QvAutoLaunch.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
@@ -70,18 +69,18 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     //
     textBrowser->setHtml(StringFromFile(":/assets/credit.html"));
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-    configdirLabel->setText(QV2RAY_CONFIG_DIR);
+    const auto configDirectory = QDir::toNativeSeparators(QV2RAY_CONFIG_DIR);
+    configDirectoryPath->setText(configDirectory);
+    configDirectoryPath->setToolTip(configDirectory);
+    configDirectoryPath->home(false);
 
     // Set auto start button state
     SetAutoStartButtonsState(GetLaunchAtLoginStatus());
     //
-    qvVersion->setText(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD));
+    qvVersion->setText(tr("Version %1").arg(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD)));
     qvBuildInfo->setText(QV2RAY_BUILD_INFO);
     qvBuildExInfo->setText(QV2RAY_BUILD_EXTRA_INFO);
     qvBuildTime->setText(__DATE__ " " __TIME__);
-    qvPluginInterfaceVersionLabel->setText(tr("Version: %1").arg(QV2RAY_PLUGIN_INTERFACE_VERSION));
-    label_56->setVisible(false);
-    qvPluginInterfaceVersionLabel->setVisible(false);
     //
     // Deep copy
     CurrentConfig.loadJson(GlobalConfig.toJson());
@@ -236,7 +235,12 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     {
         dnsSettingsWidget = new DnsSettingsWidget(this);
         dnsSettingsWidget->SetDNSObject(CurrentConfig.defaultRouteConfig.dnsConfig, CurrentConfig.defaultRouteConfig.fakeDNSConfig);
-        dnsSettingsLayout->addWidget(dnsSettingsWidget);
+        dnsSettingsLayout->addWidget(dnsSettingsWidget, 1);
+        connect(dnsConnectionSettingsButton, &QPushButton::clicked, this, [this] { tabWidget->setCurrentWidget(connectionSettingsPage); });
+        connect(tabWidget, &QTabWidget::currentChanged, this, &PreferencesWindow::UpdateDnsPageSummary);
+        connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &PreferencesWindow::UpdateDnsPageSummary);
+        connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &PreferencesWindow::UpdateDnsPageSummary);
+        UpdateDnsPageSummary();
         //
         routeSettingsWidget = new RouteSettingsMatrixWidget(CurrentConfig.kernelConfig.AssetsPath(), this);
         routeSettingsWidget->SetRouteConfig(CurrentConfig.defaultRouteConfig.routeConfig);
@@ -479,9 +483,10 @@ void PreferencesWindow::on_buttonBox_accepted()
     {
         QvMessageBoxWarn(this, tr("Preferences"), *err);
     }
-    else if (!dnsSettingsWidget->CheckIsValidDNS())
+    else if (const auto error = dnsSettingsWidget->ValidationError(); !error.isEmpty())
     {
-        QvMessageBoxWarn(this, tr("Preferences"), tr("Invalid DNS settings."));
+        tabWidget->setCurrentWidget(dnsSettingsPage);
+        QvMessageBoxWarn(this, tr("DNS Settings"), error);
     }
     else
     {
@@ -493,7 +498,7 @@ void PreferencesWindow::on_buttonBox_accepted()
         const auto &[dns, fakedns] = dnsSettingsWidget->GetDNSObject();
         CurrentConfig.defaultRouteConfig.dnsConfig = dns;
         CurrentConfig.defaultRouteConfig.fakeDNSConfig = fakedns;
-        if (!(CurrentConfig.defaultRouteConfig.dnsConfig == GlobalConfig.defaultRouteConfig.dnsConfig))
+        if (dns != GlobalConfig.defaultRouteConfig.dnsConfig || !(fakedns == GlobalConfig.defaultRouteConfig.fakeDNSConfig))
         {
             NEEDRESTART
         }
@@ -1090,6 +1095,32 @@ void PreferencesWindow::on_dnsFreedomCb_stateChanged(int arg1)
     LOADINGCHECK
     NEEDRESTART
     CurrentConfig.defaultRouteConfig.connectionConfig.v2rayFreedomDNS = arg1 == Qt::Checked;
+}
+
+void PreferencesWindow::UpdateDnsPageSummary()
+{
+    if (tabWidget->currentWidget() != dnsSettingsPage)
+        return;
+
+    QString overrideMessage;
+    const auto current = ConnectionManager->CurrentConnection();
+    if (!current.isEmpty())
+    {
+        if (!ConnectionManager->GetConnectionRoot(current.connectionId).value("dns").toObject().isEmpty())
+            overrideMessage = tr("The active connection supplies its own DNS settings.");
+        else if (std::get<0>(RouteManager->GetDNSSettings(ConnectionManager->GetGroupRoutingId(current.groupId))))
+            overrideMessage = tr("The active connection uses its group's DNS settings.");
+    }
+    dnsConnectionOverride->setText(overrideMessage);
+    dnsConnectionOverride->setVisible(!overrideMessage.isEmpty());
+
+    const auto &inbound = CurrentConfig.inboundConfig;
+    const bool canIntercept = (inbound.useSocks && inbound.socksSettings.enableUDP) || (inbound.useTPROXY && inbound.tProxySettings.hasUDP);
+    const auto direct = dnsFreedomCb->isChecked() ? tr("Xray DNS") : tr("System DNS");
+    auto interception = tr("Off");
+    if (dnsIntercept->isChecked())
+        interception = canIntercept ? tr("On") : tr("Needs a UDP-enabled inbound");
+    dnsRoutingStatus->setText(tr("Simple connections · Direct lookups: %1 · DNS interception: %2").arg(direct, interception));
 }
 
 void PreferencesWindow::on_httpSniffingCB_stateChanged(int arg1)

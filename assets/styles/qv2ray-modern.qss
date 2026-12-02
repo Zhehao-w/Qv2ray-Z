@@ -41,7 +41,11 @@ QFrame#effectiveRoutingCard {
 }
 
 QLabel#effectiveRoutingHeading,
-QLabel#geoRulesHeading {
+QLabel#geoRulesHeading,
+QLabel#dnsScopeHeading,
+QLabel#routeScopeHeading,
+QLabel#aboutCreditsHeading,
+QLabel#aboutConfigHeading {
     color: #394555;
     font-weight: 600;
 }
@@ -49,12 +53,53 @@ QLabel#geoRulesHeading {
 QLabel#geoFullVersion,
 QLabel#geoCnPrivateVersion,
 QLabel#geoVersionUnknown,
-QLabel#geoRulesStatus {
+QLabel#geoRulesStatus,
+QLabel#dnsScopeDescription,
+QLabel#dnsRoutingStatus,
+QLabel#dnsOrderHint,
+QLabel#noDnsServers,
+QLabel#dnsHostsHint,
+QLabel#routeScopeDescription,
+QLabel#routeRuleOrder,
+QLabel#routeStrategyDescription,
+QLabel[routeRuleSummary="true"],
+QLabel#qvVersion,
+QLabel#aboutBuildLabel,
+QLabel#aboutBuildIdLabel,
+QLabel#aboutBuildTimeLabel {
     color: #596273;
+}
+
+QFrame#aboutBuildCard,
+QFrame#routeStrategyCard,
+QFrame[routeRuleCard="true"] {
+    background: #f5f5f7;
+    border: 1px solid #e6e6ea;
+    border-radius: 10px;
+}
+
+QTextBrowser#textBrowser {
+    padding: 7px;
+}
+
+QLineEdit#configDirectoryPath {
+    min-height: 0;
+    background: transparent;
+    padding: 0;
+    border: 1px solid transparent;
+    color: #596273;
+}
+
+QLineEdit#configDirectoryPath:focus {
+    border-color: #397fbb;
 }
 
 QFrame#connectionOptionsDivider {
     color: #dddde2;
+}
+
+QLabel#serverAddressError {
+    color: #a92e32;
 }
 
 QPushButton,
@@ -70,6 +115,17 @@ QPushButton:hover,
 QToolButton:hover {
     background: #f1f1f3;
     border-color: #c9c9ce;
+}
+
+QToolButton#addServerBtn,
+QToolButton#builtInSchemeBtn {
+    padding-right: 18px;
+}
+
+QToolButton#addServerBtn::menu-indicator,
+QToolButton#builtInSchemeBtn::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
 }
 
 QPushButton:pressed,
@@ -483,7 +539,11 @@ QToolButton#deleteBtn:hover {
 QScrollArea#scrollArea,
 QWidget#scrollAreaWidgetContents,
 QScrollArea#inboundScrollArea,
-QWidget#inboundScrollContents {
+QWidget#inboundScrollContents,
+QScrollArea#dnsScrollArea,
+QWidget#dnsScrollContents,
+QScrollArea#routeScrollArea,
+QWidget#routeScrollContents {
     background: transparent;
     border: 0;
 }

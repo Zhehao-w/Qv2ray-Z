@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "core/handler/ConfigHandler.hpp"
+#include "core/connection/Generation.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
@@ -11,6 +12,7 @@
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui/widgets/styles/StyleManager.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
+#include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
@@ -23,6 +25,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -31,6 +34,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 #include <QtTest/QTest>
 
 namespace
@@ -206,6 +210,89 @@ TEST_CASE("Geo Rules update belongs to Connection Settings and reports a missing
     REQUIRE(button->isEnabled());
 }
 
+TEST_CASE("About keeps its actions on one row below the credits")
+{
+    Fixture fixture;
+    application->ConfigPath = fixture.directory.filePath(QString(180, 'a') + "/config/");
+    PreferencesWindow preferences;
+    preferences.processCommands("open", { "about" }, {});
+    preferences.resize(870, 630);
+    preferences.show();
+    application->processEvents();
+
+    auto *tab = Child<QTabWidget>(preferences, "tabWidget")->currentWidget();
+    auto *openDirectory = Child<QPushButton>(*tab, "openConfigDirCB");
+    auto *aboutQt = Child<QPushButton>(*tab, "aboutQt");
+    auto *credits = Child<QWidget>(*tab, "textBrowser");
+    auto *configPath = Child<QLineEdit>(*tab, "configDirectoryPath");
+    REQUIRE(openDirectory->isVisible());
+    REQUIRE(aboutQt->isVisible());
+    REQUIRE(openDirectory->geometry().top() == aboutQt->geometry().top());
+    REQUIRE(openDirectory->height() == aboutQt->height());
+    REQUIRE(credits->geometry().bottom() < openDirectory->geometry().top());
+    REQUIRE(tab->rect().contains(aboutQt->geometry()));
+    REQUIRE(configPath->geometry().right() < openDirectory->geometry().left());
+    REQUIRE(configPath->text() == QDir::toNativeSeparators(application->ConfigPath));
+}
+
+TEST_CASE("Preferences shows DNS scope and links to the related routing controls")
+{
+    Fixture fixture;
+    GlobalConfig.defaultRouteConfig.connectionConfig.dnsIntercept = true;
+    GlobalConfig.inboundConfig.useSocks = false;
+    GlobalConfig.inboundConfig.useTPROXY = false;
+    PreferencesWindow preferences;
+    preferences.processCommands("open", { "dns" }, {});
+    auto *tabs = Child<QTabWidget>(preferences, "tabWidget");
+    auto *page = tabs->currentWidget();
+    REQUIRE(Child<QLabel>(*page, "dnsScopeHeading")->text() == "Global DNS defaults");
+    REQUIRE(Child<QLabel>(*page, "dnsRoutingStatus")->text().contains("Needs a UDP-enabled inbound"));
+    auto *advanced = Child<QWidget>(*page, "dnsAdvancedPanel");
+    REQUIRE(advanced->isHidden());
+    Child<QToolButton>(*page, "dnsAdvancedToggle")->click();
+    REQUIRE_FALSE(advanced->isHidden());
+    Child<QPushButton>(*page, "dnsConnectionSettingsButton")->click();
+    REQUIRE(tabs->currentWidget()->objectName() == "connectionSettingsPage");
+}
+
+TEST_CASE("Advanced routing preserves the automatic strategy separately from explicit AsIs")
+{
+    Fixture fixture;
+    RouteSettingsMatrixWidget editor(fixture.directory.path());
+    QvConfig_Route original;
+    original.domainMatcher = "";
+    original.domains.proxy = { "domain:example.com" };
+    editor.SetRouteConfig(original);
+    auto *strategy = Child<QComboBox>(editor, "domainStrategyCombo");
+    REQUIRE(strategy->currentText() == "Automatic");
+    REQUIRE(Child<QLabel>(editor, "proxyRuleCount")->text() == "1 rule");
+
+    auto *blockToggle = Child<QToolButton>(editor, "blockRuleToggle");
+    auto *blockPanel = Child<QWidget>(editor, "blockRulePanel");
+    REQUIRE(blockPanel->isHidden());
+    blockToggle->click();
+    REQUIRE_FALSE(blockPanel->isHidden());
+    const auto unchanged = editor.GetRouteConfig();
+    REQUIRE(unchanged == original);
+    REQUIRE(GenerateRoutes(true, true, true, "proxy", unchanged).value("domainStrategy").toString() == "IPIfNonMatch");
+
+    strategy->setCurrentIndex(strategy->findData("AsIs"));
+    Child<QPlainTextEdit>(editor, "blockDomains")->setPlainText("full:example.net");
+    const auto edited = editor.GetRouteConfig();
+    REQUIRE(edited.domainStrategy == "AsIs");
+    REQUIRE(edited.domains.block == QStringList{ "full:example.net" });
+    REQUIRE(edited.domains.proxy == original.domains.proxy);
+    REQUIRE(GenerateRoutes(true, true, true, "proxy", edited).value("domainStrategy").toString() == "AsIs");
+
+    auto *blockAds = Child<QToolButton>(editor, "builtInSchemeBtn")->menu()->actions().at(1);
+    REQUIRE(blockAds->text() == "Block Ads");
+    blockAds->trigger();
+    const auto ads = editor.GetRouteConfig();
+    REQUIRE(strategy->currentText() == "Automatic");
+    REQUIRE(ads.domainStrategy.isEmpty());
+    REQUIRE(ads.domains.block == QStringList{ "geosite:category-ads-all" });
+}
+
 TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit save")
 {
     Fixture fixture;
@@ -360,12 +447,14 @@ TEST_CASE("Raw DNS server identity survives duplicate addresses reorder remove a
     REQUIRE(result[0].toObject().value("futureServer") == "second");
     REQUIRE(result[1].toObject().value("futureServer") == "first");
     REQUIRE(QMetaObject::invokeMethod(dns, "on_removeServerBtn_clicked", Qt::DirectConnection));
-    REQUIRE(QMetaObject::invokeMethod(dns, "on_addServerBtn_clicked", Qt::DirectConnection));
+    auto *add = Child<QToolButton>(*dns, "addServerBtn");
+    REQUIRE(add->menu()->actions().size() == 3);
+    add->menu()->actions().at(1)->trigger();
     result = Accept(editor).value("dns").toObject().value("servers").toArray();
     REQUIRE(result.size() == 3);
     REQUIRE(result[0].toObject().value("futureServer") == "second");
     REQUIRE(result[1] == "8.8.8.8");
-    REQUIRE(result[2] == "1.1.1.1");
+    REQUIRE(result[2] == "https://1.1.1.1/dns-query");
 }
 
 TEST_CASE("Editing DNS host strings retains read-only array values")
@@ -437,12 +526,24 @@ TEST_CASE("Replacing DNS models clears stale rows and does not rewrite server de
     model.servers[0].QV2RAY_DNS_IS_COMPLEX_DNS = true;
     model.servers[0].port = 5353;
     widget.SetDNSObject(model, {});
+    auto *toggle = Child<QToolButton>(widget, "serverRulesToggle");
+    toggle->click();
     REQUIRE(widget.GetDNSObject().first == model);
     widget.SetDNSObject({}, {});
     REQUIRE(Child<QTableWidget>(widget, "staticResolvedDomainsTable")->rowCount() == 0);
+    REQUIRE(Child<QWidget>(widget, "serverEditor")->isHidden());
     REQUIRE(widget.GetDNSObject().first.hosts.isEmpty());
     widget.SetDNSObject(model, {});
+    REQUIRE_FALSE(toggle->isChecked());
     REQUIRE(widget.GetDNSObject().first == model);
+
+    auto *servers = Child<QTableWidget>(widget, "serversTable");
+    servers->setCurrentCell(2, 0);
+    REQUIRE(servers->item(2, 1)->text() == "UDP");
+    Child<QSpinBox>(widget, "serverPortSB")->setValue(5353);
+    const auto edited = widget.GetDNSObject().first.servers[2];
+    REQUIRE(edited.QV2RAY_DNS_IS_COMPLEX_DNS);
+    REQUIRE(edited.port == 5353);
 }
 
 TEST_CASE("Invalid or unreadable route storage blocks dependent startup before kernel dispatch")

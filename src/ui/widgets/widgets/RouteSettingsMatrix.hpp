@@ -3,8 +3,6 @@
 #include "base/Qv2rayBase.hpp"
 #include "ui_RouteSettingsMatrix.h"
 
-#include <QMenu>
-#include <QWidget>
 #include <optional>
 
 class RouteSettingsMatrixWidget
@@ -17,30 +15,25 @@ class RouteSettingsMatrixWidget
     RouteSettingsMatrixWidget(const QString &assetsDirPath, QWidget *parent = nullptr);
     void SetRouteConfig(const QvConfig_Route &conf);
     QvConfig_Route GetRouteConfig() const;
-    ~RouteSettingsMatrixWidget();
 
   private:
+    struct RuleGroup
+    {
+        QToolButton *toggle;
+        Qv2ray::ui::widgets::AutoCompleteTextEdit *domains;
+        Qv2ray::ui::widgets::AutoCompleteTextEdit *ips;
+    };
+    RuleGroup AddRuleGroup(const QString &key, const QString &action, const QString &description, const QStringList &geoDomains, const QStringList &geoIPs);
+
     std::optional<QString> openFileDialog();
     std::optional<QString> saveFileDialog();
-    QList<QAction *> getBuiltInSchemes();
-    QAction *schemeToAction(const QString &name, const QvConfig_Route &scheme);
 
-  private:
-    QMenu *builtInSchemesMenu;
-
+    RuleGroup blockRules;
+    RuleGroup proxyRules;
+    RuleGroup directRules;
+    QString domainMatcher;
   private slots:
     void on_importSchemeBtn_clicked();
     void on_exportSchemeBtn_clicked();
 
-  private:
-    const QString &assetsDirPath;
-
-  private:
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *directDomainTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyDomainTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *blockDomainTxt;
-    //
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *directIPTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *blockIPTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyIPTxt;
 };

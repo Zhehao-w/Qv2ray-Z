@@ -1,213 +1,231 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>DnsSettingsWidget</class>
- <widget class="QWidget" name="DnsSettingsWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>682</width>
-    <height>474</height>
-   </rect>
-  </property>
-  <property name="windowTitle">
-   <string>Form</string>
-  </property>
-  <layout class="QVBoxLayout" name="verticalLayout_2">
+ <widget name="DnsSettingsWidget" class="QWidget">
+  <layout name="dnsLayout" class="QVBoxLayout">
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_5" stretch="0,1,0,0,0">
-     <item>
-      <widget class="QLabel" name="label">
-       <property name="text">
-        <string>Client IP</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="dnsClientIPTxt">
-       <property name="toolTip">
-        <string>The current system's IP address is used to notify the server of the client's location when querying DNS. 
-
-It cannot be a private address.</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="label_2">
-       <property name="text">
-        <string>Tag</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="dnsTagTxt">
-       <property name="toolTip">
-        <string>(V2Ray 4.13+) The query traffic sent by this DNS, except for localhost and DOHL modes, will carry this identifier, which can be matched with inboundTag in the route.</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="dnsDisableCacheCB">
-       <property name="text">
-        <string>Disable Cache</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QTabWidget" name="tabWidget">
-     <property name="currentIndex">
-      <number>0</number>
+    <widget name="dnsScrollArea" class="QScrollArea">
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
      </property>
-     <widget class="QWidget" name="tab_2">
-      <attribute name="title">
-       <string>DNS Servers</string>
-      </attribute>
-      <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="2,4">
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarAlwaysOff</enum>
+     </property>
+     <widget name="dnsScrollContents" class="QWidget">
+      <layout name="dnsContentsLayout" class="QVBoxLayout" stretch="0,0,0,0,1">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <property name="spacing">
+        <number>8</number>
+       </property>
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout">
-         <item>
-          <widget class="QLabel" name="label_6">
-           <property name="text">
-            <string>DNS List</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QListWidget" name="serversListbox"/>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout">
-           <item>
-            <spacer name="horizontalSpacer_2">
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item>
-            <widget class="QToolButton" name="addServerBtn">
-             <property name="icon">
-              <iconset resource="../../../../resources.new.qrc">
-               <normaloff>:/assets/icons/ui_dark/add.svg</normaloff>:/assets/icons/ui_dark/add.svg</iconset>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QToolButton" name="removeServerBtn">
-             <property name="icon">
-              <iconset resource="../../../../resources.new.qrc">
-               <normaloff>:/assets/icons/ui_dark/minus.svg</normaloff>:/assets/icons/ui_dark/minus.svg</iconset>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QToolButton" name="moveServerUpBtn">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="icon">
-              <iconset resource="../../../../resources.new.qrc">
-               <normaloff>:/assets/icons/ui_dark/arrow-up.svg</normaloff>:/assets/icons/ui_dark/arrow-up.svg</iconset>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QToolButton" name="moveServerDownBtn">
-             <property name="icon">
-              <iconset resource="../../../../resources.new.qrc">
-               <normaloff>:/assets/icons/ui_dark/arrow-down.svg</normaloff>:/assets/icons/ui_dark/arrow-down.svg</iconset>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <spacer name="horizontalSpacer">
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-          </layout>
-         </item>
-        </layout>
-       </item>
-       <item>
-        <widget class="QGroupBox" name="dnsSettingsGB">
+        <widget name="dnsServersCard" class="QGroupBox">
          <property name="title">
-          <string>DNS Server Settings</string>
+          <string>DNS Servers</string>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout_3" stretch="0,1">
+         <layout name="dnsServersCardLayout" class="QVBoxLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
           <item>
-           <layout class="QFormLayout" name="formLayout_2">
-            <item row="0" column="0">
-             <widget class="QLabel" name="label_5">
+           <layout name="dnsServerActions" class="QHBoxLayout" stretch="1,0,0,0,0">
+            <property name="spacing">
+             <number>6</number>
+            </property>
+            <item>
+             <widget name="dnsOrderHint" class="QLabel">
               <property name="text">
-               <string>Address</string>
+               <string>Xray tries matching domains first, then falls back in list order.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
               </property>
              </widget>
             </item>
-            <item row="0" column="1">
-             <widget class="QLineEdit" name="serverAddressTxt"/>
+            <item>
+             <widget name="addServerBtn" class="QToolButton">
+              <property name="text">
+               <string>Add DNS</string>
+              </property>
+              <property name="popupMode">
+               <enum>QToolButton::InstantPopup</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget name="moveServerUpBtn" class="QPushButton">
+              <property name="text">
+               <string>Move Up</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+              <property name="toolTip">
+               <string>Move selected server up</string>
+              </property>
+              <property name="accessibleName">
+               <string>Move selected server up</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget name="moveServerDownBtn" class="QPushButton">
+              <property name="text">
+               <string>Move Down</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+              <property name="toolTip">
+               <string>Move selected server down</string>
+              </property>
+              <property name="accessibleName">
+               <string>Move selected server down</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget name="removeServerBtn" class="QPushButton">
+              <property name="text">
+               <string>Remove</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+              <property name="accessibleName">
+               <string>Remove selected DNS server</string>
+              </property>
+             </widget>
             </item>
            </layout>
           </item>
           <item>
-           <widget class="QGroupBox" name="detailsSettingsGB">
-            <property name="title">
-             <string>Detail Settings</string>
+           <widget name="serversTable" class="QTableWidget">
+            <property name="minimumSize">
+             <size>
+              <width>0</width>
+              <height>126</height>
+             </size>
             </property>
-            <property name="checkable">
+            <property name="maximumSize">
+             <size>
+              <width>16777215</width>
+              <height>126</height>
+             </size>
+            </property>
+            <property name="selectionMode">
+             <enum>QAbstractItemView::SingleSelection</enum>
+            </property>
+            <property name="selectionBehavior">
+             <enum>QAbstractItemView::SelectRows</enum>
+            </property>
+            <property name="verticalScrollMode">
+             <enum>QAbstractItemView::ScrollPerPixel</enum>
+            </property>
+            <property name="editTriggers">
+             <set>QAbstractItemView::NoEditTriggers</set>
+            </property>
+            <property name="showGrid">
+             <bool>false</bool>
+            </property>
+            <property name="alternatingRowColors">
              <bool>true</bool>
             </property>
-            <layout class="QGridLayout" name="_2" rowstretch="0,0,1">
-             <item row="1" column="1">
-              <widget class="QLabel" name="label_4">
-               <property name="text">
-                <string>Expectd IPs</string>
+            <column>
+             <property name="text">
+              <string>Server</string>
+             </property>
+            </column>
+            <column>
+             <property name="text">
+              <string>Transport</string>
+             </property>
+            </column>
+           </widget>
+          </item>
+          <item>
+           <widget name="noDnsServers" class="QLabel">
+            <property name="text">
+             <string>Xray uses the system resolver when the server list is empty.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget name="serverEditor" class="QWidget">
+            <layout name="serverEditorLayout" class="QVBoxLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <property name="spacing">
+              <number>6</number>
+             </property>
+             <item>
+              <layout name="serverEndpointLayout" class="QHBoxLayout" stretch="0,1,0,0">
+               <property name="spacing">
+                <number>8</number>
                </property>
-              </widget>
-             </item>
-             <item row="2" column="0">
-              <layout class="QGridLayout" name="domainsLayout"/>
-             </item>
-             <item row="1" column="0">
-              <widget class="QLabel" name="label_3">
-               <property name="text">
-                <string>Domains</string>
-               </property>
-              </widget>
-             </item>
-             <item row="2" column="1">
-              <layout class="QGridLayout" name="expectedIPsLayout"/>
-             </item>
-             <item row="0" column="0" colspan="2">
-              <layout class="QHBoxLayout" name="horizontalLayout_4" stretch="0,1">
                <item>
-                <widget class="QLabel" name="label_7">
+                <widget name="serverAddressLabel" class="QLabel">
                  <property name="text">
-                  <string>Port</string>
+                  <string>Address</string>
+                 </property>
+                 <property name="buddy">
+                  <cstring>serverAddressTxt</cstring>
                  </property>
                 </widget>
                </item>
                <item>
-                <widget class="QSpinBox" name="serverPortSB">
-                 <property name="toolTip">
-                  <string>Port for DNS server. Normally it's 53.
-This entry is ignored by V2Ray core when using DoH servers.</string>
+                <widget name="serverAddressTxt" class="QLineEdit" />
+               </item>
+               <item>
+                <widget name="serverPortLabel" class="QLabel">
+                 <property name="text">
+                  <string>Port</string>
                  </property>
+                 <property name="buddy">
+                  <cstring>serverPortSB</cstring>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget name="serverPortSB" class="QSpinBox">
                  <property name="buttonSymbols">
                   <enum>QAbstractSpinBox::NoButtons</enum>
                  </property>
@@ -224,168 +242,364 @@ This entry is ignored by V2Ray core when using DoH servers.</string>
                </item>
               </layout>
              </item>
+             <item>
+              <widget name="serverAddressError" class="QLabel">
+               <property name="text">
+                <string>Enter an IP address, a DNS URL, or localhost.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout name="dnsRulesHeader" class="QHBoxLayout" stretch="0,1">
+               <item>
+                <widget name="serverRulesToggle" class="QToolButton">
+                 <property name="text">
+                  <string>Domain Rules</string>
+                 </property>
+                 <property name="checkable">
+                  <bool>true</bool>
+                 </property>
+                 <property name="arrowType">
+                  <enum>Qt::RightArrow</enum>
+                 </property>
+                 <property name="toolButtonStyle">
+                  <enum>Qt::ToolButtonTextBesideIcon</enum>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="dnsRulesHeaderSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget name="serverRulesPanel" class="QWidget">
+               <layout name="serverRulesLayout" class="QGridLayout" columnstretch="1,1">
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <property name="spacing">
+                 <number>6</number>
+                </property>
+                <item row="0" column="0">
+                 <widget name="dnsDomainsLabel" class="QLabel">
+                  <property name="text">
+                   <string>Prefer for domains</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="1">
+                 <widget name="dnsExpectedIPsLabel" class="QLabel">
+                  <property name="text">
+                   <string>Accept only these IP ranges</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="0">
+                 <layout name="domainsLayout" class="QVBoxLayout">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                 </layout>
+                </item>
+                <item row="1" column="1">
+                 <layout name="expectedIPsLayout" class="QVBoxLayout">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                 </layout>
+                </item>
+               </layout>
+              </widget>
+             </item>
             </layout>
            </widget>
           </item>
          </layout>
         </widget>
        </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab">
-      <attribute name="title">
-       <string>Statically Resolved Domains</string>
-      </attribute>
-      <layout class="QGridLayout" name="gridLayout">
-       <item row="0" column="0">
-        <widget class="QTableWidget" name="staticResolvedDomainsTable">
-         <property name="editTriggers">
-          <set>QAbstractItemView::AllEditTriggers</set>
+       <item>
+        <widget name="dnsHostsCard" class="QGroupBox">
+         <property name="title">
+          <string>Domain Overrides</string>
          </property>
-         <property name="verticalScrollMode">
-          <enum>QAbstractItemView::ScrollPerPixel</enum>
-         </property>
-         <property name="horizontalScrollMode">
-          <enum>QAbstractItemView::ScrollPerPixel</enum>
-         </property>
-         <column>
-          <property name="text">
-           <string>Domain</string>
+         <layout name="dnsHostsCardLayout" class="QVBoxLayout">
+          <property name="spacing">
+           <number>8</number>
           </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Resolved IP</string>
-          </property>
-         </column>
+          <item>
+           <layout name="hostActionsLayout" class="QHBoxLayout" stretch="1,0,0">
+            <property name="spacing">
+             <number>6</number>
+            </property>
+            <item>
+             <widget name="dnsHostsHint" class="QLabel">
+              <property name="text">
+               <string>Xray checks these entries before querying a DNS server.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget name="addStaticHostBtn" class="QPushButton">
+              <property name="text">
+               <string>Add Override</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget name="removeStaticHostBtn" class="QPushButton">
+              <property name="text">
+               <string>Remove</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
+              </property>
+              <property name="accessibleName">
+               <string>Remove selected domain override</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget name="staticResolvedDomainsTable" class="QTableWidget">
+            <property name="minimumSize">
+             <size>
+              <width>0</width>
+              <height>112</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>16777215</width>
+              <height>112</height>
+             </size>
+            </property>
+            <property name="selectionMode">
+             <enum>QAbstractItemView::SingleSelection</enum>
+            </property>
+            <property name="selectionBehavior">
+             <enum>QAbstractItemView::SelectRows</enum>
+            </property>
+            <property name="verticalScrollMode">
+             <enum>QAbstractItemView::ScrollPerPixel</enum>
+            </property>
+            <property name="showGrid">
+             <bool>false</bool>
+            </property>
+            <column>
+             <property name="text">
+              <string>Domain</string>
+             </property>
+            </column>
+            <column>
+             <property name="text">
+              <string>IP Address or Alias</string>
+             </property>
+            </column>
+           </widget>
+          </item>
+         </layout>
         </widget>
        </item>
-       <item row="1" column="0">
-        <layout class="QHBoxLayout" name="horizontalLayout_3">
+       <item>
+        <layout name="dnsAdvancedHeader" class="QHBoxLayout" stretch="0,1">
          <item>
-          <spacer name="horizontalSpacer_3">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>40</width>
-             <height>20</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QToolButton" name="addStaticHostBtn">
-           <property name="icon">
-            <iconset resource="../../../../resources.new.qrc">
-             <normaloff>:/assets/icons/ui_dark/add.svg</normaloff>:/assets/icons/ui_dark/add.svg</iconset>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QToolButton" name="removeStaticHostBtn">
+          <widget name="dnsAdvancedToggle" class="QToolButton">
            <property name="text">
-            <string/>
+            <string>Advanced Settings</string>
            </property>
-           <property name="icon">
-            <iconset resource="../../../../resources.new.qrc">
-             <normaloff>:/assets/icons/ui_dark/minus.svg</normaloff>:/assets/icons/ui_dark/minus.svg</iconset>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="arrowType">
+            <enum>Qt::RightArrow</enum>
+           </property>
+           <property name="toolButtonStyle">
+            <enum>Qt::ToolButtonTextBesideIcon</enum>
            </property>
           </widget>
          </item>
          <item>
-          <spacer name="horizontalSpacer_4">
+          <spacer name="dnsAdvancedHeaderSpacer">
            <property name="orientation">
             <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>40</width>
-             <height>20</height>
-            </size>
            </property>
           </spacer>
          </item>
         </layout>
        </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tab_3">
-      <attribute name="title">
-       <string>Miscellaneous</string>
-      </attribute>
-      <layout class="QFormLayout" name="formLayout">
-       <item row="0" column="0">
-        <widget class="QLabel" name="label_10">
-         <property name="text">
-          <string>Query Strategy</string>
-         </property>
-        </widget>
-       </item>
-       <item row="0" column="1">
-        <widget class="QComboBox" name="dnsQueryStrategyCB">
-         <item>
-          <property name="text">
-           <string notr="true">UseIP</string>
+       <item>
+        <widget name="dnsAdvancedPanel" class="QWidget">
+         <layout name="dnsAdvancedLayout" class="QFormLayout">
+          <property name="leftMargin">
+           <number>5</number>
           </property>
-         </item>
-         <item>
-          <property name="text">
-           <string notr="true">UseIPv4</string>
+          <property name="topMargin">
+           <number>5</number>
           </property>
-         </item>
-         <item>
-          <property name="text">
-           <string notr="true">UseIPv6</string>
+          <property name="rightMargin">
+           <number>5</number>
           </property>
-         </item>
+          <property name="bottomMargin">
+           <number>5</number>
+          </property>
+          <property name="fieldGrowthPolicy">
+           <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
+          </property>
+          <item row="0" column="0">
+           <widget name="dnsQueryStrategyCBLabel" class="QLabel">
+            <property name="text">
+             <string>IP Version</string>
+            </property>
+            <property name="buddy">
+             <cstring>dnsQueryStrategyCB</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget name="dnsQueryStrategyCB" class="QComboBox" />
+          </item>
+          <item row="1" column="0">
+           <widget name="dnsClientIPTxtLabel" class="QLabel">
+            <property name="text">
+             <string>Client IP</string>
+            </property>
+            <property name="buddy">
+             <cstring>dnsClientIPTxt</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget name="dnsClientIPTxt" class="QLineEdit">
+            <property name="toolTip">
+             <string>Optional subnet hint sent to compatible DNS servers.</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget name="dnsTagTxtLabel" class="QLabel">
+            <property name="text">
+             <string>DNS Routing Tag</string>
+            </property>
+            <property name="buddy">
+             <cstring>dnsTagTxt</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget name="dnsTagTxt" class="QLineEdit">
+            <property name="toolTip">
+             <string>Optional tag for matching DNS queries in Xray routing rules.</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget name="dnsDisableCacheCB" class="QCheckBox">
+            <property name="text">
+             <string>Disable DNS Cache</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget name="dnsDisableFallbackCB" class="QCheckBox">
+            <property name="text">
+             <string>Disable Fallback</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0">
+           <widget name="fakeDNSIPPoolLabel" class="QLabel">
+            <property name="text">
+             <string>FakeDNS IP Pool</string>
+            </property>
+            <property name="buddy">
+             <cstring>fakeDNSIPPool</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="1">
+           <widget name="fakeDNSIPPool" class="QComboBox">
+            <property name="editable">
+             <bool>true</bool>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>145</width>
+              <height>0</height>
+             </size>
+            </property>
+           </widget>
+          </item>
+          <item row="6" column="0">
+           <widget name="fakeDNSIPPoolSizeLabel" class="QLabel">
+            <property name="text">
+             <string>FakeDNS Pool Size</string>
+            </property>
+            <property name="buddy">
+             <cstring>fakeDNSIPPoolSize</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="6" column="1">
+           <widget name="fakeDNSIPPoolSize" class="QSpinBox">
+            <property name="minimum">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <number>999999999</number>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </widget>
        </item>
-       <item row="1" column="0">
-        <widget class="QLabel" name="label_12">
-         <property name="text">
-          <string>Disable Fallback</string>
+       <item>
+        <spacer name="dnsBottomSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
          </property>
-        </widget>
-       </item>
-       <item row="1" column="1">
-        <widget class="QCheckBox" name="dnsDisableFallbackCB">
-         <property name="text">
-          <string>Enabled</string>
-         </property>
-        </widget>
-       </item>
-       <item row="2" column="0">
-        <widget class="QLabel" name="label_8">
-         <property name="text">
-          <string>Fake DNS IP Pool</string>
-         </property>
-        </widget>
-       </item>
-       <item row="2" column="1">
-        <widget class="QComboBox" name="fakeDNSIPPool">
-         <property name="editable">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item row="3" column="0">
-        <widget class="QLabel" name="label_9">
-         <property name="text">
-          <string>Fake DNS Pool Size</string>
-         </property>
-        </widget>
-       </item>
-       <item row="3" column="1">
-        <widget class="QSpinBox" name="fakeDNSIPPoolSize">
-         <property name="minimum">
-          <number>1</number>
-         </property>
-         <property name="maximum">
-          <number>999999999</number>
-         </property>
-        </widget>
+        </spacer>
        </item>
       </layout>
      </widget>
@@ -393,8 +607,4 @@ This entry is ignored by V2Ray core when using DoH servers.</string>
    </item>
   </layout>
  </widget>
- <resources>
-  <include location="../../../../resources.new.qrc"/>
- </resources>
- <connections/>
 </ui>

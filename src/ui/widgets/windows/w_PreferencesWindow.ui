@@ -1827,7 +1827,10 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item>
            <widget class="QCheckBox" name="dnsFreedomCb">
             <property name="text">
-             <string>Use V2Ray DNS for direct connections</string>
+             <string>Use Xray DNS for direct connections</string>
+            </property>
+            <property name="toolTip">
+             <string>Use Xray DNS for domain lookups on the direct outbound.</string>
             </property>
            </widget>
           </item>
@@ -1835,6 +1838,9 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
            <widget class="QCheckBox" name="dnsIntercept">
             <property name="text">
              <string>Intercept DNS</string>
+            </property>
+            <property name="toolTip">
+             <string>Send port 53 requests that arrive through UDP-enabled SOCKS or Dokodemo inbounds to Xray DNS.</string>
             </property>
            </widget>
           </item>
@@ -1984,20 +1990,65 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
        </item>
       </layout>
      </widget>
-     <widget class="QWidget" name="tab">
+     <widget class="QWidget" name="dnsSettingsPage">
       <attribute name="title">
        <string>DNS Settings</string>
       </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout" stretch="0,1">
+      <layout class="QVBoxLayout" name="dnsPageLayout" stretch="0,0,0,1">
+       <property name="spacing">
+        <number>6</number>
+       </property>
        <item>
-        <widget class="QLabel" name="label_21">
+        <widget class="QLabel" name="dnsScopeHeading">
          <property name="text">
-          <string>You can configure default DNS settings for all simple connection config here.</string>
+          <string>Global DNS defaults</string>
          </property>
         </widget>
        </item>
        <item>
-        <layout class="QGridLayout" name="dnsSettingsLayout"/>
+        <widget class="QLabel" name="dnsScopeDescription">
+         <property name="text">
+          <string>Used unless the connection or its group overrides DNS. Changes apply on reconnect.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="dnsConnectionOverride">
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QVBoxLayout" name="dnsSettingsLayout" stretch="0,1">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="dnsRoutingStatusLayout" stretch="1,0">
+           <item>
+            <widget class="QLabel" name="dnsRoutingStatus">
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="dnsConnectionSettingsButton">
+             <property name="text">
+              <string>Connection Settings</string>
+             </property>
+             <property name="autoDefault">
+              <bool>false</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
        </item>
       </layout>
      </widget>
@@ -2005,19 +2056,29 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
       <attribute name="title">
        <string>Advanced Route Settings</string>
       </attribute>
-      <layout class="QGridLayout" name="gridLayout_16" rowstretch="0,1">
-       <item row="1" column="0">
-        <layout class="QGridLayout" name="advRouteSettingsLayout"/>
-       </item>
-       <item row="0" column="0">
-        <widget class="QLabel" name="label_80">
+      <layout class="QVBoxLayout" name="routingPageLayout" stretch="0,0,1">
+       <property name="spacing">
+        <number>6</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="routeScopeHeading">
          <property name="text">
-          <string>You can configure default routing rules for all simple connection config here.</string>
-         </property>
-         <property name="textFormat">
-          <enum>Qt::PlainText</enum>
+          <string>Default routing rules</string>
          </property>
         </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="routeScopeDescription">
+         <property name="text">
+          <string>Custom rules apply to simple connections in proxy-enabled modes. Group routing can override these defaults. Changes apply on reconnect.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QVBoxLayout" name="advRouteSettingsLayout"/>
        </item>
       </layout>
      </widget>
@@ -2025,328 +2086,245 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
       <attribute name="title">
        <string>About</string>
       </attribute>
-      <layout class="QHBoxLayout" name="horizontalLayout_5">
+      <layout class="QVBoxLayout" name="aboutLayout" stretch="0,0,1,0">
+       <property name="spacing">
+        <number>10</number>
+       </property>
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout_5">
-         <item>
-          <widget class="QWidget" name="img" native="true">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Minimum" vsizetype="Minimum">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="minimumSize">
-            <size>
-             <width>256</width>
-             <height>256</height>
-            </size>
-           </property>
-           <property name="styleSheet">
-            <string notr="true">image: url(:/assets/icons/qv2ray.png);</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <spacer name="verticalSpacer_2">
-           <property name="orientation">
-            <enum>Qt::Vertical</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>20</width>
-             <height>40</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QFrame" name="frame_2">
-           <layout class="QVBoxLayout" name="verticalLayout_7">
+        <widget class="QFrame" name="aboutBuildCard">
+         <layout class="QVBoxLayout" name="aboutBuildLayout">
+          <property name="spacing">
+           <number>12</number>
+          </property>
+          <property name="leftMargin">
+           <number>16</number>
+          </property>
+          <property name="topMargin">
+           <number>14</number>
+          </property>
+          <property name="rightMargin">
+           <number>16</number>
+          </property>
+          <property name="bottomMargin">
+           <number>14</number>
+          </property>
+          <item>
+           <layout class="QHBoxLayout" name="aboutHeaderLayout" stretch="0,1,0,0">
+            <property name="spacing">
+             <number>15</number>
+            </property>
             <item>
-             <widget class="QLabel" name="label_43">
-              <property name="text">
-               <string>Config Directory</string>
+             <widget class="QWidget" name="aboutLogo">
+              <property name="minimumSize">
+               <size>
+                <width>56</width>
+                <height>56</height>
+               </size>
+              </property>
+              <property name="maximumSize">
+               <size>
+                <width>56</width>
+                <height>56</height>
+               </size>
+              </property>
+              <property name="styleSheet">
+               <string notr="true">image: url(:/assets/icons/qv2ray.png);</string>
               </property>
              </widget>
             </item>
             <item>
-             <widget class="QLabel" name="configdirLabel">
+             <layout class="QVBoxLayout" name="aboutIdentityLayout">
+              <property name="spacing">
+               <number>2</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="aboutTitle">
+                <property name="font">
+                 <font>
+                  <pointsize>20</pointsize>
+                  <bold>true</bold>
+                 </font>
+                </property>
+                <property name="text">
+                 <string notr="true">Qv2ray-Z</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="qvVersion">
+                <property name="textFormat">
+                 <enum>Qt::PlainText</enum>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="aboutRepositoryLink">
               <property name="text">
-               <string/>
+               <string>&lt;a href="https://github.com/Zhehao-w/Qv2ray-Z"&gt;GitHub&lt;/a&gt;</string>
+              </property>
+              <property name="textFormat">
+               <enum>Qt::RichText</enum>
+              </property>
+              <property name="openExternalLinks">
+               <bool>true</bool>
               </property>
               <property name="textInteractionFlags">
-               <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByKeyboard|Qt::TextSelectableByMouse</set>
+               <set>Qt::LinksAccessibleByMouse|Qt::LinksAccessibleByKeyboard</set>
               </property>
              </widget>
             </item>
             <item>
-             <widget class="QPushButton" name="openConfigDirCB">
+             <widget class="QLabel" name="aboutLicenseLink">
               <property name="text">
-               <string>Open Directory</string>
+               <string notr="true">&lt;a href="https://www.gnu.org/licenses/gpl-3.0.txt"&gt;GPLv3&lt;/a&gt;</string>
+              </property>
+              <property name="textFormat">
+               <enum>Qt::RichText</enum>
+              </property>
+              <property name="openExternalLinks">
+               <bool>true</bool>
+              </property>
+              <property name="textInteractionFlags">
+               <set>Qt::LinksAccessibleByMouse|Qt::LinksAccessibleByKeyboard</set>
               </property>
              </widget>
             </item>
            </layout>
-          </widget>
-         </item>
-        </layout>
+          </item>
+          <item>
+           <layout class="QFormLayout" name="aboutBuildDetails">
+            <property name="horizontalSpacing">
+             <number>16</number>
+            </property>
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <property name="fieldGrowthPolicy">
+             <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
+            </property>
+            <item row="0" column="0">
+             <widget class="QLabel" name="aboutBuildLabel">
+              <property name="text">
+               <string>Build</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QLabel" name="qvBuildInfo">
+              <property name="textFormat">
+               <enum>Qt::PlainText</enum>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="textInteractionFlags">
+               <set>Qt::TextSelectableByMouse</set>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0">
+             <widget class="QLabel" name="aboutBuildIdLabel">
+              <property name="text">
+               <string>Build ID</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="1">
+             <widget class="QLabel" name="qvBuildExInfo">
+              <property name="textFormat">
+               <enum>Qt::PlainText</enum>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="textInteractionFlags">
+               <set>Qt::TextSelectableByMouse</set>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <widget class="QLabel" name="aboutBuildTimeLabel">
+              <property name="text">
+               <string>Built on</string>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="1">
+             <widget class="QLabel" name="qvBuildTime">
+              <property name="textFormat">
+               <enum>Qt::PlainText</enum>
+              </property>
+              <property name="textInteractionFlags">
+               <set>Qt::TextSelectableByMouse</set>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
        </item>
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout_4">
+        <widget class="QLabel" name="aboutCreditsHeading">
+         <property name="text">
+          <string>Credits and License</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QTextBrowser" name="textBrowser"/>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="aboutFooterLayout" stretch="1,0,0">
+         <property name="spacing">
+          <number>8</number>
+         </property>
          <item>
-          <widget class="QLabel" name="label_20">
-           <property name="font">
-            <font>
-             <pointsize>26</pointsize>
-            </font>
+          <layout class="QVBoxLayout" name="aboutConfigLayout">
+           <property name="spacing">
+            <number>2</number>
            </property>
+           <item>
+            <widget class="QLabel" name="aboutConfigHeading">
+             <property name="text">
+              <string>Config Directory</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="configDirectoryPath">
+             <property name="accessibleName">
+              <string>Config Directory</string>
+             </property>
+             <property name="readOnly">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item alignment="Qt::AlignVCenter">
+          <widget class="QPushButton" name="openConfigDirCB">
            <property name="text">
-            <string>Qv2ray-Z</string>
+            <string>Open Directory</string>
            </property>
-           <property name="textFormat">
-            <enum>Qt::PlainText</enum>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout_6">
-           <item>
-            <widget class="QLabel" name="label_24">
-             <property name="font">
-              <font>
-               <pointsize>14</pointsize>
-              </font>
-             </property>
-             <property name="text">
-              <string>Version:</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QLabel" name="qvVersion">
-             <property name="font">
-              <font>
-               <pointsize>14</pointsize>
-              </font>
-             </property>
-             <property name="cursor">
-              <cursorShape>IBeamCursor</cursorShape>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <spacer name="horizontalSpacer">
-             <property name="orientation">
-              <enum>Qt::Horizontal</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-          </layout>
-         </item>
-         <item>
-          <layout class="QGridLayout" name="gridLayout_5" columnstretch="0,0">
-           <item row="1" column="0">
-            <widget class="QLabel" name="label_69">
-             <property name="text">
-              <string>Build Info</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="1">
-            <widget class="QLabel" name="qvBuildInfo">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="1">
-            <widget class="QLabel" name="label_28">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a style=" text-decoration: none; color:#2980b9;" href="https://github.com/Zhehao-w/Qv2ray-Z"&gt;https://github.com/Zhehao-w/Qv2ray-Z&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::RichText</enum>
-             </property>
-             <property name="openExternalLinks">
-              <bool>true</bool>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::TextBrowserInteraction</set>
-             </property>
-            </widget>
-           </item>
-           <item row="4" column="0">
-            <widget class="QLabel" name="label_27">
-             <property name="text">
-              <string>Qv2ray-Z Repository</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="1">
-            <widget class="QLabel" name="label_30">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="font">
-              <font>
-               <pointsize>9</pointsize>
-              </font>
-             </property>
-             <property name="text">
-              <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;GPLv3 (&lt;a style=" text-decoration: none; color:#2980b9;" href="https://www.gnu.org/licenses/gpl-3.0.txt"&gt;https://www.gnu.org/licenses/gpl-3.0.txt&lt;/a&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::RichText</enum>
-             </property>
-             <property name="wordWrap">
-              <bool>false</bool>
-             </property>
-             <property name="openExternalLinks">
-              <bool>true</bool>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::TextBrowserInteraction</set>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0">
-            <widget class="QLabel" name="label_70">
-             <property name="text">
-              <string>Extra Build Info</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="0">
-            <widget class="QLabel" name="label_26">
-             <property name="text">
-              <string>Built Time</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="0">
-            <widget class="QLabel" name="label_56">
-             <property name="text">
-              <string>Plugin Interface</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="1">
-            <widget class="QLabel" name="qvPluginInterfaceVersionLabel">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="1">
-            <widget class="QLabel" name="qvBuildExInfo">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="1">
-            <widget class="QLabel" name="qvBuildTime">
-             <property name="text">
-              <string/>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-             <property name="textInteractionFlags">
-              <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
-             </property>
-            </widget>
-           </item>
-           <item row="5" column="0">
-            <widget class="QLabel" name="label_29">
-             <property name="text">
-              <string>License</string>
-             </property>
-             <property name="textFormat">
-              <enum>Qt::PlainText</enum>
-             </property>
-            </widget>
-           </item>
-          </layout>
-         </item>
-         <item>
-          <widget class="QTextBrowser" name="textBrowser">
-           <property name="lineWrapMode">
-            <enum>QTextEdit::WidgetWidth</enum>
-           </property>
-           <property name="readOnly">
-            <bool>true</bool>
-           </property>
-           <property name="placeholderText">
-            <string notr="true"/>
+           <property name="autoDefault">
+            <bool>false</bool>
            </property>
           </widget>
          </item>
-         <item>
+         <item alignment="Qt::AlignVCenter">
           <widget class="QPushButton" name="aboutQt">
-           <property name="minimumSize">
-            <size>
-             <width>206</width>
-             <height>0</height>
-            </size>
-           </property>
            <property name="text">
             <string>About Qt</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
            </property>
           </widget>
          </item>
@@ -2451,8 +2429,11 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
   <tabstop>fpUseAuthCB</tabstop>
   <tabstop>fpUsernameTx</tabstop>
   <tabstop>fpPasswordTx</tabstop>
-  <tabstop>openConfigDirCB</tabstop>
+  <tabstop>aboutRepositoryLink</tabstop>
+  <tabstop>aboutLicenseLink</tabstop>
   <tabstop>textBrowser</tabstop>
+  <tabstop>configDirectoryPath</tabstop>
+  <tabstop>openConfigDirCB</tabstop>
   <tabstop>aboutQt</tabstop>
  </tabstops>
  <resources/>
