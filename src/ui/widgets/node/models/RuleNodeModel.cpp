@@ -5,12 +5,12 @@
 
 #define QV_MODULE_NAME "Node::RuleNodeModel"
 
-RuleNodeModel::RuleNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher, std::shared_ptr<node_data_t> data) : NodeDataModel()
+RuleNodeModel::RuleNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher, std::shared_ptr<node_data_t> data) : NodeDelegateModel()
 {
     dataptr = data;
     dispatcher = _dispatcher;
     widget = new QvNodeRuleWidget(dispatcher);
-    connect(widget, &QvNodeWidget::OnSizeUpdated, this, &NodeDataModel::embeddedWidgetSizeUpdated);
+    connect(widget, &QvNodeWidget::OnSizeUpdated, this, &NodeDelegateModel::requestNodeUpdate);
     ((QvNodeRuleWidget *) widget)->setValue(data);
     widget->setWindowFlags(Qt::FramelessWindowHint);
     widget->setAttribute(Qt::WA_TranslucentBackground);
@@ -32,21 +32,19 @@ RuleNodeModel::RuleNodeModel(std::shared_ptr<NodeDispatcher> _dispatcher, std::s
                 dataptr->balancerTag = newTag;
         }
     };
-    connect(dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, renameFunc);
+    connect(dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, this, renameFunc);
 }
 
-void RuleNodeModel::inputConnectionCreated(const QtNodes::Connection &){};
-void RuleNodeModel::inputConnectionDeleted(const QtNodes::Connection &c)
+void RuleNodeModel::inputConnectionCreated(const QtNodes::ConnectionId &){};
+void RuleNodeModel::inputConnectionDeleted(const QtNodes::ConnectionId &c)
 {
     if (dispatcher->IsNodeConstructing())
         return;
-    const auto &inNodeData = convert_nodedata<InboundNodeData>(c.getNode(PortType::Out));
-    const auto inboundTag = getTag(*inNodeData->GetData());
-    dataptr->inboundTag.removeAll(inboundTag);
+    dataptr->inboundTag.removeAll(dispatcher->InboundTagForNode(c.outNodeId));
 }
 
-void RuleNodeModel::outputConnectionCreated(const QtNodes::Connection &){};
-void RuleNodeModel::outputConnectionDeleted(const QtNodes::Connection &)
+void RuleNodeModel::outputConnectionCreated(const QtNodes::ConnectionId &){};
+void RuleNodeModel::outputConnectionDeleted(const QtNodes::ConnectionId &)
 {
     if (dispatcher->IsNodeConstructing())
         return;
@@ -54,23 +52,13 @@ void RuleNodeModel::outputConnectionDeleted(const QtNodes::Connection &)
     dataptr->outboundTag.clear();
 }
 
-void RuleNodeModel::setInData(std::vector<std::shared_ptr<NodeData>> indata, PortIndex)
+void RuleNodeModel::setInData(std::shared_ptr<NodeData> data, PortIndex)
 {
-    if (dispatcher->IsNodeConstructing())
+    if (dispatcher->IsNodeConstructing() || !data)
         return;
-    dataptr->inboundTag.clear();
-    for (const auto d : indata)
-    {
-        if (!d)
-        {
-            LOG("Invalid inbound nodedata to rule.");
-            continue;
-        }
-        const auto inboundTag = getTag(*static_cast<InboundNodeData *>(d.get())->GetData());
-        dataptr->inboundTag.push_back(inboundTag);
-        DEBUG("Connecting inbound:", inboundTag, "to", dataptr->QV2RAY_RULE_TAG);
-    }
+    const auto tag = getTag(*static_cast<InboundNodeData *>(data.get())->GetData());
+    if (!dataptr->inboundTag.contains(tag))
+        dataptr->inboundTag.append(tag);
 }
 
-void RuleNodeModel::onNodeHoverEnter(){};
-void RuleNodeModel::onNodeHoverLeave(){};
+void RuleNodeModel::onNodeHoverEnter() {}

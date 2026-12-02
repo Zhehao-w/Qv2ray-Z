@@ -1,6 +1,6 @@
 #include "components/plugins/QvPluginHost.hpp"
 #include "Common.hpp"
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 #include "core/connection/TlsPinCompatibility.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
 #include "utils/QvHelpers.hpp"

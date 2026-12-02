@@ -33,9 +33,9 @@ namespace Qv2ray::components::latency
 
     void LatencyTestThread::run()
     {
-        loop = uvw::Loop::create();
-        stopTimer = loop->resource<uvw::TimerHandle>();
-        stopTimer->on<uvw::TimerEvent>([this](auto &, auto &handle) {
+        loop = uvw::loop::create();
+        stopTimer = loop->resource<uvw::timer_handle>();
+        stopTimer->on<uvw::timer_event>([this](auto &, auto &handle) {
             if (shouldStop())
             {
                 {
@@ -56,9 +56,6 @@ namespace Qv2ray::components::latency
                 {
                     handle.stop();
                     handle.close();
-                    loop->clear();
-                    loop->close();
-                    loop->stop();
                 }
                 return;
             }
@@ -106,8 +103,11 @@ namespace Qv2ray::components::latency
                 }
             }
         });
-        stopTimer->start(uvw::TimerHandle::Time{ 500 }, uvw::TimerHandle::Time{ 500 });
+        stopTimer->start(uvw::timer_handle::time{ 500 }, uvw::timer_handle::time{ 500 });
         loop->run();
+        stopTimer.reset();
+        loop->close();
+        loop.reset();
     }
 
     void LatencyTestThread::pushRequest(const QList<ConnectionId> &ids, int totalTestCount, Qv2rayLatencyTestingMethod method)

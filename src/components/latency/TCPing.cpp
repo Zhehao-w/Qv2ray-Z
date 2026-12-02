@@ -2,22 +2,24 @@
 
 #include "uvw.hpp"
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
+
 #define QV_MODULE_NAME "TCPingWorker"
 
 namespace Qv2ray::components::latency::tcping
 {
     constexpr int conn_timeout_sec = 5;
 
-    int getSocket(int af, int socktype, int proto)
+    uv_os_sock_t getSocket(int af)
     {
-        uv_os_sock_t fd;
+        const auto fd = socket(af, SOCK_STREAM, IPPROTO_TCP);
 #ifndef INVALID_SOCKET
 #define INVALID_SOCKET -1
 #endif
-        if ((fd = socket(af, socktype, proto)) == INVALID_SOCKET)
-        {
-            return 0;
-        }
+        if (fd == INVALID_SOCKET)
+            return fd;
 
         // Set TCP connection timeout per-socket level.
         // See [https://github.com/libuv/help/issues/54] for details.
@@ -30,7 +32,7 @@ namespace Qv2ray::components::latency::tcping
         uint32_t conn_timeout_ms = conn_timeout_sec * 1000;
         setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, (char *) &conn_timeout_ms, sizeof(conn_timeout_ms));
 #endif
-        return (int) fd;
+        return fd;
     }
 
     void TCPing::start()
@@ -39,13 +41,7 @@ namespace Qv2ray::components::latency::tcping
         data.failedCount = 0;
         data.worst = 0;
         data.avg = 0;
-        af = isAddr();
-        if (af == -1)
-        {
-            getAddrHandle = loop->resource<uvw::GetAddrInfoReq>();
-            sprintf(digitBuffer, "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
     TCPing::~TCPing()
     {
@@ -63,31 +59,56 @@ namespace Qv2ray::components::latency::tcping
     }
     void TCPing::ping()
     {
-        for (; data.totalCount < req.totalCount; ++data.totalCount)
+        const auto onError = [this, self = shared_from_this()](int error) {
+            const uvw::error_event event(error);
+            LOG("error connecting to host: " + req.host + ":" + QSTRN(req.port) + " " + event.what());
+            ++data.failedCount;
+            data.errorMessage = event.what();
+            notifyTestHost();
+        };
+        for (; data.totalCount < req.totalCount;)
         {
-            auto tcpClient = loop->resource<uvw::TCPHandle>();
-            tcpClient->open(getSocket(af, SOCK_STREAM, IPPROTO_TCP));
-            tcpClient->once<uvw::ErrorEvent>([ptr = shared_from_this(), this](const uvw::ErrorEvent &e, uvw::TCPHandle &h) {
-                LOG("error connecting to host: " + req.host + ":" + QSTRN(req.port) + " " + e.what());
-                data.failedCount += 1;
-                data.errorMessage = e.what();
-                notifyTestHost();
-                h.clear();
-                h.close();
+            ++data.totalCount;
+            const auto fd = getSocket(af);
+            if (fd == INVALID_SOCKET)
+            {
+#ifdef Q_OS_WIN
+                onError(uvw::error_event::translate(WSAGetLastError()));
+#else
+                onError(uvw::error_event::translate(errno));
+#endif
+                continue;
+            }
+            auto tcpClient = loop->resource<uvw::tcp_handle>();
+            if (const int error = tcpClient->open(uvw::os_socket_handle{ fd }); error != 0)
+            {
+#ifdef Q_OS_WIN
+                closesocket(fd);
+#else
+                close(fd);
+#endif
+                tcpClient->close();
+                onError(error);
+                continue;
+            }
+            tcpClient->on<uvw::error_event>([onError](const auto &event, auto &handle) {
+                onError(event.code());
+                handle.close();
             });
-            tcpClient->once<uvw::ConnectEvent>([ptr = shared_from_this(), start = system_clock::now(), this](auto &, auto &h) {
+            tcpClient->on<uvw::connect_event>([self = shared_from_this(), start = std::chrono::steady_clock::now(), this](auto &, auto &handle) {
                 ++successCount;
-                system_clock::time_point end = system_clock::now();
-                auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-                long ms = milliseconds.count();
+                const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
                 data.avg += ms;
                 data.worst = std::max(data.worst, ms);
                 data.best = std::min(data.best, ms);
                 notifyTestHost();
-                h.clear();
-                h.close();
+                handle.close();
             });
-            tcpClient->connect(reinterpret_cast<const sockaddr &>(storage));
+            if (const int error = tcpClient->connect(reinterpret_cast<const sockaddr &>(storage)); error != 0)
+            {
+                tcpClient->close();
+                onError(error);
+            }
         }
     }
 } // namespace Qv2ray::components::latency::tcping

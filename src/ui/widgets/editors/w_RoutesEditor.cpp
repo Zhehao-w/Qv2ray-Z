@@ -18,19 +18,12 @@
 #include "w_JsonEditor.hpp"
 #include "w_OutboundEditor.hpp"
 
-#include <nodes/ConnectionStyle>
-#include <nodes/FlowScene>
-#include <nodes/FlowView>
-#include <nodes/FlowViewStyle>
-#include <nodes/Node>
-
-#ifdef QT_DEBUG
-#include "nodes/../../src/ConnectionPainter.hpp"
-#endif
+#include <QtNodes/ConnectionStyle>
+#include <QtNodes/GraphicsViewStyle>
+#include <QtNodes/NodeStyle>
 
 #define QV_MODULE_NAME "RouteEditor"
 
-using namespace QtNodes;
 using namespace Qv2ray::core::connection::routing_json;
 using namespace Qv2ray::ui::nodemodels;
 
@@ -44,7 +37,7 @@ namespace
                                     "FontColorFaded": [100, 100, 100],"ConnectionPointColor": "white","PenWidth": 2.0,"HoveredPenWidth": 2.5,
                                     "ConnectionPointDiameter": 10.0,"Opacity": 1.0}})";
     constexpr auto LightViewStyle =
-        R"({"FlowViewStyle": {"BackgroundColor": [255, 255, 240],"FineGridColor": [245, 245, 230],"CoarseGridColor": [235, 235, 220]}})";
+        R"({"GraphicsViewStyle": {"BackgroundColor": [255, 255, 240],"FineGridColor": [245, 245, 230],"CoarseGridColor": [235, 235, 220]}})";
     constexpr auto LightConnectionStyle = R"({"ConnectionStyle": {"ConstructionColor": "gray","NormalColor": "black","SelectedColor": "gray",
                                           "SelectedHaloColor": "deepskyblue","HoveredColor": "deepskyblue","LineWidth": 3.0,"ConstructionLineWidth": 2.0,
                                           "PointDiameter": 10.0,"UseDataDefinedColors": false}})";
@@ -64,8 +57,8 @@ void RouteEditor::updateColorScheme()
     addInboundBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
     addOutboundBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
     QtNodes::NodeStyle::setNodeStyle(LightNodeStyle);
-    QtNodes::FlowViewStyle::setStyle(LightViewStyle);
-    ConnectionStyle::setConnectionStyle(LightConnectionStyle);
+    QtNodes::GraphicsViewStyle::setStyle(LightViewStyle);
+    QtNodes::ConnectionStyle::setConnectionStyle(LightConnectionStyle);
 }
 
 RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(parent), root(connection), original(connection)
@@ -145,10 +138,6 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
         importGroupBtn->addItem(GetDisplayName(group), group.toString());
     }
 
-#ifndef QT_DEBUG
-    debugPainterCB->setVisible(false);
-#endif
-
     isLoading = false;
 }
 
@@ -160,13 +149,13 @@ void RouteEditor::OnDispatcherInboundOutboundHovered(const QString &tag, const P
     protocolLabel->setText(info.protocol);
 }
 
-void RouteEditor::OnDispatcherOutboundCreated(std::shared_ptr<OutboundObjectMeta> out, QtNodes::Node &)
+void RouteEditor::OnDispatcherOutboundCreated(std::shared_ptr<OutboundObjectMeta> out, QtNodes::NodeId)
 {
     if (out->metaType != METAOUTBOUND_BALANCER)
         defaultOutboundCombo->addItem(out->getDisplayName());
 }
 
-void RouteEditor::OnDispatcherRuleCreated(std::shared_ptr<RuleObject> rule, QtNodes::Node &)
+void RouteEditor::OnDispatcherRuleCreated(std::shared_ptr<RuleObject> rule, QtNodes::NodeId)
 {
     ruleListWidget->addItem(rule->QV2RAY_RULE_TAG);
 }
@@ -535,15 +524,6 @@ void RouteEditor::on_addChainBtn_clicked()
 {
     auto _ = nodeDispatcher->CreateOutbound(make_chained_outbound({}, "Chained Outbound"));
     Q_UNUSED(_)
-}
-
-void RouteEditor::on_debugPainterCB_clicked(bool checked)
-{
-#ifdef QT_DEBUG
-    QtNodes::ConnectionPainter::IsDebuggingEnabled = checked;
-    ruleWidget->getScene()->update();
-    chainWidget->getScene()->update();
-#endif
 }
 
 void RouteEditor::on_importOutboundBtn_clicked()

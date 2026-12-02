@@ -2,7 +2,9 @@
 #include "base/Qv2rayBase.hpp"
 #include "base/models/QvComplexConfigModels.hpp"
 
-#include <nodes/FlowScene>
+#include <QtNodes/Definitions>
+
+class ConfigGraphScene;
 
 class NodeDispatcher
     : public QObject
@@ -21,12 +23,7 @@ class NodeDispatcher
 
     explicit NodeDispatcher(QObject *parent = nullptr);
     ~NodeDispatcher();
-    void InitializeScenes(QtNodes::FlowScene *rule, QtNodes::FlowScene *chain)
-    {
-        ruleScene = rule;
-        chainScene = chain;
-        connect(ruleScene, &QtNodes::FlowScene::nodeDeleted, this, &NodeDispatcher::OnNodeDeleted);
-    }
+    void InitializeScenes(ConfigGraphScene *rule, ConfigGraphScene *chain);
 
   public:
     FullConfig GetData() const;
@@ -86,7 +83,8 @@ class NodeDispatcher
     }
 
   public:
-    void OnNodeDeleted(const QtNodes::Node &node);
+    QString InboundTagForNode(QtNodes::NodeId id) const { return inboundNodes.key(id); }
+    void OnNodeDeleted(QtNodes::NodeId nodeId);
 
     template<ComplexTagNodeMode t>
     inline bool RenameTag(const QString originalTag, const QString newTag)
@@ -130,17 +128,17 @@ class NodeDispatcher
   signals:
     void OnFullConfigLoadCompleted();
     void RequestEditChain(const QString &id);
-    void OnInboundCreated(std::shared_ptr<INBOUND>, QtNodes::Node &);
+    void OnInboundCreated(std::shared_ptr<INBOUND>, QtNodes::NodeId);
     //
-    void OnOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::Node &);
+    void OnOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::NodeId);
     void OnOutboundDeleted(const OutboundObjectMeta &);
     //
-    void OnRuleCreated(std::shared_ptr<RuleObject>, QtNodes::Node &);
+    void OnRuleCreated(std::shared_ptr<RuleObject>, QtNodes::NodeId);
     void OnRuleDeleted(const RuleObject &);
     //
     void OnChainedCreated(std::shared_ptr<OutboundObjectMeta>);
     void OnChainedDeleted(const OutboundObjectMeta &);
-    void OnChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::Node &);
+    void OnChainedOutboundCreated(std::shared_ptr<OutboundObjectMeta>, QtNodes::NodeId);
     void OnChainedOutboundDeleted(const OutboundObjectMeta &);
     //
     void OnObjectTagChanged(ComplexTagNodeMode, const QString originalTag, const QString newTag);
@@ -150,14 +148,14 @@ class NodeDispatcher
 
   private:
     QString defaultOutbound;
-    QMap<QString, QUuid> inboundNodes;
-    QMap<QString, QUuid> outboundNodes;
-    QMap<QString, QUuid> ruleNodes;
+    QMap<QString, QtNodes::NodeId> inboundNodes;
+    QMap<QString, QtNodes::NodeId> outboundNodes;
+    QMap<QString, QtNodes::NodeId> ruleNodes;
     //
-    QtNodes::FlowScene *ruleScene;
-    QtNodes::FlowScene *chainScene;
+    ConfigGraphScene *ruleScene;
+    ConfigGraphScene *chainScene;
     //
-    bool isOperationLocked;
+    bool isOperationLocked = false;
     QMap<QString, std::shared_ptr<INBOUND>> inbounds;
     QMap<QString, std::shared_ptr<RuleObject>> rules;
     QMap<QString, std::shared_ptr<OutboundObjectMeta>> outbounds;

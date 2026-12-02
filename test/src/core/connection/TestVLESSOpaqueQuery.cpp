@@ -9,7 +9,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("Unknown VLESS query items survive canonical import and export")
 {

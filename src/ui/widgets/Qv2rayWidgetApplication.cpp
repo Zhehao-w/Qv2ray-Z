@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QDesktopServices>
 #include <QMessageBox>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -54,8 +55,13 @@ void Qv2rayWidgetApplication::onMessageReceived(quint32 clientId, QByteArray _ms
         {
             case Qv2rayStartupArguments::EXIT:
             {
-                SetExitReason(EXIT_NORMAL);
-                quit();
+                // Let SingleApplication flush its acknowledgement before the
+                // primary shuts down the local socket.
+                constexpr int acknowledgementGraceMs = 25;
+                QTimer::singleShot(acknowledgementGraceMs, this, [this] {
+                    SetExitReason(EXIT_NORMAL);
+                    quit();
+                });
                 break;
             }
             case Qv2rayStartupArguments::NORMAL:

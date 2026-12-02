@@ -47,7 +47,7 @@ The release package includes:
 - `geoip-only-cn-private.dat`
 - `release-manifest.json` with source, Xray, Geo, Qt, and toolchain metadata
 
-When upgrading from 3.x, exit Qv2ray-Z and extract the new ZIP into a fresh directory. Copy your existing `config/` directory if you use a portable profile. Keep a copy of the profile for rollback. On a machine without the current Visual C++ x64 runtime, install the Visual C++ Redistributable before launching.
+Before upgrading, exit the previous Qv2ray-Z instance and extract the new ZIP into a fresh directory. Version 4.1.0 uses an updated protocol for commands between instances. Copy your existing `config/` directory if you use a portable profile. Keep a copy of the profile for rollback. On a machine without the current Visual C++ x64 runtime, install the Visual C++ Redistributable before launching.
 
 The bundled Xray binary and assets are ready for normal use. Advanced users can still point Qv2ray-Z at custom core or asset paths from Preferences when needed.
 
@@ -182,7 +182,7 @@ The tray **Bypass CN Mainland** action and the Preferences checkbox use the same
 
 Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
 
-The SDK and toolset pins are in `.github/release-dependencies.json`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
+The SDK and toolset pins are in `.github/release-dependencies.json`. Windows packages use OpenSSL 3.5 LTS from the SHA-512-pinned port in `.github/vcpkg-ports/openssl`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 
 Dependency changes on `dev` warm the shared Windows cache for future PRs and release tags. A tag can use the cache once that build has saved it.
 

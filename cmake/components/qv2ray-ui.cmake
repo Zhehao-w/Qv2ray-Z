@@ -1,10 +1,7 @@
 set(QV2RAY_UI_COMMON_BASEDIR ${CMAKE_SOURCE_DIR}/src/ui/common)
-add_definitions(-DQAPPLICATION_CLASS=QApplication)
 
 set(QV2RAY_UI_COMMON_SOURCES
     # Common Utils
-    ${QV2RAY_UI_COMMON_BASEDIR}/QRCodeHelper.cpp
-    ${QV2RAY_UI_COMMON_BASEDIR}/QRCodeHelper.hpp
     ${QV2RAY_UI_COMMON_BASEDIR}/autolaunch/QvAutoLaunch.hpp
     ${QV2RAY_UI_COMMON_BASEDIR}/autolaunch/QvAutoLaunch.cpp
     ${QV2RAY_UI_COMMON_BASEDIR}/LogHighlighter.hpp

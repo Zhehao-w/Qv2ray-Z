@@ -22,6 +22,7 @@ namespace Qv2ray
         EXIT_SECONDARY_INSTANCE = EXIT_NORMAL,
         EXIT_INITIALIZATION_FAILED = -1,
         EXIT_PRECONDITION_FAILED = -2,
+        EXIT_SECONDARY_COMMAND_FAILED = -3,
     };
 
     struct Qv2rayStartupArguments
@@ -35,9 +36,7 @@ namespace Qv2ray
             DISCONNECT = 4
         };
         QList<Argument> arguments;
-        // Legacy wire metadata is still sent so a newer secondary instance can
-        // safely hand commands to an older primary. Maintained Qv2ray-Z does not
-        // consume these fields for updater behavior.
+        // Keep the legacy metadata in the startup message schema.
         QString version;
         int buildVersion = 0;
         QString data;

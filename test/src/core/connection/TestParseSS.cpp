@@ -1,7 +1,7 @@
 #include "base/QvJsonIO.hpp"
 #include "Common.hpp"
 #include "src/core/connection/Serialization.hpp"
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 using namespace Qv2ray::core::connection::serialization;
 
 SCENARIO("Test Parse Shadowsocks url", "[ParseSSUrl]")

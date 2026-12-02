@@ -13,7 +13,7 @@
 
 #include <optional>
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 using Qv2ray::common::JsonObjectFileStatus;
 using namespace Qv2ray::core::handler::data_safety;

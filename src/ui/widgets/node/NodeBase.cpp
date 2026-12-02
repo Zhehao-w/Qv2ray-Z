@@ -1,15 +1,15 @@
 #include "NodeBase.hpp"
-std::shared_ptr<NodeDataType> InboundNodeModel::dataType(PortType, PortIndex) const
+NodeDataType InboundNodeModel::dataType(PortType, PortIndex) const
 {
     return NODE_TYPE_INBOUND;
 }
 
-std::shared_ptr<NodeDataType> OutboundNodeModel::dataType(PortType, PortIndex) const
+NodeDataType OutboundNodeModel::dataType(PortType, PortIndex) const
 {
     return NODE_TYPE_OUTBOUND;
 }
 
-std::shared_ptr<NodeDataType> RuleNodeModel::dataType(PortType portType, PortIndex) const
+NodeDataType RuleNodeModel::dataType(PortType portType, PortIndex) const
 {
     switch (portType)
     {
@@ -19,7 +19,7 @@ std::shared_ptr<NodeDataType> RuleNodeModel::dataType(PortType portType, PortInd
     }
 }
 
-std::shared_ptr<NodeDataType> ChainOutboundNodeModel::dataType(PortType, PortIndex) const
+NodeDataType ChainOutboundNodeModel::dataType(PortType, PortIndex) const
 {
     return NODE_TYPE_CHAINED_OUTBOUND;
 }
@@ -71,64 +71,22 @@ std::shared_ptr<NodeData> ChainOutboundNodeModel::outData(PortIndex)
 //
 // *******************************************************************************************
 //
-// Forwards all data to std::vector-based override function.
-void InboundNodeModel::setInData(std::shared_ptr<NodeData> nodeData, PortIndex port)
+ConnectionPolicy InboundNodeModel::portConnectionPolicy(PortType port, PortIndex) const
 {
-    setInData(std::vector{ nodeData }, port);
-}
-void OutboundNodeModel::setInData(std::shared_ptr<NodeData> nodeData, PortIndex port)
-{
-    setInData(std::vector{ nodeData }, port);
-}
-void RuleNodeModel::setInData(std::shared_ptr<NodeData> nodeData, PortIndex port)
-{
-    setInData(std::vector{ nodeData }, port);
-}
-void ChainOutboundNodeModel::setInData(std::shared_ptr<NodeData> nodeData, PortIndex port)
-{
-    setInData(std::vector{ nodeData }, port);
+    return port == PortType::Out ? ConnectionPolicy::Many : ConnectionPolicy::One;
 }
 
-//
-// *******************************************************************************************
-//
-
-QtNodes::NodeDataModel::ConnectionPolicy InboundNodeModel::portInConnectionPolicy(PortIndex) const
+ConnectionPolicy OutboundNodeModel::portConnectionPolicy(PortType port, PortIndex) const
 {
-    // No port
-    return NodeDataModel::ConnectionPolicy::One;
-}
-QtNodes::NodeDataModel::ConnectionPolicy OutboundNodeModel::portInConnectionPolicy(PortIndex) const
-{
-    return NodeDataModel::ConnectionPolicy::Many;
-}
-QtNodes::NodeDataModel::ConnectionPolicy RuleNodeModel::portInConnectionPolicy(PortIndex) const
-{
-    return NodeDataModel::ConnectionPolicy::Many;
-}
-QtNodes::NodeDataModel::ConnectionPolicy ChainOutboundNodeModel::portInConnectionPolicy(PortIndex) const
-{
-    return NodeDataModel::ConnectionPolicy::One;
+    return port == PortType::In ? ConnectionPolicy::Many : ConnectionPolicy::One;
 }
 
-//
-// *******************************************************************************************
-//
+ConnectionPolicy RuleNodeModel::portConnectionPolicy(PortType port, PortIndex) const
+{
+    return port == PortType::In ? ConnectionPolicy::Many : ConnectionPolicy::One;
+}
 
-QtNodes::NodeDataModel::ConnectionPolicy InboundNodeModel::portOutConnectionPolicy(PortIndex) const
+ConnectionPolicy ChainOutboundNodeModel::portConnectionPolicy(PortType, PortIndex) const
 {
-    return NodeDataModel::ConnectionPolicy::Many;
-}
-QtNodes::NodeDataModel::ConnectionPolicy OutboundNodeModel::portOutConnectionPolicy(PortIndex) const
-{
-    // No port
-    return NodeDataModel::ConnectionPolicy::One;
-}
-QtNodes::NodeDataModel::ConnectionPolicy RuleNodeModel::portOutConnectionPolicy(PortIndex) const
-{
-    return NodeDataModel::ConnectionPolicy::One;
-}
-QtNodes::NodeDataModel::ConnectionPolicy ChainOutboundNodeModel::portOutConnectionPolicy(PortIndex) const
-{
-    return NodeDataModel::ConnectionPolicy::One;
+    return ConnectionPolicy::One;
 }

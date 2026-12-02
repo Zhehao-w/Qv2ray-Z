@@ -1,11 +1,14 @@
 #include "components/plugins/QvPluginHost.hpp"
 #include "CatchRunner.hpp"
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "core/handler/ConfigHandler.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
+#include "ui/widgets/node/ConfigGraph.hpp"
+#include "ui/widgets/node/NodeBase.hpp"
 #include "ui/widgets/styles/StyleManager.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
@@ -139,6 +142,15 @@ namespace
         return widget;
     }
 
+    ConfigGraphModel &Graph(RouteEditor &editor, const char *page)
+    {
+        auto *view = Child<QWidget>(editor, page)->findChild<QGraphicsView *>();
+        REQUIRE(view);
+        auto *scene = dynamic_cast<ConfigGraphScene *>(view->scene());
+        REQUIRE(scene);
+        return scene->model();
+    }
+
     void EditLine(QLineEdit *line, const QString &text)
     {
         line->setText(text);
@@ -205,6 +217,78 @@ TEST_CASE("Routing dialog saves the selected balancer strategy")
     REQUIRE(saved.size() == 1);
     REQUIRE(saved.first().toObject().value("strategy") == expectedStrategy);
     REQUIRE(application->warnings == 0);
+}
+
+TEST_CASE("Editing QtNodes edges preserves unrelated routing rule fields")
+{
+    Fixture fixture;
+    auto root = ComplexRoot();
+    root["inbounds"] = QJsonArray{ QJsonObject{ { "tag", "local-a" }, { "protocol", "socks" } },
+                                    QJsonObject{ { "tag", "local-b" }, { "protocol", "http" } } };
+    auto routing = root.value("routing").toObject();
+    auto rule = routing.value("rules").toArray().first().toObject();
+    rule["inboundTag"] = QJsonArray{ "local-a", "local-b" };
+    rule["futureRule"] = true;
+    routing["rules"] = QJsonArray{ rule };
+    root["routing"] = routing;
+    RouteEditor editor(root);
+    auto &graph = Graph(editor, "ruleEditorUIWidget");
+
+    std::optional<QtNodes::ConnectionId> remove;
+    for (const auto &edge : graph.Connections())
+    {
+        const auto *inbound = graph.delegateModel<InboundNodeModel>(edge.outNodeId);
+        if (inbound && inbound->getData()->value("tag").toString() == "local-b")
+            remove = edge;
+    }
+    REQUIRE(remove);
+    REQUIRE(graph.deleteConnection(*remove));
+    REQUIRE(graph.connectionPossible(*remove));
+    graph.addConnection(*remove);
+    REQUIRE(graph.deleteConnection(*remove));
+
+    const auto saved = Accept(editor).value("routing").toObject().value("rules").toArray().first().toObject();
+    const auto expectedInbounds = QJsonArray{ "local-a" };
+    CHECK(saved.value("inboundTag") == expectedInbounds);
+    CHECK(saved.value("outboundTag") == "direct");
+    CHECK(saved.value("futureRule").toBool());
+}
+
+TEST_CASE("QtNodes chain editor saves edge changes in existing outbound metadata")
+{
+    Fixture fixture;
+    auto root = ComplexRoot();
+    const auto chain = make_chained_outbound({ "direct", "second", "third" }, "chain");
+    auto outbounds = root.value("outbounds").toArray();
+    outbounds.append(QJsonObject{ { "tag", "second" }, { "protocol", "freedom" } });
+    outbounds.append(QJsonObject{ { "tag", "third" }, { "protocol", "freedom" } });
+    outbounds.append(QJsonObject{ { META_OUTBOUND_KEY_NAME, chain.toJson() } });
+    root["outbounds"] = outbounds;
+    RouteEditor editor(root);
+    auto &graph = Graph(editor, "chainEditorUIWidget");
+    REQUIRE(graph.Connections().size() == 2);
+    std::optional<QtNodes::ConnectionId> tail;
+    for (const auto &edge : graph.Connections())
+    {
+        const auto *outbound = graph.delegateModel<ChainOutboundNodeModel>(edge.inNodeId);
+        if (outbound && outbound->getData()->getDisplayName() == "third")
+            tail = edge;
+    }
+    REQUIRE(tail);
+    REQUIRE(graph.deleteConnection(*tail));
+
+    const auto saved = Accept(editor).value("outbounds").toArray();
+    bool found = false;
+    for (const auto &item : saved)
+    {
+        const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(item.toObject()));
+        if (meta.metaType != METAOUTBOUND_CHAIN)
+            continue;
+        found = true;
+        const QStringList expected{ "direct", "second" };
+        CHECK(meta.outboundTags == expected);
+    }
+    REQUIRE(found);
 }
 
 TEST_CASE("Route DNS edits patch managed fields without flattening opaque server or host values")

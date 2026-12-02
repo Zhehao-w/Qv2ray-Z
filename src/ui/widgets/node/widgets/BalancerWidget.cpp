@@ -44,7 +44,7 @@ void BalancerWidget::on_balancerAddBtn_clicked()
     }
 }
 
-void BalancerWidget::OutboundCreated(std::shared_ptr<OutboundObjectMeta> data, QtNodes::Node &)
+void BalancerWidget::OutboundCreated(std::shared_ptr<OutboundObjectMeta> data, QtNodes::NodeId)
 {
     if (data->metaType != METAOUTBOUND_BALANCER)
         balancerSelectionCombo->addItem(data->getDisplayName());

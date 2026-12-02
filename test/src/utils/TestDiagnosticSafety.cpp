@@ -5,7 +5,7 @@
 
 #include <csignal>
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 using namespace Qv2ray::common::diagnostics;
 using Qv2ray::base::config::Qv2rayConfigObject;

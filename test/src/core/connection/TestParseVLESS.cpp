@@ -4,7 +4,7 @@
 #include "src/core/connection/Serialization.hpp"
 
 #include <QUrlQuery>
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("Test VLESS URL Parsing")
 {

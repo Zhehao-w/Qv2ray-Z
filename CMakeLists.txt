@@ -178,7 +178,6 @@ endif()
 
 add_library(qv2ray_baselib STATIC
     ${QV2RAY_BASE_SOURCES}
-    ${SINGLEAPPLICATION_SOURCES}
     ${QVPLUGIN_INTERFACE_HEADERS}
     ${QV2RAY_PROTO_SOURCES}
     )
@@ -188,14 +187,13 @@ target_link_libraries(qv2ray_baselib
     ${QV2RAY_BACKEND_LIBRARY}
     UVW_LIB
     CURL::libcurl
-    ${SINGLEAPPLICATION_LIBRARY}
+    SingleApplication
     Threads::Threads
     )
 
 target_include_directories(qv2ray_baselib PUBLIC
     ${CMAKE_BINARY_DIR}
     ${QV2RAY_BASEDIR_COMPONENTS}
-    ${SINGLEAPPLICATION_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/QJsonStruct
@@ -214,7 +212,6 @@ include(src/plugins/subscription-adapters/QvPlugin-BuiltinSubscriptionAdapters.c
 # ==================================================================================
 # QWidget frontend
 # ==================================================================================
-include(cmake/qrencode.cmake)
 include(cmake/components/qv2ray-ui.cmake)
 list(APPEND QV2RAY_UI_SOURCES ${QV2RAY_UI_COMMON_SOURCES})
 
@@ -222,18 +219,16 @@ include(cmake/components/qv2ray-ui-widget.cmake)
 list(APPEND QV2RAY_UI_SOURCES ${QV2RAY_UI_WIDGET_SOURCES})
 
 include(cmake/qnodeeditor.cmake)
-list(APPEND QV2RAY_QRC_RESOURCES ${QNODEEDITOR_QRC_RESOURCES})
 
 include(cmake/components/qv2ray-platform.cmake)
 
 list(APPEND QV2RAY_QRC_RESOURCES
-    ${CMAKE_SOURCE_DIR}/resources.qrc
+    ${CMAKE_SOURCE_DIR}/resources.base.qrc
     ${CMAKE_SOURCE_DIR}/resources.new.qrc
     )
 
 add_library(qv2ray_ui OBJECT ${QV2RAY_UI_SOURCES} ${QV2RAY_PLATFORM_SOURCES} ${QV2RAY_QRC_RESOURCES})
-target_include_directories(qv2ray_ui PUBLIC ${QNODEEDITOR_INCLUDE_PATH})
-target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib ${QNODEEDITOR_LIBRARY} ${QV2RAY_PLATFORM_LIBS} ${QV2RAY_QRENCODE_LIBRARY})
+target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib QtNodes::QtNodes ${QV2RAY_PLATFORM_LIBS})
 
 if(MSVC)
     target_precompile_headers(qv2ray_baselib PRIVATE <QtCore>)

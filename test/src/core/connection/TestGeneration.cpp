@@ -1,7 +1,7 @@
 #include "core/connection/Generation.hpp"
 #include "core/connection/OutboundEditorPersistence.hpp"
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 namespace
 {

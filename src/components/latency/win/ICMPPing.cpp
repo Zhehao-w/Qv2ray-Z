@@ -29,21 +29,21 @@ namespace Qv2ray::components::latency::icmping
     }
     void ICMPPing::ping()
     {
-        waitHandleTimer = loop->resource<uvw::TimerHandle>();
-        waitHandleTimer->on<uvw::TimerEvent>([ptr = shared_from_this(), this](auto &&, auto &&) {
+        waitHandleTimer = loop->resource<uvw::timer_handle>();
+        waitHandleTimer->on<uvw::close_event>([](auto &, auto &timer) { timer.template reset<uvw::timer_event>(); });
+        waitHandleTimer->on<uvw::timer_event>([self = shared_from_this(), this](auto &, auto &) {
             SleepEx(0, TRUE);
             if (data.failedCount + successCount == data.totalCount)
             {
                 waitHandleTimer->stop();
                 waitHandleTimer->close();
-                waitHandleTimer->clear();
             }
         });
         for (; data.totalCount < req.totalCount; ++data.totalCount)
         {
             pingImpl();
         }
-        waitHandleTimer->start(uvw::TimerHandle::Time{ 500 }, uvw::TimerHandle::Time{ 500 });
+        waitHandleTimer->start(uvw::timer_handle::time{ 500 }, uvw::timer_handle::time{ 500 });
     }
     void ICMPPing::pingImpl()
     {
@@ -136,13 +136,7 @@ namespace Qv2ray::components::latency::icmping
         data.failedCount = 0;
         data.worst = 0;
         data.avg = 0;
-        af = isAddr();
-        if (af == -1)
-        {
-            getAddrHandle = loop->resource<uvw::GetAddrInfoReq>();
-            sprintf(digitBuffer, "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
 } // namespace Qv2ray::components::latency::icmping
 #endif

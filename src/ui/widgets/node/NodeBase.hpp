@@ -6,25 +6,24 @@
 
 #include <QLabel>
 #include <memory>
-#include <nodes/Connection>
-#include <nodes/Node>
-#include <nodes/NodeDataModel>
+#include <QtNodes/NodeData>
+#include <QtNodes/NodeDelegateModel>
 
 constexpr auto GRAPH_NODE_LABEL_FONTSIZE_INCREMENT = 3;
 
 using QtNodes::NodeData;
-using QtNodes::NodeDataModel;
+using QtNodes::ConnectionPolicy;
+using QtNodes::NodeDelegateModel;
 using QtNodes::NodeDataType;
-using QtNodes::NodeValidationState;
 using QtNodes::PortIndex;
 using QtNodes::PortType;
 
 namespace Qv2ray::ui::nodemodels
 {
-    const auto NODE_TYPE_OUTBOUND = std::make_shared<NodeDataType>("outbound", QObject::tr("Out"));
-    const auto NODE_TYPE_INBOUND = std::make_shared<NodeDataType>("inbound", QObject::tr("In"));
-    const auto NODE_TYPE_RULE = std::make_shared<NodeDataType>("rule", QObject::tr("Rule"));
-    const auto NODE_TYPE_CHAINED_OUTBOUND = std::make_shared<NodeDataType>("chain_outbound", QObject::tr("Chain"));
+    inline const NodeDataType NODE_TYPE_OUTBOUND{ "outbound", QObject::tr("Out") };
+    inline const NodeDataType NODE_TYPE_INBOUND{ "inbound", QObject::tr("In") };
+    inline const NodeDataType NODE_TYPE_RULE{ "rule", QObject::tr("Rule") };
+    inline const NodeDataType NODE_TYPE_CHAINED_OUTBOUND{ "chain_outbound", QObject::tr("Chain") };
 
     class QvNodeWidget : public QWidget
     {
@@ -45,7 +44,7 @@ namespace Qv2ray::ui::nodemodels
     {                                                                                                                                                \
       public:                                                                                                                                        \
         explicit name(std::shared_ptr<INNER_TYPE> data) : data(data){};                                                                              \
-        std::shared_ptr<NodeDataType> type() const override                                                                                          \
+        NodeDataType type() const override                                                                                                           \
         {                                                                                                                                            \
             return TYPE;                                                                                                                             \
         }                                                                                                                                            \
@@ -63,22 +62,8 @@ namespace Qv2ray::ui::nodemodels
     DECL_NODE_DATA_TYPE(RuleNodeData, NODE_TYPE_RULE, RuleObject);
     DECL_NODE_DATA_TYPE(ChainOutboundData, NODE_TYPE_CHAINED_OUTBOUND, OutboundObjectMeta);
 
-    template<typename NODEMODEL_T>
-    NODEMODEL_T *convert_nodemodel(QtNodes::Node *node)
-    {
-        return static_cast<NODEMODEL_T *>(node->nodeDataModel());
-    }
-    template<typename NODEDATA_T>
-    NODEDATA_T *convert_nodedata(QtNodes::Node *node)
-    {
-        return static_cast<NODEDATA_T *>(node->nodeDataModel()->outData(0).get());
-    }
-
-    //
-    //***********************************************************************************************************************************
-    //
 #define DECL_NODE_DATA_MODEL(NAME, CONTENT_TYPE)                                                                                                     \
-    class NAME : public NodeDataModel                                                                                                                \
+    class NAME : public NodeDelegateModel                                                                                                            \
     {                                                                                                                                                \
         Q_OBJECT                                                                                                                                     \
       public:                                                                                                                                        \
@@ -94,34 +79,27 @@ namespace Qv2ray::ui::nodemodels
         {                                                                                                                                            \
             return false;                                                                                                                            \
         }                                                                                                                                            \
-        inline QString name() const override                                                                                                         \
+        bool labelVisible() const override { return false; }                                                                                         \
+        QString name() const override                                                                                                                \
         {                                                                                                                                            \
             return #NAME;                                                                                                                            \
         }                                                                                                                                            \
-        ConnectionPolicy portOutConnectionPolicy(PortIndex) const override;                                                                          \
-        ConnectionPolicy portInConnectionPolicy(PortIndex) const override;                                                                           \
+        ConnectionPolicy portConnectionPolicy(PortType, PortIndex) const override;                                                                   \
         unsigned int nPorts(PortType portType) const override;                                                                                       \
-        std::shared_ptr<NodeDataType> dataType(PortType portType, PortIndex portIndex) const override;                                               \
+        NodeDataType dataType(PortType portType, PortIndex portIndex) const override;                                                                \
                                                                                                                                                      \
       public:                                                                                                                                        \
-        void onNodeHoverEnter() override;                                                                                                            \
-        void onNodeHoverLeave() override;                                                                                                            \
+        void onNodeHoverEnter();                                                                                                                     \
         virtual void setInData(std::shared_ptr<NodeData> nodeData, PortIndex port) override;                                                         \
-        virtual void setInData(std::vector<std::shared_ptr<NodeData>> nodeData, PortIndex port) override;                                            \
         virtual std::shared_ptr<NodeData> outData(PortIndex port) override;                                                                          \
         inline QWidget *embeddedWidget() override                                                                                                    \
         {                                                                                                                                            \
             return widget;                                                                                                                           \
         }                                                                                                                                            \
-        inline std::unique_ptr<NodeDataModel> clone() const override                                                                                 \
-        {                                                                                                                                            \
-            return {};                                                                                                                               \
-        }                                                                                                                                            \
-                                                                                                                                                     \
-        void inputConnectionCreated(const QtNodes::Connection &) override;                                                                           \
-        void inputConnectionDeleted(const QtNodes::Connection &) override;                                                                           \
-        void outputConnectionCreated(const QtNodes::Connection &) override;                                                                          \
-        void outputConnectionDeleted(const QtNodes::Connection &) override;                                                                          \
+        void inputConnectionCreated(const QtNodes::ConnectionId &) override;                                                                         \
+        void inputConnectionDeleted(const QtNodes::ConnectionId &) override;                                                                         \
+        void outputConnectionCreated(const QtNodes::ConnectionId &) override;                                                                        \
+        void outputConnectionDeleted(const QtNodes::ConnectionId &) override;                                                                        \
         const std::shared_ptr<const node_data_t> getData() const                                                                                     \
         {                                                                                                                                            \
             return dataptr;                                                                                                                          \

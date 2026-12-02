@@ -5,7 +5,8 @@
 #include "core/connection/Serialization.hpp"
 #include "core/settings/SettingsBackend.hpp"
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <QJsonDocument>
 #include <QTemporaryDir>

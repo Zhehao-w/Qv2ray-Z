@@ -1,4 +1,6 @@
+add_subdirectory(${CMAKE_SOURCE_DIR}/3rdparty/Catch2 ${CMAKE_CURRENT_BINARY_DIR}/Catch2 EXCLUDE_FROM_ALL)
 add_library(qv2ray_catch STATIC CatchRunner.cpp)
+target_link_libraries(qv2ray_catch PUBLIC Catch2::Catch2)
 target_include_directories(qv2ray_catch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 function(add_qv2ray_test name)

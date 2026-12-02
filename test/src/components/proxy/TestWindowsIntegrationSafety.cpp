@@ -7,7 +7,7 @@
 #include <QJsonArray>
 #include <QTemporaryDir>
 
-#include "catch.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("App launcher uses the active HTTP inbound and keeps local traffic outside the proxy")
 {

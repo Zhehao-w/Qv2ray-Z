@@ -6,6 +6,8 @@
 #include "ui_w_RoutesEditor.h"
 #include "utils/QvHelpers.hpp"
 
+#include <QtNodes/Definitions>
+
 enum ROUTE_EDIT_MODE
 {
     RENAME_INBOUND,
@@ -17,13 +19,6 @@ class NodeDispatcher;
 class ChainEditorWidget;
 class RoutingEditorWidget;
 class DnsSettingsWidget;
-
-namespace QtNodes
-{
-    class Node;
-    class FlowView;
-    class FlowScene;
-} // namespace QtNodes
 
 class RouteEditor
     : public QvDialog
@@ -46,7 +41,6 @@ class RouteEditor
     void on_addDefaultBtn_clicked();
     void on_addInboundBtn_clicked();
     void on_addOutboundBtn_clicked();
-    void on_debugPainterCB_clicked(bool checked);
     void on_defaultOutboundCombo_currentTextChanged(const QString &arg1);
     void on_domainStrategyCombo_currentIndexChanged(int arg1);
     void on_importExistingBtn_clicked();
@@ -59,8 +53,8 @@ class RouteEditor
   private slots:
     void OnDispatcherEditChainRequested(const QString &);
     void OnDispatcherOutboundDeleted(const complex::OutboundObjectMeta &);
-    void OnDispatcherOutboundCreated(std::shared_ptr<complex::OutboundObjectMeta>, QtNodes::Node &);
-    void OnDispatcherRuleCreated(std::shared_ptr<RuleObject>, QtNodes::Node &);
+    void OnDispatcherOutboundCreated(std::shared_ptr<complex::OutboundObjectMeta>, QtNodes::NodeId);
+    void OnDispatcherRuleCreated(std::shared_ptr<RuleObject>, QtNodes::NodeId);
     void OnDispatcherRuleDeleted(const RuleObject &);
     void OnDispatcherInboundOutboundHovered(const QString &, const ProtocolSettingsInfoObject &);
     void OnDispatcherObjectTagChanged(ComplexTagNodeMode, const QString, const QString);
