@@ -40,7 +40,7 @@ Download the current Windows package from the [Releases](https://github.com/Zheh
 The release package includes:
 
 - `Qv2ray-Z.exe`
-- the required Qt runtime and plugins
+- the required Qt and OpenSSL runtimes and Qt plugins
 - a verified official Xray-core Windows x64 binary
 - `geoip.dat`
 - `geosite.dat`
@@ -188,16 +188,17 @@ Dependency changes on `dev` warm the shared Windows cache for future PRs and rel
 
 ### Build on Windows
 
-Use CMake 3.25 or later, Ninja, an x64 Developer PowerShell for MSVC 2022, and the pinned Qt MSVC 2022 x64 SDK. Initialize Git submodules, check out Microsoft vcpkg at the commit in `vcpkg.json`, and run `bootstrap-vcpkg.bat -disableMetrics` there. Set `QvVcpkgRoot` and `QvQtRoot` to those installations before running:
+Use CMake 3.25 or later, Ninja, an x64 Developer PowerShell with the MSVC toolset pinned in `.github/release-dependencies.json`, and the pinned Qt MSVC 2022 x64 SDK. Initialize Git submodules, check out Microsoft vcpkg at the commit in `vcpkg.json`, and run `bootstrap-vcpkg.bat -disableMetrics` there. Set `QvVcpkgRoot` and `QvQtRoot` to those installations before running:
 
 ```powershell
 cmake -S . -B build -G Ninja `
   -DCMAKE_BUILD_TYPE=Release `
   -DCMAKE_TOOLCHAIN_FILE="$QvVcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
-  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_HOST_TRIPLET=x64-windows `
+  -DVCPKG_OVERLAY_TRIPLETS="$PWD/.github/vcpkg-triplets" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release `
   -DQt6_ROOT="$QvQtRoot" -DBUILD_TESTING=ON -DQV2RAY_BUILD_ROUTING_UI_SAFETY=ON
 cmake --build build
-$env:Path = "$QvQtRoot/bin;$PWD/build/vcpkg_installed/x64-windows/bin;$env:Path"
+$env:Path = "$QvQtRoot/bin;$PWD/build/vcpkg_installed/x64-windows-release/bin;$env:Path"
 ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/build/deployment"
 ```

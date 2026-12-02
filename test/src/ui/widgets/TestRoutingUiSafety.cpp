@@ -13,6 +13,8 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGraphicsProxyWidget>
+#include <QGraphicsView>
 #include <QGroupBox>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -166,6 +168,42 @@ TEST_CASE("Actual routing dialog preserves DNS and auxiliary raw JSON on no-edit
         INFO(key);
         REQUIRE(after.value(key) == before.value(key));
     }
+    REQUIRE(application->warnings == 0);
+}
+
+TEST_CASE("Routing dialog saves the selected balancer strategy")
+{
+    Fixture fixture;
+    auto root = ComplexRoot();
+    auto routing = root.value("routing").toObject();
+    const QJsonObject originalStrategy{ { "type", "random" }, { "settings", QJsonObject{ { "futureOption", true } } } };
+    routing["balancers"] =
+        QJsonArray{ QJsonObject{ { "tag", "balance" }, { "selector", QJsonArray{ "direct" } }, { "strategy", originalStrategy } } };
+    root["routing"] = routing;
+    RouteEditor editor(root);
+
+    auto *rulePage = Child<QWidget>(editor, "ruleEditorUIWidget");
+    auto *graph = rulePage->findChild<QGraphicsView *>();
+    REQUIRE(graph);
+    QComboBox *strategy = nullptr;
+    for (auto *item : graph->scene()->items())
+    {
+        const auto *proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+        if (!proxy || !proxy->widget())
+            continue;
+        strategy = proxy->widget()->findChild<QComboBox *>("strategyCB");
+        if (strategy)
+            break;
+    }
+    REQUIRE(strategy);
+    REQUIRE(strategy->currentText() == "random");
+    strategy->setCurrentText("leastPing");
+    REQUIRE(strategy->currentText() == "leastPing");
+
+    const auto saved = Accept(editor).value("routing").toObject().value("balancers").toArray();
+    const auto expectedStrategy = QJsonObject{ { "type", "leastPing" }, { "settings", originalStrategy.value("settings") } };
+    REQUIRE(saved.size() == 1);
+    REQUIRE(saved.first().toObject().value("strategy") == expectedStrategy);
     REQUIRE(application->warnings == 0);
 }
 
