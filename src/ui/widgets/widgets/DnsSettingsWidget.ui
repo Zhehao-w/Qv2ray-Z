@@ -78,9 +78,12 @@
              </widget>
             </item>
             <item>
-             <widget name="moveServerUpBtn" class="QToolButton">
-              <property name="arrowType">
-               <enum>Qt::UpArrow</enum>
+             <widget name="moveServerUpBtn" class="QPushButton">
+              <property name="text">
+               <string>Move Up</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
               </property>
               <property name="toolTip">
                <string>Move selected server up</string>
@@ -91,9 +94,12 @@
              </widget>
             </item>
             <item>
-             <widget name="moveServerDownBtn" class="QToolButton">
-              <property name="arrowType">
-               <enum>Qt::DownArrow</enum>
+             <widget name="moveServerDownBtn" class="QPushButton">
+              <property name="text">
+               <string>Move Down</string>
+              </property>
+              <property name="autoDefault">
+               <bool>false</bool>
               </property>
               <property name="toolTip">
                <string>Move selected server down</string>
