@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/Zhehao-w/Qv2ray-Z/releases/latest"><img src="https://img.shields.io/github/v/release/Zhehao-w/Qv2ray-Z?display_name=tag&label=release" alt="Latest release"></a>
   <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml/badge.svg?branch=dev" alt="Windows package"></a>
-  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/vless-vision-validation.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/vless-vision-validation.yml/badge.svg?branch=dev" alt="VLESS Vision compatibility"></a>
+  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml/badge.svg?branch=dev" alt="Xray compatibility"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue.svg" alt="GPLv3 license"></a>
 </p>
 
@@ -183,6 +183,8 @@ To update the three Loyalsoldier Geo data files, open **Preferences → Connecti
 ## Release integrity
 
 Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
+
+The Xray compatibility workflow checks Vision, XHTTP, FinalMask and Hysteria2 with the pinned Xray version. To check the latest stable upstream release, run **Xray compatibility** manually with **Test the latest stable upstream release** selected.
 
 The SDK and toolset pins are in `.github/release-dependencies.json`. Windows packages use OpenSSL 3.5 LTS from the SHA-512-pinned port in `.github/vcpkg-ports/openssl`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 

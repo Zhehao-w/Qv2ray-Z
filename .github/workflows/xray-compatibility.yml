@@ -1,0 +1,76 @@
+name: Xray compatibility
+
+on:
+  pull_request:
+    paths: &xray_paths
+      - ".github/workflows/xray-compatibility.yml"
+      - ".github/scripts/download-linux-xray.sh"
+      - ".github/scripts/validate-xray-compatibility.sh"
+      - ".github/release-dependencies.json"
+      - ".github/xray-fixtures/**"
+      - "src/base/Hysteria2Config.*"
+      - "src/base/models/CoreObjectModels.hpp"
+      - "src/core/connection/serialization/vless.cpp"
+      - "src/core/kernel/V2RayKernelInteractions.cpp"
+      - "src/plugins/protocols/core/OutboundHandler.*"
+      - "src/plugins/protocols/ui/outbound/hysteria2.*"
+      - "src/plugins/protocols/ui/outbound/vless.*"
+      - "src/ui/widgets/widgets/StreamSettingsWidget.*"
+      - "test/CMakeLists.txt"
+      - "test/src/core/connection/TestFinalMask.cpp"
+      - "test/src/core/connection/TestHysteria2.cpp"
+  push:
+    branches:
+      - dev
+    paths: *xray_paths
+  workflow_dispatch:
+    inputs:
+      latest:
+        description: Test the latest stable upstream release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  config-validation:
+    name: Xray config validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download and verify Xray
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XRAY_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.latest }}
+        run: |
+          set -euo pipefail
+          if [[ "$XRAY_LATEST" == true ]]; then
+            release_json="$(gh api repos/XTLS/Xray-core/releases/latest)"
+            version="$(jq -er '.tag_name' <<< "$release_json")"
+            asset='Xray-linux-64.zip'
+            digest="$(jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest // empty' <<< "$release_json")"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+              echo "::error::Latest Xray release does not publish a SHA-256 digest for $asset."
+              exit 1
+            fi
+            sha256="${digest#sha256:}"
+          else
+            pins=.github/release-dependencies.json
+            version="$(jq -er '.xray.version' "$pins")"
+            asset="$(jq -er '.xray.assets["linux-x64"].name' "$pins")"
+            sha256="$(jq -er '.xray.assets["linux-x64"].sha256' "$pins")"
+          fi
+          bash .github/scripts/download-linux-xray.sh "$version" "$asset" "$sha256"
+
+      - name: Validate Vision, XHTTP, FinalMask and Hysteria2
+        shell: bash
+        run: bash .github/scripts/validate-xray-compatibility.sh "$XRAY_BIN"

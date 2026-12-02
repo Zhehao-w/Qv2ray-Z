@@ -10,6 +10,7 @@
 #include <QUrlQuery>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
@@ -117,25 +118,33 @@ TEST_CASE("VLESS FinalMask import fails closed for invalid fm")
     }
 }
 
-TEST_CASE("FinalMask runtime generation preserves transport security and opaque JSON")
+TEST_CASE("XHTTP runtime generation preserves opaque XHTTP and FinalMask settings with TLS and REALITY")
 {
-    auto settings = MakeVLESSVNextSettings("198.51.100.1");
+    const auto security = GENERATE("tls", "reality");
+    CAPTURE(security);
+    const auto settings = MakeVLESSVNextSettings("198.51.100.1");
 
     StreamSettingsObject stream;
     stream.network = "xhttp";
-    stream.security = "reality";
+    stream.security = security;
+    stream.tlsSettings.serverName = "cdn.example.com";
     stream.realitySettings.serverName = "reality.example.com";
     stream.realitySettings.password = "44SnKuqOTdFW80xXTKNzb-EDSVln7KRa6ziLFXbvhV0";
     stream.realitySettings.shortId = "0123456789abcdef";
-    stream.xhttpSettings = QJsonObject{ { "host", "edge.example.com" }, { "path", "/xhttp" }, { "mode", "auto" } };
+    const QJsonObject extra{ { "xPaddingBytes", "100-1000" }, { "noGRPCHeader", false }, { "literalEscape", "%2F" } };
+    stream.xhttpSettings = QJsonObject{ { "host", "edge.example.com" }, { "path", "/runtime" }, { "mode", "auto" },
+                                        { "extra", extra }, { "futureOpaqueField", 7 } };
     stream.finalmask = ExpectedFinalMask();
 
     const auto generated = GenerateOutboundEntry("proxy", "vless", OUTBOUNDSETTING{ settings }, stream.toJson());
     const auto generatedStream = generated.value("streamSettings").toObject();
     REQUIRE(generatedStream.value("network") == "xhttp");
-    REQUIRE(generatedStream.value("security") == "reality");
+    REQUIRE(generatedStream.value("security") == stream.security);
     REQUIRE(generatedStream.value("xhttpSettings").toObject() == stream.xhttpSettings);
-    REQUIRE(generatedStream.value("realitySettings").toObject() == stream.realitySettings.toJson());
+    if (stream.security == "tls")
+        REQUIRE(generatedStream.value("tlsSettings").toObject() == stream.tlsSettings.toJson());
+    else
+        REQUIRE(generatedStream.value("realitySettings").toObject() == stream.realitySettings.toJson());
     REQUIRE(generatedStream.value("finalmask").toObject() == stream.finalmask);
 }
 

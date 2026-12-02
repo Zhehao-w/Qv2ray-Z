@@ -15,6 +15,7 @@
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 using Qv2ray::common::JsonObjectFileStatus;
 using namespace Qv2ray::core::handler::data_safety;
@@ -125,28 +126,20 @@ TEST_CASE("Strict JSON object reads distinguish missing invalid and valid metada
     REQUIRE(validResult.object.value("connection").toObject().value("name").toString() == "kept");
 }
 
-TEST_CASE("Subscription membership preserves unmatched nodes when removal is declined")
+TEST_CASE("Subscription membership removes unmatched nodes only after confirmation")
 {
+    const auto confirmed = GENERATE(false, true);
+    CAPTURE(confirmed);
     const ConnectionId a{ "a" };
     const ConnectionId b{ "b" };
     const ConnectionId c{ "c" };
 
-    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, false);
-    REQUIRE((delta.finalConnections == QList<ConnectionId>{ a, c, b }));
+    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, confirmed);
+    const auto expectedConnections = confirmed ? QList<ConnectionId>{ a, c } : QList<ConnectionId>{ a, c, b };
+    const auto expectedRemoved = confirmed ? QList<ConnectionId>{ b } : QList<ConnectionId>{};
+    REQUIRE(delta.finalConnections == expectedConnections);
     REQUIRE((delta.added == QList<ConnectionId>{ c }));
-    REQUIRE(delta.removed.isEmpty());
-}
-
-TEST_CASE("Subscription membership removes only explicitly confirmed unmatched nodes")
-{
-    const ConnectionId a{ "a" };
-    const ConnectionId b{ "b" };
-    const ConnectionId c{ "c" };
-
-    const auto delta = BuildSubscriptionMembership({ a, b }, { a, c }, true);
-    REQUIRE((delta.finalConnections == QList<ConnectionId>{ a, c }));
-    REQUIRE((delta.added == QList<ConnectionId>{ c }));
-    REQUIRE((delta.removed == QList<ConnectionId>{ b }));
+    REQUIRE(delta.removed == expectedRemoved);
 }
 
 TEST_CASE("Persistence transaction commits writes and deletes as one unit")
