@@ -29,17 +29,12 @@ void MainWindow::MWToggleVisibility()
 
 void MainWindow::MWShowWindow()
 {
-#if QV2RAY_FEATURE(ui_has_store_state)
-    RestoreState();
-#endif
     if (!property("modernLayoutDefaultsApplied").toBool())
     {
         setProperty("modernLayoutDefaultsApplied", true);
         setMinimumSize(740, 700);
         leftWidget->setMinimumWidth(250);
         scrollArea->setMinimumWidth(380);
-        // Only migrate the actual legacy designer default. A broader size
-        // heuristic would overwrite legitimate user-restored window sizes.
         if (width() == 829 && height() == 697)
             resize(810, 820);
         splitter->setSizes({ 260, qMax(width() - 280, 380) });
@@ -74,9 +69,6 @@ void MainWindow::MWHideWindow()
 #ifdef Q_OS_MAC
     ProcessSerialNumber psn = { 0, kCurrentProcess };
     TransformProcessType(&psn, kProcessTransformToUIElementApplication);
-#endif
-#if QV2RAY_FEATURE(ui_has_store_state)
-    SaveState();
 #endif
     this->hide();
     MWToggleVisibilitySetText();

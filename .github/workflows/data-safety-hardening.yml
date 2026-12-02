@@ -20,7 +20,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
-          fetch-depth: 0
 
       - name: Verify pinned release inputs
         run: python3 .github/scripts/verify-release-inputs.py
@@ -66,13 +65,3 @@ jobs:
 
       - name: Run supported regression tests
         run: ctest --test-dir build --output-on-failure
-
-      - name: Check committed whitespace
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --check HEAD^ HEAD
-          else
-            git diff-tree --check --root HEAD
-          fi

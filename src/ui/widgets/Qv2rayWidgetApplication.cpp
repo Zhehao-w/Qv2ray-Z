@@ -18,8 +18,6 @@
 
 #define QV_MODULE_NAME "WidgetApplication"
 
-constexpr auto QV2RAY_WIDGETUI_STATE_FILENAME = "UIState.json";
-
 Qv2rayWidgetApplication::Qv2rayWidgetApplication(int &argc, char *argv[]) : Qv2rayPlatformApplication(argc, argv)
 {
 }
@@ -34,7 +32,6 @@ void Qv2rayWidgetApplication::terminateUIInternal()
     delete mainWindow;
     delete hTray;
     delete StyleManager;
-    StringToFile(JsonToString(UIStates), QV2RAY_CONFIG_DIR + QV2RAY_WIDGETUI_STATE_FILENAME);
 }
 
 #ifndef QV2RAY_NO_SINGLEAPPLICATON
@@ -110,8 +107,6 @@ Qv2rayExitReason Qv2rayWidgetApplication::runQv2rayInternal()
 
     StyleManager = new QvStyleManager();
     StyleManager->ApplyStyle();
-    // Show MainWindow
-    UIStates = JsonFromString(StringFromFile(QV2RAY_CONFIG_DIR + QV2RAY_WIDGETUI_STATE_FILENAME));
     mainWindow = new MainWindow();
     if (StartupArguments.arguments.contains(Qv2rayStartupArguments::QV2RAY_LINK))
     {

@@ -47,13 +47,8 @@ using Qv2ray::common::validation::IsValidIPAddress;
 
 #define SET_AUTOSTART_START_MINIMIZED_ENABLED(_enabled) startMinimizedCB->setEnabled(_enabled);
 
-PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWindow", parent), CurrentConfig()
+PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), CurrentConfig()
 {
-    addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
-    addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
-    addStateOptions("x", { [&] { return x(); }, [&](QJsonValue val) { move(val.toInt(), y()); } });
-    addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
-
     setupUi(this);
 #ifdef Q_OS_WIN
     auto *loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
@@ -263,7 +258,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
             else
                 summary->setText(tr("Advanced routing controls and explicit rule order are used unchanged."));
         };
-        connect(routingMode, QOverload<int>::of(&QComboBox::currentIndexChanged), updateRoutingMode);
+        connect(routingMode, &QComboBox::currentIndexChanged, updateRoutingMode);
         updateRoutingMode(routingMode->currentIndex());
     }
     //

@@ -1,24 +1,15 @@
 #include "utils/DiagnosticSafety.hpp"
 
-#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QSet>
 
 #include <csignal>
 
-#include "CatchRunner.hpp"
 #include "catch.hpp"
 
 using namespace Qv2ray::common::diagnostics;
 using Qv2ray::base::config::Qv2rayConfigObject;
 using Qv2ray::base::config::Qv2rayConfig_Network;
-
-int main(int argc, char *argv[])
-{
-    QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationVersion(QStringLiteral("diagnostic-test"));
-    return RunCatchTests(argc, argv);
-}
 
 TEST_CASE("Diagnostic reports contain only allowlisted configuration metadata")
 {

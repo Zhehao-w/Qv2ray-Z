@@ -105,25 +105,16 @@ QComboBox QLineEdit {
     padding: 0;
 }
 
-QPushButton#loopbackStatusFilter {
-    padding-right: 24px;
-}
-
-QPushButton#loopbackStatusFilter:focus {
-    border-color: #397fbb;
-}
-
-QPushButton#loopbackStatusFilter::menu-indicator {
-    subcontrol-origin: padding;
-    subcontrol-position: center right;
-    right: 8px;
-}
-
-QComboBox::down-arrow,
-QPushButton#loopbackStatusFilter::menu-indicator {
+QComboBox::down-arrow {
     image: url(:/assets/icons/ui_light/arrow-down.svg);
     width: 12px;
     height: 12px;
+}
+
+QComboBox#loopbackStatusFilter::down-arrow {
+    image: url(:/assets/icons/filter.svg);
+    width: 14px;
+    height: 14px;
 }
 
 /* Keep numeric fields visually consistent with the rest of the form. Values
@@ -318,15 +309,6 @@ QComboBox QAbstractItemView::item:hover {
     background: #e7f0f7;
 }
 
-QMenu#loopbackStatusMenu {
-    min-width: 0;
-}
-
-QMenu#loopbackStatusMenu::item {
-    padding-right: 12px;
-}
-
-QMenu#loopbackStatusMenu::indicator,
 QComboBox QAbstractItemView::indicator {
     background: transparent;
     border: 0;
@@ -334,7 +316,6 @@ QComboBox QAbstractItemView::indicator {
     height: 14px;
 }
 
-QMenu#loopbackStatusMenu::indicator:checked,
 QComboBox QAbstractItemView::indicator:checked {
     image: url(:/assets/icons/ui_light/check.svg);
 }

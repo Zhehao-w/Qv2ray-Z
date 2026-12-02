@@ -68,11 +68,7 @@ TEST_CASE("VLESS Encryption remains an opaque client setting")
 
     SECTION("Outbound generation preserves modern encryption verbatim")
     {
-        QJsonObject settings;
-        QJsonIO::SetValue(settings, "192.0.2.1", { "vnext", 0, "address" });
-        QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-        QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-        QJsonIO::SetValue(settings, VLESS_ENCRYPTION, { "vnext", 0, "users", 0, "encryption" });
+        auto settings = MakeVLESSVNextSettings("192.0.2.1", VLESS_ENCRYPTION);
         QJsonIO::SetValue(settings, "xtls-rprx-vision", { "vnext", 0, "users", 0, "flow" });
 
         const QJsonObject stream{ { "network", "tcp" }, { "security", "tls" } };

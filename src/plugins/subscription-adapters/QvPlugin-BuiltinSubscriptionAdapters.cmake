@@ -6,8 +6,6 @@ set(BUILTIN_SUBSCRIPTION_PLUGIN_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/core/SubscriptionAdapter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/core/SubscriptionAdapter.hpp
     )
-list(APPEND PLUGIN_TRANSLATION_SOURCES ${BUILTIN_SUBSCRIPTION_PLUGIN_SOURCES})
-
 # Subscription parsing is first-party functionality. Build it as in-process
 # object code instead of a native runtime-loaded plugin. Shared plugin interface
 # headers are moc-owned by qv2ray_baselib and are not regenerated here.
@@ -16,13 +14,14 @@ add_library(${SUBSCRIPTION_PLUGIN_TARGET} OBJECT
     )
 
 target_include_directories(${SUBSCRIPTION_PLUGIN_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(${SUBSCRIPTION_PLUGIN_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/3rdparty/QJsonStruct)
 target_include_directories(${SUBSCRIPTION_PLUGIN_TARGET} PRIVATE ${QVPLUGIN_INTERFACE_INCLUDE_DIR})
 target_include_directories(${SUBSCRIPTION_PLUGIN_TARGET} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 target_include_directories(${SUBSCRIPTION_PLUGIN_TARGET} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../common)
 
 target_link_libraries(${SUBSCRIPTION_PLUGIN_TARGET}
-    ${QV_QT_LIBNAME}::Core
-    ${QV_QT_LIBNAME}::Gui
-    ${QV_QT_LIBNAME}::Widgets)
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets)
 
 target_sources(qv2ray_baselib PRIVATE $<TARGET_OBJECTS:${SUBSCRIPTION_PLUGIN_TARGET}>)

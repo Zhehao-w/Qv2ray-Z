@@ -247,7 +247,8 @@ bool Qv2rayPlatformApplication::parseCommandLine(QString *errorMessage, bool *ca
     QCommandLineParser parser;
     //
     QCommandLineOption noAPIOption("noAPI", QObject::tr("Disable gRPC API subsystem"));
-    QCommandLineOption noPluginsOption("noPlugin", QObject::tr("Disable plugins feature"));
+    QCommandLineOption noPluginsOption("noPlugin");
+    noPluginsOption.setFlags(QCommandLineOption::HiddenFromHelp);
     QCommandLineOption debugLogOption("debug", QObject::tr("Enable debug output"));
     QCommandLineOption noAutoConnectionOption("noAutoConnection", QObject::tr("Do not automatically connect"));
     QCommandLineOption disconnectOption("disconnect", QObject::tr("Stop current connection"));
@@ -321,6 +322,5 @@ bool Qv2rayPlatformApplication::parseCommandLine(QString *errorMessage, bool *ca
     ProcessExtraStartupOptions(noAPI);
     ProcessExtraStartupOptions(debugLog);
     ProcessExtraStartupOptions(noAutoConnection);
-    ProcessExtraStartupOptions(noPlugins);
     return true;
 }

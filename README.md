@@ -184,6 +184,8 @@ Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpk
 
 The SDK and toolset pins are in `.github/release-dependencies.json`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 
+Dependency changes on `dev` warm the shared Windows cache for future PRs and release tags. A tag can use the cache once that build has saved it.
+
 ### Build on Windows
 
 Use CMake 3.25 or later, Ninja, an x64 Developer PowerShell for MSVC 2022, and the pinned Qt MSVC 2022 x64 SDK. Initialize Git submodules, check out Microsoft vcpkg at the commit in `vcpkg.json`, and run `bootstrap-vcpkg.bat -disableMetrics` there. Set `QvVcpkgRoot` and `QvQtRoot` to those installations before running:

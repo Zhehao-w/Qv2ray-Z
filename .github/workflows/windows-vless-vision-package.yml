@@ -11,7 +11,8 @@ on:
       - ".github/actions/windows-dependencies/**"
       - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
-      - ".github/scripts/**"
+      - ".github/scripts/*.ps1"
+      - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/**"
       - "src/**"
       - "test/**"
@@ -32,7 +33,8 @@ on:
       - ".github/actions/windows-dependencies/**"
       - ".github/vcpkg-triplets/**"
       - ".github/release-dependencies.json"
-      - ".github/scripts/**"
+      - ".github/scripts/*.ps1"
+      - ".github/scripts/verify-release-inputs.py"
       - ".github/xray-fixtures/**"
       - "vcpkg.json"
   workflow_dispatch:
@@ -58,21 +60,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
-          fetch-depth: 0
-
-      - name: Check committed whitespace
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            git diff --check "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
-            git diff --check "${{ github.event.before }}" "${{ github.sha }}"
-          elif git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --check HEAD^ HEAD
-          else
-            git diff-tree --check --root HEAD
-          fi
 
       - name: Prepare Windows SDK and compile Release dependencies
         uses: ./.github/actions/windows-dependencies

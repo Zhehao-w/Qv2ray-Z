@@ -100,8 +100,6 @@ QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
 option(QV2RAY_USE_V5_CORE "Use current Xray/V2Ray v5 API layout" ON)
 QVLOG(QV2RAY_USE_V5_CORE)
 
-set(QV_QT_LIBNAME Qt6)
-
 # ==================================================================================
 # Default Core/Assets Path
 # ==================================================================================
@@ -143,7 +141,6 @@ message("Qv2ray Version: ${_QV2RAY_BUILD_INFO_STR_} - ${_QV2RAY_BUILD_EXTRA_INFO
 include(cmake/libuv.cmake)
 find_package(CURL REQUIRED)
 include(cmake/backend.cmake)
-include(3rdparty/QJsonStruct/QJsonStruct.cmake)
 
 find_package(Threads REQUIRED)
 if(WIN32)
@@ -201,6 +198,7 @@ target_include_directories(qv2ray_baselib PUBLIC
     ${SINGLEAPPLICATION_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/QJsonStruct
     )
 
 if(QV2RAY_USE_V5_CORE)

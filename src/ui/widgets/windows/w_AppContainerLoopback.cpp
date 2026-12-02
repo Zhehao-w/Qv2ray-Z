@@ -1,12 +1,10 @@
 #include "w_AppContainerLoopback.hpp"
 
-#include <QActionGroup>
+#include <QComboBox>
 #include <QHeaderView>
-#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMap>
-#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -55,38 +53,13 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     search->setPlaceholderText(tr("Search apps, packages or SIDs"));
     search->setAccessibleName(tr("Search apps, packages or SIDs"));
     search->setClearButtonEnabled(true);
-    filter = new QPushButton(QIcon(QStringLiteral(":/assets/icons/filter.svg")), tr("All statuses"), this);
+    filter = new QComboBox(this);
     filter->setObjectName(QStringLiteral("loopbackStatusFilter"));
     filter->setAccessibleName(tr("Exemption status"));
-    filter->setIconSize(QSize(14, 14));
-    filter->setAutoDefault(false);
-    auto statusMenu = new QMenu(filter);
-    statusMenu->setObjectName(QStringLiteral("loopbackStatusMenu"));
-    statusMenu->setWindowFlags(statusMenu->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
-    statusMenu->setAttribute(Qt::WA_TranslucentBackground);
-    filter->setMenu(statusMenu);
-    auto statuses = new QActionGroup(statusMenu);
-    int filterWidth = 0;
-    for (const auto &[value, label] : { std::pair{ StatusFilter::All, tr("All statuses") },
-                                      std::pair{ StatusFilter::Enabled, tr("Enabled") },
-                                      std::pair{ StatusFilter::Disabled, tr("Disabled") } })
-    {
-        auto action = statusMenu->addAction(label);
-        statuses->addAction(action);
-        action->setCheckable(true);
-        action->setChecked(value == statusFilter);
-        filter->setText(label);
-        filterWidth = std::max(filterWidth, filter->sizeHint().width());
-        connect(action, &QAction::triggered, this, [this, action, value] {
-            statusFilter = value;
-            filter->setText(action->text());
-            rebuildList();
-        });
-    }
-    filter->setText(statuses->checkedAction()->text());
-    filter->setFixedWidth(filterWidth);
-    statusMenu->ensurePolished();
-    statusMenu->setMinimumWidth(filterWidth);
+    filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    filter->addItem(tr("All statuses"), static_cast<int>(StatusFilter::All));
+    filter->addItem(tr("Enabled"), static_cast<int>(StatusFilter::Enabled));
+    filter->addItem(tr("Disabled"), static_cast<int>(StatusFilter::Disabled));
     refreshButton = new QPushButton(tr("Refresh"), this);
     refreshButton->setToolTip(tr("Detect newly installed apps and reload Windows exemptions."));
     searchRow->addWidget(search, 1);
@@ -165,6 +138,8 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     connect(enableAll, &QPushButton::clicked, this, [this] { change(detectedSids, true, true); });
     connect(disableAll, &QPushButton::clicked, this, [this] { change(detectedSids, false, true); });
 
+    connect(filter, &QComboBox::currentIndexChanged, this, &AppContainerLoopbackDialog::rebuildList);
+
     refresh();
 }
 
@@ -236,6 +211,7 @@ void AppContainerLoopbackDialog::rebuildList()
         selectedKeys.insert(item->data(0, ItemKeyRole).toString());
     tree->clear();
 
+    const auto statusFilter = static_cast<StatusFilter>(filter->currentData().toInt());
     const auto query = search->text().trimmed();
     const auto matches = [&](const QString &text) { return text.contains(query, Qt::CaseInsensitive); };
     const auto historical = tabs->currentIndex() == 1;

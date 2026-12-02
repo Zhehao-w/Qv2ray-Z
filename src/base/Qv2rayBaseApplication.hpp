@@ -47,8 +47,6 @@ namespace Qv2ray
         bool noAPI;
         bool noAutoConnection;
         bool debugLog;
-        bool noPlugins;
-        bool exitQv2ray;
         //
         JSONSTRUCT_REGISTER(Qv2rayStartupArguments, F(arguments, data, version, links, fullArgs, buildVersion))
     };

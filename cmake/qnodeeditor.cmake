@@ -59,11 +59,6 @@ set(QNODEEDITOR_HEADERS
     ${QNODEEDITOR_DIR}/include/nodes/internal/TypeConverter.hpp
     )
 
-#    qt5_wrap_cpp(QNODEEDITOR_SOURCES
-#        ${HEADERS_TO_MOC}
-#        TARGET qv2ray
-#        OPTIONS --no-notes # Don't display a note for the headers which don't produce a moc_*.cpp
-#    )
 set(QNODEEDITOR_LIBRARY qv2ray_nodeeditor)
 add_library(${QNODEEDITOR_LIBRARY} STATIC
     ${QNODEEDITOR_SOURCES}
@@ -73,8 +68,8 @@ target_include_directories(${QNODEEDITOR_LIBRARY} PUBLIC
     ${QNODEEDITOR_INCLUDE_PATH}
     )
 target_link_libraries(${QNODEEDITOR_LIBRARY}
-    ${QV_QT_LIBNAME}::Core
-    ${QV_QT_LIBNAME}::Widgets
-    ${QV_QT_LIBNAME}::Gui
+    Qt6::Core
+    Qt6::Widgets
+    Qt6::Gui
     )
 set(QNODEEDITOR_QRC_RESOURCES ${QNODEEDITOR_DIR}/resources/resources.qrc)

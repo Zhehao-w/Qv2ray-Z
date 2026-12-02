@@ -5,7 +5,6 @@
 #include "ui/widgets/models/ConnectionModelHelper.hpp"
 #include "ui/widgets/widgets/ConnectionInfoWidget.hpp"
 #include "ui/widgets/widgets/ConnectionItemWidget.hpp"
-#include "ui/widgets/windows/UiPolishPolicy.hpp"
 #include "ui_w_MainWindow.h"
 
 #include <QHostAddress>
@@ -20,7 +19,6 @@ namespace Qv2rayPlugin
 
 class MainWindow
     : public QMainWindow
-    , QvStateObject
     , Ui::MainWindow
 {
     Q_OBJECT
@@ -134,18 +132,12 @@ class MainWindow
             return;
         setProperty("defaultConnectionWidthApplied", true);
 
-#if QV2RAY_FEATURE(ui_has_store_state)
-        const auto hasStoredWindowWidth = QvWidgetApplication->UIStates.value("MainWindow").toObject().contains("width");
-#else
-        constexpr auto hasStoredWindowWidth = false;
-#endif
         const auto currentSizes = splitter->sizes();
         if (currentSizes.size() < 2)
             return;
-        const auto layout = Qv2ray::ui::polish::ResolveMainWindowStartupLayout(hasStoredWindowWidth, width(), currentSizes[0], currentSizes[1]);
-        if (layout.windowWidth != width())
-            resize(layout.windowWidth, height());
-        splitter->setSizes({ layout.connectionWidth, layout.contentWidth });
+        constexpr int connectionWidthIncrement = 50;
+        resize(width() + connectionWidthIncrement, height());
+        splitter->setSizes({ currentSizes[0] + connectionWidthIncrement, currentSizes[1] });
     }
 
     void timerEvent(QTimerEvent *event) override;

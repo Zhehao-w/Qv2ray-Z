@@ -1,7 +1,6 @@
 #pragma once
 #include "base/Qv2rayBase.hpp"
 #include "core/kernel/KernelPathResolver.hpp"
-#include "core/kernel/QvKernelABIChecker.hpp"
 
 class QProcess;
 

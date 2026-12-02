@@ -95,45 +95,6 @@ namespace Qv2ray::core::kernel
 
         coreFile.close();
 
-#if QV2RAY_FEATURE(kernel_check_abi)
-        // Get Core ABI.
-        const auto [abi, err] = kernel::abi::deduceKernelABI(corePath);
-        if (err)
-        {
-            LOG("Core ABI deduction failed: " + *err);
-            return { false, *err };
-        }
-        LOG("Core ABI: " + kernel::abi::abiToString(*abi));
-
-        // Get Compiled ABI
-        auto compiledABI = kernel::abi::COMPILED_ABI_TYPE;
-        LOG("Host ABI: " + kernel::abi::abiToString(compiledABI));
-
-        // Check ABI Compatibility.
-        switch (kernel::abi::checkCompatibility(compiledABI, *abi))
-        {
-            case kernel::abi::ABI_NOPE:
-            {
-                LOG("Host is incompatible with core");
-                const auto msg = tr("V2Ray core is incompatible with your platform.\r\n"
-                                    "Expected core ABI is %1, but got actual %2.\r\n"
-                                    "Maybe you have downloaded the wrong core?")
-                                     .arg(kernel::abi::abiToString(compiledABI), kernel::abi::abiToString(*abi));
-                return { false, msg };
-            }
-            case kernel::abi::ABI_MAYBE:
-            {
-                LOG("WARNING: Host maybe incompatible with core");
-                break;
-            }
-            case kernel::abi::ABI_PERFECT:
-            {
-                LOG("Host is compatible with core");
-                break;
-            }
-        }
-#endif
-
 #if QV2RAY_FEATURE(kernel_check_permission)
         // Check executable permissions.
         const auto [isExecutableOk, strExecutableErr] = CheckAndSetCoreExecutableState(corePath);

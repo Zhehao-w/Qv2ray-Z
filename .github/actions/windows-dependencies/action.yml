@@ -100,8 +100,10 @@ runs:
       with:
         path: ${{ runner.temp }}/qv2ray-vcpkg-cache
         key: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg.json', '.github/vcpkg-triplets/*.cmake') }}
+        # vcpkg checks the ABI of each archive before restoring it.
         restore-keys: |
           qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg.json', '.github/vcpkg-triplets/*.cmake') }}-partial-
+          qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-
 
     - name: Bootstrap vcpkg
       shell: pwsh

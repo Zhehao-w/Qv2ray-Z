@@ -106,11 +106,7 @@ TEST_CASE("VLESS XHTTP extra rejects malformed or non-object JSON")
 
 TEST_CASE("XHTTP runtime generation preserves the opaque settings object")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "192.0.2.1", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("192.0.2.1");
 
     StreamSettingsObject stream;
     stream.network = "xhttp";
@@ -129,11 +125,7 @@ TEST_CASE("XHTTP runtime generation preserves the opaque settings object")
 
 TEST_CASE("VLESS serializer fails closed for unknown transports and invalid XHTTP extra")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "example.com", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("example.com");
 
     REQUIRE(SerializeVLESSOutboundForTest("bad", settings, QJsonObject{ { "network", "not-a-transport" } }) ==
             "(Unsupported VLESS transport)");

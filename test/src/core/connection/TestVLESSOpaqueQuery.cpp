@@ -68,11 +68,7 @@ TEST_CASE("Unknown VLESS query items survive canonical import and export")
 
 TEST_CASE("Opaque VLESS query metadata cannot override modeled fields")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "192.0.2.1", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("192.0.2.1");
 
     QJsonObject stream{ { "network", "tcp" }, { "security", "reality" } };
     stream[Qv2ray::base::vless_share::OpaqueQueryMetadataKey()] =
@@ -85,11 +81,7 @@ TEST_CASE("Opaque VLESS query metadata cannot override modeled fields")
 
 TEST_CASE("Malformed opaque VLESS query metadata fails closed on export")
 {
-    QJsonObject settings;
-    QJsonIO::SetValue(settings, "192.0.2.1", { "vnext", 0, "address" });
-    QJsonIO::SetValue(settings, 443, { "vnext", 0, "port" });
-    QJsonIO::SetValue(settings, "b0dd64e4-0fbd-4038-9139-d1f32a68a0dc", { "vnext", 0, "users", 0, "id" });
-    QJsonIO::SetValue(settings, "none", { "vnext", 0, "users", 0, "encryption" });
+    auto settings = MakeVLESSVNextSettings("192.0.2.1");
 
     QJsonObject stream{ { "network", "tcp" } };
     stream[Qv2ray::base::vless_share::OpaqueQueryMetadataKey()] = QJsonArray{ QStringLiteral("futureOption=%ZZ") };
