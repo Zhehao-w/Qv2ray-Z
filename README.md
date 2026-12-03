@@ -176,6 +176,8 @@ The simplified routing presets are built on the existing Qv2ray routing model.
 
 In **Preferences → Advanced Route Settings**, open **Block**, **Proxy**, or **Direct** to edit its domain and IP rules. The groups appear in matching order after any private network bypass. **Automatic** under **DNS lookups for routing** uses IP lookup as a fallback when Mainland China bypass is enabled. Choose an explicit lookup strategy to override that behavior.
 
+Switching through a preset and back to **Custom** restores your custom selections in the current Preferences session. While connected, saving changes to the routing flags prompts you to reconnect. Use **Export Scheme** to back up the advanced rules as JSON. **Import Scheme** validates the file before asking to replace the draft.
+
 For example, **Bypass Mainland China** sends:
 
 - private / LAN traffic → Direct
@@ -186,7 +188,7 @@ For example, **Bypass Mainland China** sends:
 
 The tray **Bypass CN Mainland** action and the Preferences checkbox use the same persisted `bypassCN` state. Changing the tray toggle while connected reuses the existing connection restart path so the routing change takes effect.
 
-To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. Reconnect once after a successful update to load the new data.
+To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once to load the data into Xray.
 
 ## Release integrity
 

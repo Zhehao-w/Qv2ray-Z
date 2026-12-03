@@ -1,11 +1,11 @@
 #include "w_GroupManager.hpp"
+#include "core/kernel/V2RayKernelInteractions.hpp"
 
 #include "components/plugins/QvPluginHost.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
 
 #include "GroupManagerSafety.hpp"
-#include "GroupRoutePersistenceSafety.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
@@ -69,7 +69,9 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     connectionListRCMenu_LinkToMenu->setParent(connectionListRCMenu);
     //
     dnsSettingsWidget = new DnsSettingsWidget(this);
-    routeSettingsWidget = new RouteSettingsMatrixWidget(GlobalConfig.kernelConfig.AssetsPath(), this);
+    auto &kernel = GlobalConfig.kernelConfig;
+    const auto paths = Qv2ray::core::kernel::V2RayKernelInstance::EffectiveKernelPaths(kernel.KernelPath(), kernel.AssetsPath());
+    routeSettingsWidget = new RouteSettingsMatrixWidget(paths.assets, this);
     //
     dnsSettingsGB->setLayout(new QGridLayout(dnsSettingsGB));
     dnsSettingsGB->layout()->addWidget(dnsSettingsWidget);
@@ -330,15 +332,21 @@ bool GroupManager::saveCurrentRouteSettings(QString *error)
         return true;
 
     const auto routeId = ConnectionManager->GetGroupRoutingId(currentGroupId);
-    const auto &[dns, fakedns] = dnsSettingsWidget->GetDNSObject();
-    const auto dnsAccepted = RouteManager->SetDNSSettings(routeId, dnsSettingsGB->isChecked(), dns, fakedns);
-    const auto routeAccepted = RouteManager->SetAdvancedRouteSettings(routeId, routeSettingsGB->isChecked(), routeSettingsWidget->GetRouteConfig());
-    if (GroupRouteSettersAccepted(dnsAccepted, routeAccepted) && RouteManager->SaveRoutes())
-        return true;
-
-    auto reason = RouteManager->GetRouteStorageError();
+    auto settings = RouteManager->GetGroupSettings(routeId);
+    settings.overrideDNS = dnsSettingsGB->isChecked();
+    settings.overrideRoute = routeSettingsGB->isChecked();
+    auto reason = settings.overrideDNS ? dnsSettingsWidget->ValidationError() : QString();
     if (reason.isEmpty())
-        reason = tr("routes.json is read-only for this session.");
+    {
+        const auto [dns, fakedns] = dnsSettingsWidget->GetDNSObject();
+        settings.dnsConfig = dns;
+        settings.fakeDNSConfig = fakedns;
+        settings.routeConfig = routeSettingsWidget->GetRouteConfig();
+        if (RouteManager->SaveGroupSettings(routeId, settings))
+            return true;
+        reason = RouteManager->GetRouteStorageError();
+    }
+
     const auto message = tr("Routing settings could not be saved. The Group Editor will remain open on the current group.\n\n%1").arg(reason);
     if (error)
         *error = message;
@@ -560,15 +568,6 @@ void GroupManager::on_subAddrTxt_textEdited(const QString &arg1)
 void GroupManager::on_updateIntervalSB_valueChanged(double arg1)
 {
     ConnectionManager->SetSubscriptionData(currentGroupId, std::nullopt, std::nullopt, arg1);
-}
-
-void GroupManager::on_connectionsList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous)
-{
-    Q_UNUSED(previous)
-    if (current != nullptr)
-    {
-        currentConnectionId = ConnectionId(current->data(Qt::UserRole).toString());
-    }
 }
 
 void GroupManager::on_groupIsSubscriptionGroup_clicked(bool checked)

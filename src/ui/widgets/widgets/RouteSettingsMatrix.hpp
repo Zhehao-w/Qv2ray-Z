@@ -3,8 +3,6 @@
 #include "base/Qv2rayBase.hpp"
 #include "ui_RouteSettingsMatrix.h"
 
-#include <optional>
-
 class RouteSettingsMatrixWidget
     : public QWidget
     , private Ui::RouteSettingsMatrix
@@ -23,10 +21,7 @@ class RouteSettingsMatrixWidget
         Qv2ray::ui::widgets::AutoCompleteTextEdit *domains;
         Qv2ray::ui::widgets::AutoCompleteTextEdit *ips;
     };
-    RuleGroup AddRuleGroup(const QString &key, const QString &action, const QString &description, const QStringList &geoDomains, const QStringList &geoIPs);
-
-    std::optional<QString> openFileDialog();
-    std::optional<QString> saveFileDialog();
+    RuleGroup AddRuleGroup(const QString &key, const QString &action, const QString &description, const QString &assetsDirectory);
 
     RuleGroup blockRules;
     RuleGroup proxyRules;

@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "HTTPRequestHelper.hpp"
 
 #include "base/Qv2rayBase.hpp"
@@ -151,7 +152,7 @@ namespace Qv2ray::common::network
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
         auto ua = GlobalConfig.networkConfig.userAgent;
-        ua.replace("$VERSION", QV2RAY_VERSION_STRING);
+        ua.replace("$VERSION", Qv2ray::base::build::Version());
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
     }
 

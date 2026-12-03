@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
 
@@ -185,7 +186,7 @@ int main(int argc, char *argv[])
 
     // This line must be called before any other ones, since we are using these
     // values to identify instances.
-    QCoreApplication::setApplicationVersion(QV2RAY_VERSION_STRING);
+    QCoreApplication::setApplicationVersion(Qv2ray::base::build::Version());
 
 #ifdef QT_DEBUG
     QCoreApplication::setApplicationName("qv2ray_debug");

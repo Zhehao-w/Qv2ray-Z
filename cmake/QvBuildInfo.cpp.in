@@ -1,0 +1,10 @@
+#include "base/QvBuildInfo.hpp"
+
+namespace Qv2ray::base::build
+{
+    const char *Version() noexcept { return "@QV2RAY_VERSION_STRING@"; }
+    int Number() noexcept { return @QV2RAY_BUILD_VERSION@; }
+    const char *Description() noexcept { return R"qvbuild(@_QV2RAY_BUILD_INFO_STR_@)qvbuild"; }
+    const char *Id() noexcept { return R"qvbuild(@_QV2RAY_BUILD_EXTRA_INFO_STR_@)qvbuild"; }
+    const char *Time() noexcept { return __DATE__ " " __TIME__; }
+} // namespace Qv2ray::base::build

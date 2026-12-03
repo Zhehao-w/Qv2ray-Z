@@ -51,10 +51,8 @@ class PreferencesWindow
     void on_socksAuthUsernameTxt_textEdited(const QString &arg1);
     void on_socksAuthPasswordTxt_textEdited(const QString &arg1);
     void on_latencyRealPingTestURLTxt_textEdited(const QString &arg1);
-    void on_proxyDefaultCb_stateChanged(int arg1);
     void on_selectVAssetBtn_clicked();
     void on_aboutQt_clicked();
-    void on_bypassCNCb_stateChanged(int arg1);
     void on_bypassBTCb_stateChanged(int arg1);
     void on_statsPortBox_valueChanged(int arg1);
     void on_socksUDPCB_stateChanged(int arg1);
@@ -82,8 +80,8 @@ class PreferencesWindow
     void on_qvProxyAddressTxt_textEdited(const QString &arg1);
     void on_qvProxyTypeCombo_currentTextChanged(const QString &arg1);
     void on_qvProxyPortCB_valueChanged(int arg1);
-    void on_setTestlatencyCB_stateChanged(int arg1);
-    void on_setTestlatencyOnConnectedCB_stateChanged(int arg1);
+    void on_setTestLatencyCB_toggled(bool enabled);
+    void on_setTestLatencyOnConnectedCB_toggled(bool enabled);
     void on_quietModeCB_stateChanged(int arg1);
     void on_tproxyGroupBox_toggled(bool arg1);
     void on_tProxyPort_valueChanged(int arg1);
@@ -116,7 +114,6 @@ class PreferencesWindow
     void on_qvNetworkUATxt_editTextChanged(const QString &arg1);
     void on_V2RayOutboundStatsCB_stateChanged(int arg1);
     void on_hasDirectStatisticsCB_stateChanged(int arg1);
-    void on_bypassPrivateCb_clicked(bool checked);
     void on_disableSystemRootCB_stateChanged(int arg1);
     void on_openConfigDirCB_clicked();
     void on_startMinimizedCB_stateChanged(int arg1);

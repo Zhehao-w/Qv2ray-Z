@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "Qv2rayPlatformApplication.hpp"
 
 #include "components/plugins/QvPluginHost.hpp"
@@ -72,8 +73,8 @@ bool Qv2rayPlatformApplication::Initialize()
     if (isSecondary())
     {
         // Preserve the startup message schema alongside the IPC transport.
-        StartupArguments.version = QV2RAY_VERSION_STRING;
-        StartupArguments.buildVersion = QV2RAY_VERSION_BUILD;
+        StartupArguments.version = Qv2ray::base::build::Version();
+        StartupArguments.buildVersion = Qv2ray::base::build::Number();
         StartupArguments.fullArgs = arguments();
         if (StartupArguments.arguments.isEmpty())
             StartupArguments.arguments << Qv2rayStartupArguments::NORMAL;
@@ -200,7 +201,6 @@ Qv2rayExitReason Qv2rayPlatformApplication::RunQv2ray()
     connect(this, &Qv2rayPlatformApplication::aboutToQuit, this, &Qv2rayPlatformApplication::quitInternal);
 #ifdef Q_OS_LINUX
     connect(this, &QGuiApplication::commitDataRequest, [] {
-        RouteManager->SaveRoutes();
         ConnectionManager->SaveConnectionConfig();
         PluginHost->SavePluginSettings();
         SaveGlobalSettings();
@@ -222,7 +222,6 @@ void Qv2rayPlatformApplication::quitInternal()
     if (Qv2ray::components::proxy::safety::CanManageSystemProxy() && !RecoverSystemProxyIfNeeded())
         LOG("Windows system proxy ownership could not be released safely during shutdown; recovery state was retained for the next retry.");
 #endif
-    RouteManager->SaveRoutes();
     ConnectionManager->SaveConnectionConfig();
     PluginHost->SavePluginSettings();
     SaveGlobalSettings();

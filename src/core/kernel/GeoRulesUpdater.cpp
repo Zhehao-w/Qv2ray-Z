@@ -1,5 +1,6 @@
 #include "GeoRulesUpdater.hpp"
 
+#include "components/geosite/QvGeositeReader.hpp"
 #include "core/handler/PersistenceTransaction.hpp"
 
 #include <QCryptographicHash>
@@ -109,6 +110,7 @@ namespace Qv2ray::core::kernel
         const auto result = RecoverPersistenceTransaction(assetsDirectory, PersistenceScope::GeoRules);
         if (!result.ok())
             return GeoRulesUpdater::tr("Could not recover the previous Geo rules update. %1").arg(result.error);
+        Qv2ray::components::geosite::InvalidateGeoTagCache(assetsDirectory);
         return std::nullopt;
     }
 
@@ -375,7 +377,10 @@ namespace Qv2ray::core::kernel
         mutations.append(PersistenceFileMutation::Write(directory.filePath(metadataName), QJsonDocument(metadata).toJson()));
         const auto result = CommitPersistenceTransaction(paths.assets, mutations, PersistenceScope::GeoRules);
         if (result.committed)
+        {
+            Qv2ray::components::geosite::InvalidateGeoTagCache(paths.assets);
             emit Finished(tr("Updated. Reconnect to apply."), DownloadedVersions());
+        }
         else
             emit Finished(tr("Could not install the Geo rules. %1").arg(result.error));
     }

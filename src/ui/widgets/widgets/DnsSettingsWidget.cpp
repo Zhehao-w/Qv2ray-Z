@@ -1,41 +1,38 @@
 #include "DnsSettingsWidget.hpp"
 
-#include "components/geosite/QvGeositeReader.hpp"
 #include "core/connection/Generation.hpp"
+#include "core/kernel/V2RayKernelInteractions.hpp"
+#include "ui/widgets/common/Disclosure.hpp"
 #include "ui/widgets/widgets/QvAutoCompleteTextEdit.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QHeaderView>
 #include <QMenu>
 #include <QScopedValueRollback>
-#include <QTimer>
 #include <QUrl>
 
 namespace
 {
+    bool IsPlainDnsEndpoint(const QString &address)
+    {
+        if (IsValidIPAddress(address))
+            return true;
+        if (address == "localhost" || address == "fakedns" || address.contains(':'))
+            return false;
+        const QUrl endpoint(QStringLiteral("udp://") + address, QUrl::StrictMode);
+        return endpoint.isValid() && !endpoint.host().isEmpty() && endpoint.path().isEmpty() &&
+               endpoint.userInfo().isEmpty() && !endpoint.hasQuery() && !endpoint.hasFragment();
+    }
+
     bool IsDnsEndpoint(const QString &address)
     {
         if (!address.contains("://"))
-            return IsValidDNSServer(address);
+            return IsValidDNSServer(address) || IsPlainDnsEndpoint(address);
         const QUrl endpoint(address, QUrl::StrictMode);
         const auto scheme = endpoint.scheme();
         return endpoint.isValid() && !endpoint.host().isEmpty() &&
                (scheme == "https" || scheme == "https+local" || scheme == "h2c" || scheme == "h2c+local" ||
                 scheme == "tcp" || scheme == "tcp+local" || scheme == "quic+local");
-    }
-
-    void BindDisclosure(QToolButton *button, QWidget *content, QScrollArea *scrollArea)
-    {
-        content->hide();
-        QObject::connect(button, &QToolButton::toggled, content, [button, content, scrollArea](bool expanded) {
-            button->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-            content->setVisible(expanded);
-            if (expanded)
-                QTimer::singleShot(0, content, [content, scrollArea] {
-                    if (content->isVisible())
-                        scrollArea->ensureWidgetVisible(content, 0, 0);
-                });
-        });
     }
 } // namespace
 
@@ -69,9 +66,10 @@ DnsSettingsWidget::DnsSettingsWidget(QWidget *parent) : QWidget(parent)
 
     BindDisclosure(serverRulesToggle, serverRulesPanel, dnsScrollArea);
     BindDisclosure(dnsAdvancedToggle, dnsAdvancedPanel, dnsScrollArea);
-    const auto assets = GlobalConfig.kernelConfig.AssetsPath();
-    domainListTxt = new AutoCompleteTextEdit("geosite", ReadGeoSiteFromFile(assets + "/geosite.dat"), this);
-    ipListTxt = new AutoCompleteTextEdit("geoip", ReadGeoSiteFromFile(assets + "/geoip.dat"), this);
+    auto &kernel = GlobalConfig.kernelConfig;
+    const auto assets = Qv2ray::core::kernel::V2RayKernelInstance::EffectiveKernelPaths(kernel.KernelPath(), kernel.AssetsPath()).assets;
+    domainListTxt = new AutoCompleteTextEdit("geosite", assets, this);
+    ipListTxt = new AutoCompleteTextEdit("geoip", assets, this);
     domainListTxt->setAccessibleName(tr("Preferred domains"));
     ipListTxt->setAccessibleName(tr("Accepted IP ranges"));
     domainListTxt->setPlaceholderText(tr("One rule per line, e.g. geosite:cn"));
@@ -149,14 +147,14 @@ QString DnsSettingsWidget::ValidationError() const
     for (int row = 0; row < dns.servers.size(); ++row)
     {
         if (!IsDnsEndpoint(dns.servers[row].address))
-            return tr("DNS server %1 needs a valid IP address or DNS URL.").arg(row + 1);
+            return tr("DNS server %1 needs a valid address or DNS URL.").arg(row + 1);
     }
     return {};
 }
 
 QString DnsSettingsWidget::ServerTransport(const QString &address) const
 {
-    if (IsValidIPAddress(address))
+    if (IsPlainDnsEndpoint(address))
         return tr("UDP");
     if (address == "localhost")
         return tr("System DNS");
@@ -199,7 +197,7 @@ void DnsSettingsWidget::UpdateDomainRuleTitle(int row)
 void DnsSettingsWidget::UpdateServerEndpointFields()
 {
     const auto address = serverAddressTxt->text().trimmed();
-    const bool hasPort = IsValidIPAddress(address);
+    const bool hasPort = IsPlainDnsEndpoint(address);
     serverPortLabel->setVisible(hasPort);
     serverPortSB->setVisible(hasPort);
     serverPortSB->setEnabled(hasPort);

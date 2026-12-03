@@ -10,8 +10,11 @@ namespace Qv2ray::core::handler
         Q_OBJECT
       public:
         explicit RouteHandler(QObject *parent = nullptr);
-        ~RouteHandler();
-        bool SaveRoutes();
+        GroupRoutingConfig GetGroupSettings(const GroupRoutingId &id) const
+        {
+            return configs.value(id);
+        }
+        bool SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings);
         route_storage::RouteStorageState GetRouteStorageState() const
         {
             return routeStorageState;
@@ -23,15 +26,14 @@ namespace Qv2ray::core::handler
         //
         std::tuple<bool, QvConfig_DNS, QvConfig_FakeDNS> GetDNSSettings(const GroupRoutingId &id) const
         {
-            return { configs[id].overrideDNS, configs[id].dnsConfig, configs[id].fakeDNSConfig };
+            const auto settings = GetGroupSettings(id);
+            return { settings.overrideDNS, settings.dnsConfig, settings.fakeDNSConfig };
         }
         std::pair<bool, QvConfig_Route> GetAdvancedRoutingSettings(const GroupRoutingId &id) const
         {
-            return { configs[id].overrideRoute, configs[id].routeConfig };
+            const auto settings = GetGroupSettings(id);
+            return { settings.overrideRoute, settings.routeConfig };
         }
-        //
-        bool SetDNSSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_DNS &dns, const QvConfig_FakeDNS &fakeDNS);
-        bool SetAdvancedRouteSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_Route &dns);
         //
         OUTBOUNDS ExpandExternalConnection(const OUTBOUNDS &outbounds) const;
         //
@@ -43,16 +45,10 @@ namespace Qv2ray::core::handler
         bool ExpandChainedOutbounds(CONFIGROOT &) const;
 
       private:
-        bool CanMutateRoutes() const
-        {
-            return route_storage::IsRouteStorageWritable(routeStorageState);
-        }
-
         QHash<GroupRoutingId, GroupRoutingConfig> configs;
         QJsonObject routeStorageObject;
         route_storage::RouteStorageState routeStorageState = route_storage::RouteStorageState::Missing;
         QString routeStorageError;
-        bool routeStorageDirty = false;
     };
     inline ::Qv2ray::core::handler::RouteHandler *RouteManager = nullptr;
 } // namespace Qv2ray::core::handler

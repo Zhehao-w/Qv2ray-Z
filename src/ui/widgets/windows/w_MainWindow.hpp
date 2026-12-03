@@ -33,6 +33,8 @@ class MainWindow
     void RestartConnection() const;
 
   private:
+    void SetBypassMainlandChina(bool enabled);
+
   private slots:
     void on_activatedTray(QSystemTrayIcon::ActivationReason reason);
     void on_preferencesBtn_clicked();

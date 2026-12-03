@@ -13,14 +13,6 @@
 
 namespace Qv2ray::core::handler
 {
-    namespace
-    {
-        QJsonValue MergeEditedRouteSettings(const QJsonValue &original, const QJsonValue &baseline, const QJsonValue &current)
-        {
-            return Qv2ray::core::connection::routing_json::MergeEditedRouteSettings(original, baseline, current);
-        }
-    } // namespace
-
     RouteHandler::RouteHandler(QObject *parent) : QObject(parent)
     {
         const auto routesPath = QV2RAY_CONFIG_DIR + "routes.json";
@@ -49,32 +41,27 @@ namespace Qv2ray::core::handler
         }
     }
 
-    RouteHandler::~RouteHandler()
+    bool RouteHandler::SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings)
     {
-        if (routeStorageDirty && !SaveRoutes())
-            LOG("Failed to persist routes.json during shutdown: " + routeStorageError);
-    }
-
-    bool RouteHandler::SaveRoutes()
-    {
-        if (!CanMutateRoutes())
+        if (!route_storage::IsRouteStorageWritable(routeStorageState))
         {
             routeStorageError = QStringLiteral("routes.json is invalid or unreadable; ordinary save is blocked until explicit recovery");
             LOG(routeStorageError);
             return false;
         }
-
-        if (!routeStorageDirty)
-            return true;
-
-        auto routingObject = routeStorageObject;
-        for (const auto &key : configs.keys())
+        const auto previous = GetGroupSettings(id);
+        if (previous == settings)
         {
-            const auto original = routeStorageObject.value(key.toString());
-            const auto current = configs[key].toJson();
-            const auto baseline = GroupRoutingConfig::fromJson(original.toObject()).toJson();
-            routingObject[key.toString()] = original.isUndefined() ? current : MergeEditedRouteSettings(original, baseline, current);
+            routeStorageError.clear();
+            return true;
         }
+
+        const auto key = id.toString();
+        const auto original = routeStorageObject.value(key);
+        const auto current = settings.toJson();
+        auto routingObject = routeStorageObject;
+        const auto baseline = previous.toJson();
+        routingObject[key] = original.isUndefined() ? current : connection::routing_json::MergeEditedRouteSettings(original, baseline, current);
 
         QString error;
         if (!route_storage::SaveRouteStorage(QV2RAY_CONFIG_DIR + "routes.json", routeStorageState, routingObject, &error))
@@ -84,31 +71,10 @@ namespace Qv2ray::core::handler
             return false;
         }
 
+        configs.insert(id, settings);
         routeStorageObject = routingObject;
         routeStorageState = route_storage::RouteStorageState::Valid;
         routeStorageError.clear();
-        routeStorageDirty = false;
-        return true;
-    }
-
-    bool RouteHandler::SetDNSSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_DNS &dns, const QvConfig_FakeDNS &fakeDNS)
-    {
-        if (!CanMutateRoutes())
-            return false;
-        configs[id].overrideDNS = overrideGlobal;
-        configs[id].dnsConfig = dns;
-        configs[id].fakeDNSConfig = fakeDNS;
-        routeStorageDirty = true;
-        return true;
-    }
-
-    bool RouteHandler::SetAdvancedRouteSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_Route &route)
-    {
-        if (!CanMutateRoutes())
-            return false;
-        configs[id].overrideRoute = overrideGlobal;
-        configs[id].routeConfig = route;
-        routeStorageDirty = true;
         return true;
     }
 

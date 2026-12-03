@@ -24,12 +24,17 @@ namespace Qv2ray::core::config
 
     bool SaveGlobalSettings()
     {
+        return SaveGlobalSettings(GlobalConfig);
+    }
+
+    bool SaveGlobalSettings(const Qv2rayConfigObject &settings)
+    {
         if (!globalSettingsPersistenceEnabled)
         {
             LOG("Skipping global settings persistence because configuration initialization is incomplete.");
             return false;
         }
-        return StringToFile(JsonToString(GlobalConfig.toJson()), QV2RAY_CONFIG_FILE);
+        return StringToFile(JsonToString(settings.toJson()), QV2RAY_CONFIG_FILE);
     }
 
     void SetConfigDirPath(const QString &path)

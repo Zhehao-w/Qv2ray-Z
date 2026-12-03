@@ -1,10 +1,15 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+
+#include <QStringList>
 
 namespace Qv2ray::components::geosite
 {
-    QStringList ReadGeoSiteFromFile(const QString &filepath);
-} // namespace Qv2ray::components::geosite
+    enum class GeoRuleKind
+    {
+        Domains,
+        Addresses,
+    };
 
-using namespace Qv2ray::components;
-using namespace Qv2ray::components::geosite;
+    QStringList ReadGeoTags(const QString &assetsDirectory, GeoRuleKind kind);
+    void InvalidateGeoTagCache(const QString &assetsDirectory);
+} // namespace Qv2ray::components::geosite

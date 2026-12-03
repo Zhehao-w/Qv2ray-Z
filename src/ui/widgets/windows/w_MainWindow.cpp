@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "w_MainWindow.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
@@ -27,7 +28,13 @@
 #include <QScrollBar>
 
 #define QV_MODULE_NAME "MainWindow"
-#define TRAY_TOOLTIP_PREFIX "Qv2ray-Z " QV2RAY_VERSION_STRING
+namespace
+{
+    QString TrayTooltipPrefix()
+    {
+        return QStringLiteral("Qv2ray-Z ") + QString::fromUtf8(Qv2ray::base::build::Version());
+    }
+} // namespace
 
 #define CheckCurrentWidget                                                                                                                           \
     auto widget = GetIndexWidget(connectionTreeView->currentIndex());                                                                                \
@@ -133,7 +140,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(masterLogBrowser->verticalScrollBar(), &QSlider::valueChanged, this, &MainWindow::OnLogScrollbarValueChanged);
     //
     // Setup System tray icons and menus
-    qvAppTrayIcon->setToolTip(TRAY_TOOLTIP_PREFIX);
+    qvAppTrayIcon->setToolTip(TrayTooltipPrefix());
     qvAppTrayIcon->show();
     //
     // Basic tray actions
@@ -535,24 +542,31 @@ void MainWindow::PopulateProxyAppsMenu()
 
 void MainWindow::on_setBypassCNBtn_clicked()
 {
-    GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN = true;
-    SaveGlobalSettings();
-    if (!KernelInstance->CurrentConnection().isEmpty())
-    {
-        qApp->processEvents();
-        ConnectionManager->RestartConnection();
-    }
+    SetBypassMainlandChina(true);
 }
 
 void MainWindow::on_clearBypassCNBtn_clicked()
 {
-    GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN = false;
-    SaveGlobalSettings();
-    if (!KernelInstance->CurrentConnection().isEmpty())
+    SetBypassMainlandChina(false);
+}
+
+void MainWindow::SetBypassMainlandChina(bool enabled)
+{
+    auto &current = GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN;
+    if (current == enabled)
+        return;
+    Qv2rayConfigObject settings;
+    settings.loadJson(GlobalConfig.toJson());
+    settings.defaultRouteConfig.connectionConfig.bypassCN = enabled;
+    if (!SaveGlobalSettings(settings))
     {
-        qApp->processEvents();
-        ConnectionManager->RestartConnection();
+        EnsureBypassCNTrayToggle();
+        QvMessageBoxWarn(this, tr("Bypass CN Mainland"), tr("Could not save the routing preference."));
+        return;
     }
+    current = enabled;
+    if (!ConnectionManager->CurrentConnection().isEmpty())
+        ConnectionManager->RestartConnection();
 }
 
 void MainWindow::on_clearlogButton_clicked()
@@ -676,7 +690,7 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     {
         QvWidgetApplication->ShowTrayMessage(tr("Disconnected from: ") + GetDisplayName(id.connectionId));
     }
-    qvAppTrayIcon->setToolTip(TRAY_TOOLTIP_PREFIX);
+    qvAppTrayIcon->setToolTip(TrayTooltipPrefix());
     netspeedLabel->setText("0.00 B/s" NEWLINE "0.00 B/s");
     dataamountLabel->setText("0.00 B" NEWLINE "0.00 B");
     connetionStatusLabel->setText(tr("Not Connected"));
@@ -703,7 +717,7 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     {
         QvWidgetApplication->ShowTrayMessage(tr("Connected: ") + name);
     }
-    qvAppTrayIcon->setToolTip(TRAY_TOOLTIP_PREFIX NEWLINE + tr("Connected: ") + name);
+    qvAppTrayIcon->setToolTip(TrayTooltipPrefix() + NEWLINE + tr("Connected: ") + name);
     connetionStatusLabel->setText(tr("Connected: ") + name);
     //
     GlobalConfig.uiConfig.recentConnections.removeAll(id);
@@ -781,7 +795,7 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
     netspeedLabel->setText(totalSpeedUp + NEWLINE + totalSpeedDown);
     dataamountLabel->setText(totalDataUp + NEWLINE + totalDataDown);
     //
-    qvAppTrayIcon->setToolTip(TRAY_TOOLTIP_PREFIX NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
+    qvAppTrayIcon->setToolTip(TrayTooltipPrefix() + NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
                               NEWLINE "Up: " + totalSpeedUp + " Down: " + totalSpeedDown);
 }
 

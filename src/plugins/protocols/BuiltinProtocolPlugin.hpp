@@ -1,5 +1,6 @@
 #pragma once
 
+#include "base/QvBuildInfo.hpp"
 #include "plugin-interface/QvPluginInterface.hpp"
 
 #include <QObject>
@@ -19,7 +20,7 @@ class InternalProtocolSupportPlugin
                  "Qv2ray Core Workgroup",                                                     //
                  "qvplugin_builtin_protocol",                                                 //
                  "VMess, VLESS, SOCKS, HTTP, Shadowsocks, DNS, Dokodemo-door editor support", //
-                 QV2RAY_VERSION_STRING,                                                       //
+                 Qv2ray::base::build::Version(),                                                       //
                  "Qv2ray/Qv2ray",                                                             //
                  {
                      COMPONENT_OUTBOUND_HANDLER, //

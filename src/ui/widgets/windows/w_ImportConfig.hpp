@@ -33,7 +33,6 @@ class ImportConfigWindow
     void on_errorsList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
     void on_beginImportBtn_clicked();
     void on_cancelImportBtn_clicked();
-    void on_routeEditBtn_clicked();
     void on_jsonEditBtn_clicked();
     void on_selectFileBtn_clicked();
 
