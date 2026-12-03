@@ -1,15 +1,12 @@
 #include "RouteSettingsMatrix.hpp"
 
-#include "components/geosite/QvGeositeReader.hpp"
+#include "ui/widgets/common/Disclosure.hpp"
 #include "components/route/RouteSchemeIO.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMenu>
-#include <QTimer>
-
-#define QV_MODULE_NAME "RouteSettingsMatrix"
 
 namespace
 {
@@ -43,16 +40,14 @@ RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPat
         routeStrategyDescription->setText(domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
     });
 
-    const auto domains = ReadGeoSiteFromFile(assetsDirPath + "/geosite.dat");
-    const auto ips = ReadGeoSiteFromFile(assetsDirPath + "/geoip.dat");
-    blockRules = AddRuleGroup("block", tr("Block"), tr("Drop matching connections"), domains, ips);
-    proxyRules = AddRuleGroup("proxy", tr("Proxy"), tr("Use the selected proxy node"), domains, ips);
-    directRules = AddRuleGroup("direct", tr("Direct"), tr("Connect directly"), domains, ips);
+    blockRules = AddRuleGroup("block", tr("Block"), tr("Drop matching connections"), assetsDirPath);
+    proxyRules = AddRuleGroup("proxy", tr("Proxy"), tr("Use the selected proxy node"), assetsDirPath);
+    directRules = AddRuleGroup("direct", tr("Direct"), tr("Connect directly"), assetsDirPath);
     SetRouteConfig({});
 }
 
 RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(const QString &key, const QString &action, const QString &description,
-                                                                            const QStringList &geoDomains, const QStringList &geoIPs)
+                                                                            const QString &assetsDirectory)
 {
     auto *card = new QFrame(this);
     card->setProperty("routeRuleCard", true);
@@ -86,7 +81,7 @@ RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(con
     fields->setColumnStretch(0, 1);
     fields->setColumnStretch(1, 1);
 
-    auto *domains = new AutoCompleteTextEdit("geosite", geoDomains, panel);
+    auto *domains = new AutoCompleteTextEdit("geosite", assetsDirectory, panel);
     domains->setObjectName(key + "Domains");
     domains->setFixedHeight(92);
     domains->setPlaceholderText(tr("One per line, e.g. domain:example.com or geosite:cn"));
@@ -95,7 +90,7 @@ RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(con
     fields->addWidget(domainLabel, 0, 0);
     fields->addWidget(domains, 1, 0);
 
-    auto *ips = new AutoCompleteTextEdit("geoip", geoIPs, panel);
+    auto *ips = new AutoCompleteTextEdit("geoip", assetsDirectory, panel);
     ips->setObjectName(key + "Addresses");
     ips->setFixedHeight(92);
     ips->setPlaceholderText(tr("One per line, e.g. 192.0.2.0/24 or geoip:cn"));
@@ -111,14 +106,8 @@ RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(con
     connect(domains, &QPlainTextEdit::textChanged, count, updateCount);
     connect(ips, &QPlainTextEdit::textChanged, count, updateCount);
     updateCount();
-    panel->hide();
     layout->addWidget(panel);
-    connect(toggle, &QToolButton::toggled, panel, [this, toggle, panel](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        panel->setVisible(expanded);
-        if (expanded && toggle->hasFocus())
-            QTimer::singleShot(0, panel, [this, panel] { routeScrollArea->ensureWidgetVisible(panel, 0, 0); });
-    });
+    BindDisclosure(toggle, panel, routeScrollArea);
     routeRulesLayout->addWidget(card);
     return { toggle, domains, ips };
 }
@@ -165,129 +154,45 @@ QvConfig_Route RouteSettingsMatrixWidget::GetRouteConfig() const
 
 void RouteSettingsMatrixWidget::on_importSchemeBtn_clicked()
 {
-    try
+    const auto path = QFileDialog::getOpenFileName(this, tr("Import Routing Scheme"), {}, tr("QvRoute Schemes (*.json)"));
+    if (path.isEmpty())
+        return;
+
+    const auto file = ReadJsonObjectFile(path);
+    const auto scheme = ParseRouteScheme(file.object);
+    if (file.status != JsonObjectFileStatus::Valid || !scheme)
     {
-        // open up the file dialog and choose a file.
-        auto filePath = this->openFileDialog();
-        if (!filePath)
-            return;
-
-        // read the file and parse back to struct.
-        // if error occurred on parsing, an exception will be thrown.
-        auto content = StringFromFile(*filePath);
-        auto scheme = Qv2rayRouteScheme::fromJson(JsonFromString(content));
-
-        // show the information of this scheme to user,
-        // and ask user if he/she wants to import and apply this.
-        auto strPrompt = tr("Import scheme '%1' made by '%2'? \r\n Description: %3").arg(scheme.name, scheme.author, scheme.description);
-        auto decision = QvMessageBoxAsk(this, tr("Importing Scheme"), strPrompt);
-
-        // if user don't want to import, just leave.
-        if (decision != Yes)
-            return;
-
-        // write the scheme onto the window
-        this->SetRouteConfig(static_cast<QvConfig_Route>(scheme));
-
-        // done
-        LOG("Imported route config: " + scheme.name + " by: " + scheme.author);
+        QvMessageBoxWarn(this, tr("Import Routing Scheme"), tr("Could not read a valid routing scheme from the selected file."));
+        return;
     }
-    catch (std::exception &e)
-    {
-        LOG("Exception: ", e.what());
-        // TODO: Give some error as Notification
-    }
+
+    const auto prompt = tr("Import scheme '%1' made by '%2'?\n\n%3").arg(scheme->name, scheme->author, scheme->description);
+    if (QvMessageBoxAsk(this, tr("Import Routing Scheme"), prompt) == Yes)
+        SetRouteConfig(*scheme);
 }
 
-/**
- * @brief RouteSettingsMatrixWidget::on_exportSchemeBtn_clicked
- * @author DuckSoft <realducksoft@gmail.com>
- */
 void RouteSettingsMatrixWidget::on_exportSchemeBtn_clicked()
 {
-    try
-    {
-        // parse the config back from the window components
-        auto config = this->GetRouteConfig();
+    const auto title = tr("Export Routing Scheme");
+    auto scheme = Qv2rayRouteScheme{};
+    static_cast<QvConfig_Route &>(scheme) = GetRouteConfig();
 
-        // init some constants
-        const auto dialogTitle = tr("Exporting Scheme");
+    bool ok = false;
+    scheme.name = QInputDialog::getText(this, title, tr("Scheme name"), QLineEdit::Normal, tr("Unnamed Scheme"), &ok);
+    if (!ok)
+        return;
+    scheme.author = QInputDialog::getText(this, title, tr("Scheme author"), QLineEdit::Normal, tr("Anonymous"), &ok);
+    if (!ok)
+        return;
+    scheme.description = QInputDialog::getText(this, title, tr("Scheme description"), QLineEdit::Normal, {}, &ok);
+    if (!ok)
+        return;
 
-        // scheme name?
-        bool ok = false;
-        auto schemeName = QInputDialog::getText(this, dialogTitle, tr("Scheme name:"), QLineEdit::Normal, tr("Unnamed Scheme"), &ok);
-        if (!ok)
-            return;
-
-        // scheme author?
-        auto schemeAuthor = QInputDialog::getText(this, dialogTitle, tr("Author:"), QLineEdit::Normal, "Anonymous <mystery@example.com>", &ok);
-        if (!ok)
-            return;
-
-        // scheme description?
-        auto schemeDescription =
-            QInputDialog::getText(this, dialogTitle, tr("Description:"), QLineEdit::Normal, tr("The author is too lazy to leave a comment"));
-        if (!ok)
-            return;
-
-        // where to save?
-        auto savePath = this->saveFileDialog();
-        if (!savePath)
-            return;
-
-        // construct the data structure
-        Qv2rayRouteScheme scheme;
-        scheme.name = schemeName;
-        scheme.author = schemeAuthor;
-        scheme.description = schemeDescription;
-        static_cast<QvConfig_Route &>(scheme) = config;
-
-        // serialize and write out
-        auto content = JsonToString(scheme.toJson());
-        StringToFile(content, *savePath);
-
-        // done
-        // TODO: Give some success as Notification
-        QvMessageBoxInfo(this, dialogTitle, tr("Your route scheme has been successfully exported!"));
-    }
-    catch (...)
-    {
-        // TODO: Give some error as Notification
-    }
-}
-
-/**
- * @brief opens a save dialog and asks user to specify the save path.
- * @return the selected file path, if any
- * @author DuckSoft <realducksoft@gmail.com>
- */
-std::optional<QString> RouteSettingsMatrixWidget::saveFileDialog()
-{
-    QFileDialog dialog;
-    dialog.setFileMode(QFileDialog::AnyFile);
-    dialog.setOption(QFileDialog::Option::DontConfirmOverwrite, false);
-    dialog.setNameFilter(tr("QvRoute Schemes(*.json)"));
-    dialog.setAcceptMode(QFileDialog::AcceptMode::AcceptSave);
-    if (!dialog.exec() || dialog.selectedFiles().length() != 1)
-    {
-        return std::nullopt;
-    }
-    return dialog.selectedFiles().first();
-}
-
-/**
- * @brief opens up a dialog and asks user to choose a scheme file.
- * @return the selected file path, if any
- * @author DuckSoft <realducksoft@gmail.com>
- */
-std::optional<QString> RouteSettingsMatrixWidget::openFileDialog()
-{
-    QFileDialog dialog;
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setNameFilter(tr("QvRoute Schemes(*.json)"));
-    if (!dialog.exec() || dialog.selectedFiles().length() != 1)
-    {
-        return std::nullopt;
-    }
-    return dialog.selectedFiles().first();
+    const auto path = QFileDialog::getSaveFileName(this, title, {}, tr("QvRoute Schemes (*.json)"));
+    if (path.isEmpty())
+        return;
+    if (StringToFile(JsonToString(scheme.toJson()), path))
+        QvMessageBoxInfo(this, title, tr("Your route scheme has been successfully exported."));
+    else
+        QvMessageBoxWarn(this, title, tr("Could not save the routing scheme to the selected file."));
 }

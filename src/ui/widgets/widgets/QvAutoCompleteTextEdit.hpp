@@ -62,8 +62,7 @@ namespace Qv2ray::ui::widgets
         Q_OBJECT
 
       public:
-        AutoCompleteTextEdit(const QString &prefix, const QStringList &sourceStrings, QWidget *parent = nullptr);
-        ~AutoCompleteTextEdit();
+        AutoCompleteTextEdit(const QString &prefix, const QString &assetsDirectory, QWidget *parent = nullptr);
 
       protected:
         void keyPressEvent(QKeyEvent *e) override;
@@ -77,6 +76,7 @@ namespace Qv2ray::ui::widgets
         QString wordUnderCursor() const;
 
         QString prefix;
+        QString assetsDirectory;
         QCompleter *c = nullptr;
     };
 } // namespace Qv2ray::ui::widgets

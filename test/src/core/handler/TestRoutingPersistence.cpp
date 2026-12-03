@@ -1,6 +1,6 @@
 #include "core/connection/RoutingJsonPreservation.hpp"
 #include "core/handler/RouteStorage.hpp"
-#include "ui/widgets/windows/GroupRoutePersistenceSafety.hpp"
+#include "components/route/RouteSchemeIO.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -10,10 +10,10 @@
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 using namespace Qv2ray::core::connection::routing_json;
 using namespace Qv2ray::core::handler::route_storage;
-using namespace Qv2ray::ui::group_manager_safety;
 
 namespace
 {
@@ -110,12 +110,17 @@ TEST_CASE("routes.json save failures propagate")
     REQUIRE(QFileInfo(path).isDir());
 }
 
-TEST_CASE("group route editor requires both setter results before leaving current state")
+TEST_CASE("Route scheme parsing rejects unrelated JSON and malformed rule lists")
 {
-    REQUIRE(GroupRouteSettersAccepted(true, true));
-    REQUIRE_FALSE(GroupRouteSettersAccepted(false, true));
-    REQUIRE_FALSE(GroupRouteSettersAccepted(true, false));
-    REQUIRE_FALSE(GroupRouteSettersAccepted(false, false));
+    const auto malformed = GENERATE(QJsonObject{}, (QJsonObject{ { "domainStrategy", "AsIs" } }),
+                                    (QJsonObject{ { "domains", QJsonObject{ { "block", "domain:example.com" } } } }));
+    REQUIRE_FALSE(ParseRouteScheme(malformed));
+    Qv2rayRouteScheme scheme;
+    scheme.domains.block = { "domain:example.com" };
+    const auto parsed = ParseRouteScheme(scheme.toJson());
+    REQUIRE(parsed);
+    REQUIRE(parsed->domains.block == scheme.domains.block);
+    REQUIRE(parsed->domainStrategy.isEmpty());
 }
 
 TEST_CASE("graphical routing no-op merge preserves modern and opaque rule fields")

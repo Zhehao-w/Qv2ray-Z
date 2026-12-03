@@ -50,6 +50,8 @@
 
 #include "QvAutoCompleteTextEdit.hpp"
 
+#include "components/geosite/QvGeositeReader.hpp"
+
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
 #include <QApplication>
@@ -63,20 +65,16 @@
 
 namespace Qv2ray::ui::widgets
 {
-    AutoCompleteTextEdit::AutoCompleteTextEdit(const QString &prefix, const QStringList &sourceStrings, QWidget *parent) : QPlainTextEdit(parent)
+    AutoCompleteTextEdit::AutoCompleteTextEdit(const QString &prefix, const QString &assetsDirectory, QWidget *parent)
+        : QPlainTextEdit(parent), prefix(prefix), assetsDirectory(assetsDirectory)
     {
-        this->prefix = prefix;
         this->setLineWrapMode(QPlainTextEdit::NoWrap);
         c = new QCompleter(this);
-        c->setModel(new QStringListModel(sourceStrings, c));
+        c->setModel(new QStringListModel(c));
         c->setWidget(this);
         c->setCompletionMode(QCompleter::PopupCompletion);
         c->setCaseSensitivity(Qt::CaseInsensitive);
         QObject::connect(c, QOverload<const QString &>::of(&QCompleter::activated), this, &AutoCompleteTextEdit::insertCompletion);
-    }
-
-    AutoCompleteTextEdit::~AutoCompleteTextEdit()
-    {
     }
 
     void AutoCompleteTextEdit::insertCompletion(const QString &completion)
@@ -105,9 +103,12 @@ namespace Qv2ray::ui::widgets
 
     void AutoCompleteTextEdit::focusInEvent(QFocusEvent *e)
     {
-        if (c)
-            c->setWidget(this);
-
+        using namespace Qv2ray::components::geosite;
+        auto *model = static_cast<QStringListModel *>(c->model());
+        const auto kind = prefix == "geoip" ? GeoRuleKind::Addresses : GeoRuleKind::Domains;
+        const auto tags = ReadGeoTags(assetsDirectory, kind);
+        if (model->stringList() != tags)
+            model->setStringList(tags);
         QPlainTextEdit::focusInEvent(e);
     }
 

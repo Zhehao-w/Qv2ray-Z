@@ -59,7 +59,6 @@ set(QV2RAY_BASE_SOURCES
     ${QV2RAY_BASEDIR_COMPONENTS}/proxy/ProxyAppLauncher.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/proxy/ProxyAppLauncher.hpp
     #
-    ${QV2RAY_BASEDIR_COMPONENTS}/route/RouteSchemeIO.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/route/RouteSchemeIO.hpp
     #
     ${QV2RAY_BASEDIR_CORE}/connection/ConnectionIO.cpp

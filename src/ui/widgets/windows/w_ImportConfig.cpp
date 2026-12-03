@@ -8,7 +8,6 @@
 #include "core/handler/ConfigHandler.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
-#include "ui/widgets/editors/w_RoutesEditor.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
 
 #include <QFileDialog>
@@ -230,20 +229,6 @@ void ImportConfigWindow::on_errorsList_currentItemChanged(QListWidgetItem *curre
 void ImportConfigWindow::on_cancelImportBtn_clicked()
 {
     reject();
-}
-
-void ImportConfigWindow::on_routeEditBtn_clicked()
-{
-    RouteEditor w(QJsonObject(), this);
-    const auto result = w.OpenEditor();
-    const auto alias = nameTxt->text();
-    bool isChanged = w.result() == QDialog::Accepted;
-
-    if (isChanged)
-    {
-        connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }].insert(alias, result);
-        accept();
-    }
 }
 
 void ImportConfigWindow::on_jsonEditBtn_clicked()

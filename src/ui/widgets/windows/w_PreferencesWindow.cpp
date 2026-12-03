@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "w_PreferencesWindow.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
@@ -77,10 +78,10 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     // Set auto start button state
     SetAutoStartButtonsState(GetLaunchAtLoginStatus());
     //
-    qvVersion->setText(tr("Version %1").arg(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD)));
-    qvBuildInfo->setText(QV2RAY_BUILD_INFO);
-    qvBuildExInfo->setText(QV2RAY_BUILD_EXTRA_INFO);
-    qvBuildTime->setText(__DATE__ " " __TIME__);
+    qvVersion->setText(tr("Version %1").arg(QString::fromUtf8(Qv2ray::base::build::Version()) + ":" + QString::number(Qv2ray::base::build::Number())));
+    qvBuildInfo->setText(Qv2ray::base::build::Description());
+    qvBuildExInfo->setText(Qv2ray::base::build::Id());
+    qvBuildTime->setText(Qv2ray::base::build::Time());
     //
     // Deep copy
     CurrentConfig.loadJson(GlobalConfig.toJson());
@@ -239,10 +240,12 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         connect(dnsConnectionSettingsButton, &QPushButton::clicked, this, [this] { tabWidget->setCurrentWidget(connectionSettingsPage); });
         connect(tabWidget, &QTabWidget::currentChanged, this, &PreferencesWindow::UpdateDnsPageSummary);
         connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &PreferencesWindow::UpdateDnsPageSummary);
-        connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &PreferencesWindow::UpdateDnsPageSummary);
+        connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &PreferencesWindow::UpdateDnsPageSummary, Qt::QueuedConnection);
         UpdateDnsPageSummary();
         //
-        routeSettingsWidget = new RouteSettingsMatrixWidget(CurrentConfig.kernelConfig.AssetsPath(), this);
+        auto &kernel = CurrentConfig.kernelConfig;
+        const auto paths = V2RayKernelInstance::EffectiveKernelPaths(kernel.KernelPath(), kernel.AssetsPath());
+        routeSettingsWidget = new RouteSettingsMatrixWidget(paths.assets, this);
         routeSettingsWidget->SetRouteConfig(CurrentConfig.defaultRouteConfig.routeConfig);
         advRouteSettingsLayout->addWidget(routeSettingsWidget);
     }
@@ -311,12 +314,15 @@ void PreferencesWindow::SetupRoutingMode()
     routingModeCombo->addItem(tr("Direct"), QvConfig_Connection::Direct);
     routingModeCombo->addItem(tr("Custom"), QvConfig_Connection::Custom);
 
-    // Infer the initial preset from the persisted routing flags.
+    // The persisted flags remain authoritative for legacy profiles and tray changes.
     auto effectiveMode = QvConfig_Connection::Custom;
-    if (!connection.enableProxy)
-        effectiveMode = QvConfig_Connection::Direct;
-    else if (connection.bypassLAN)
-        effectiveMode = connection.bypassCN ? QvConfig_Connection::BypassMainlandChina : QvConfig_Connection::GlobalProxy;
+    if (connection.routingMode != QvConfig_Connection::Custom)
+    {
+        if (!connection.enableProxy)
+            effectiveMode = QvConfig_Connection::Direct;
+        else if (connection.bypassLAN)
+            effectiveMode = connection.bypassCN ? QvConfig_Connection::BypassMainlandChina : QvConfig_Connection::GlobalProxy;
+    }
     routingModeCombo->setCurrentIndex(routingModeCombo->findData(effectiveMode));
 
     const auto addRule = [this](const QString &match, const QString &action) {
@@ -342,12 +348,9 @@ void PreferencesWindow::SetupRoutingMode()
         proxyDefaultCb->setVisible(custom);
         bypassPrivateCb->setVisible(custom);
         bypassCNCb->setVisible(custom);
-        if (!custom)
-        {
-            connection.enableProxy = !direct;
-            connection.bypassCN = bypassChina;
-            connection.bypassLAN = true;
-        }
+        connection.enableProxy = custom ? !proxyDefaultCb->isChecked() : !direct;
+        connection.bypassCN = custom ? bypassCNCb->isChecked() : bypassChina;
+        connection.bypassLAN = !custom || bypassPrivateCb->isChecked();
         routingRulesLayout->setRowVisible(privateRule, !custom && !direct);
         routingRulesLayout->setRowVisible(customRules, !custom && !direct);
         routingRulesLayout->setRowVisible(mainlandRule, bypassChina);
@@ -356,6 +359,8 @@ void PreferencesWindow::SetupRoutingMode()
         customRoutingHint->setVisible(custom);
     };
     connect(routingModeCombo, &QComboBox::currentIndexChanged, this, updateRoutingMode);
+    for (auto *option : { proxyDefaultCb, bypassCNCb, bypassPrivateCb })
+        connect(option, &QCheckBox::toggled, this, updateRoutingMode);
     updateRoutingMode();
 }
 
@@ -504,10 +509,19 @@ void PreferencesWindow::on_buttonBox_accepted()
         }
         //
         //
+        const auto &previousRouting = GlobalConfig.defaultRouteConfig.connectionConfig;
+        const auto &nextRouting = CurrentConfig.defaultRouteConfig.connectionConfig;
+        const bool routingChanged = previousRouting.enableProxy != nextRouting.enableProxy ||
+                                    previousRouting.bypassCN != nextRouting.bypassCN ||
+                                    previousRouting.bypassLAN != nextRouting.bypassLAN;
+        if (!SaveGlobalSettings(CurrentConfig))
+        {
+            QvMessageBoxWarn(this, tr("Preferences"), tr("Could not save preferences. Check that the configuration directory is writable."));
+            return;
+        }
         GlobalConfig.loadJson(CurrentConfig.toJson());
-        SaveGlobalSettings();
         emit UIMessageBus.colorSchemeChanged();
-        if (NeedRestart && !KernelInstance->CurrentConnection().isEmpty())
+        if ((NeedRestart || routingChanged) && !ConnectionManager->CurrentConnection().isEmpty())
         {
             const auto message = tr("You may need to reconnect to apply the settings now.") + NEWLINE +              //
                                  tr("Otherwise they will be applied next time you connect to a server.") + NEWLINE + //
@@ -601,12 +615,6 @@ void PreferencesWindow::on_latencyRealPingTestURLTxt_textEdited(const QString &a
     CurrentConfig.networkConfig.latencyRealPingTestURL = arg1;
 }
 
-void PreferencesWindow::on_proxyDefaultCb_stateChanged(int arg1)
-{
-    NEEDRESTART
-    CurrentConfig.defaultRouteConfig.connectionConfig.enableProxy = !(arg1 == Qt::Checked);
-}
-
 void PreferencesWindow::on_selectVAssetBtn_clicked()
 {
     NEEDRESTART
@@ -639,12 +647,6 @@ void PreferencesWindow::on_vCorePathTxt_textEdited(const QString &arg1)
 void PreferencesWindow::on_aboutQt_clicked()
 {
     QApplication::aboutQt();
-}
-
-void PreferencesWindow::on_bypassCNCb_stateChanged(int arg1)
-{
-    NEEDRESTART
-    CurrentConfig.defaultRouteConfig.connectionConfig.bypassCN = arg1 == Qt::Checked;
 }
 
 void PreferencesWindow::on_bypassBTCb_stateChanged(int arg1)
@@ -929,24 +931,24 @@ void PreferencesWindow::on_qvProxyPortCB_valueChanged(int arg1)
     CurrentConfig.networkConfig.port = arg1;
 }
 
-void PreferencesWindow::on_setTestlatencyCB_stateChanged(int arg1)
+void PreferencesWindow::on_setTestLatencyCB_toggled(bool enabled)
 {
     LOADINGCHECK
-    if (arg1 == Qt::Checked)
+    if (enabled)
     {
         QvMessageBoxWarn(this, tr("Dangerous Operation"), tr("This will (probably) make it easy to fingerprint your connection."));
     }
-    CurrentConfig.advancedConfig.testLatencyPeriodically = arg1 == Qt::Checked;
+    CurrentConfig.advancedConfig.testLatencyPeriodically = enabled;
 }
 
-void PreferencesWindow::on_setTestlatencyOnConnectedCB_stateChanged(int arg1)
+void PreferencesWindow::on_setTestLatencyOnConnectedCB_toggled(bool enabled)
 {
     LOADINGCHECK
-    if (arg1 == Qt::Checked)
+    if (enabled)
     {
         QvMessageBoxWarn(this, tr("Dangerous Operation"), tr("This will (probably) make it easy to fingerprint your connection."));
     }
-    CurrentConfig.advancedConfig.testLatencyOnConnected = arg1 == Qt::Checked;
+    CurrentConfig.advancedConfig.testLatencyOnConnected = enabled;
 }
 
 void PreferencesWindow::on_quietModeCB_stateChanged(int arg1)
@@ -1108,7 +1110,7 @@ void PreferencesWindow::UpdateDnsPageSummary()
     {
         if (!ConnectionManager->GetConnectionRoot(current.connectionId).value("dns").toObject().isEmpty())
             overrideMessage = tr("The active connection supplies its own DNS settings.");
-        else if (std::get<0>(RouteManager->GetDNSSettings(ConnectionManager->GetGroupRoutingId(current.groupId))))
+        else if (RouteManager->GetGroupSettings(ConnectionManager->GetGroupMetaObject(current.groupId).routeConfigId).overrideDNS)
             overrideMessage = tr("The active connection uses its group's DNS settings.");
     }
     dnsConnectionOverride->setText(overrideMessage);
@@ -1246,13 +1248,6 @@ void PreferencesWindow::on_hasDirectStatisticsCB_stateChanged(int arg1)
     NEEDRESTART
     LOADINGCHECK
     CurrentConfig.uiConfig.graphConfig.hasDirectStats = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_bypassPrivateCb_clicked(bool checked)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.defaultRouteConfig.connectionConfig.bypassLAN = checked;
 }
 
 void PreferencesWindow::on_disableSystemRootCB_stateChanged(int arg1)

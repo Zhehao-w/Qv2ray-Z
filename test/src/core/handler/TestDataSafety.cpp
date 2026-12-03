@@ -1,6 +1,8 @@
 #include "core/handler/ConfigDataSafety.hpp"
 #include "core/handler/PersistenceTransaction.hpp"
 #include "core/kernel/GeoRulesUpdater.hpp"
+#include "components/geosite/QvGeositeReader.hpp"
+#include "v2ray_geosite.pb.h"
 #include "utils/QvHelpers.hpp"
 
 #include <QCryptographicHash>
@@ -212,6 +214,41 @@ TEST_CASE("Prepared persistence journal removes a newly created target during ro
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[1])) == "old-connections");
     REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[2])) == "old-groups");
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
+}
+
+TEST_CASE("Geo autocomplete refreshes replaced files while keeping Protobuf available")
+{
+    using namespace Qv2ray::components::geosite;
+    using namespace v2ray::core::app::router;
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const QDir assets(directory.path());
+    const auto write = [&](const QString &name, const std::string &bytes) {
+        QFile file(assets.filePath(name));
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        REQUIRE(file.write(bytes.data(), bytes.size()) == qint64(bytes.size()));
+    };
+
+    GeoSiteList site;
+    site.add_entry()->set_country_code("OLD");
+    write("geosite.dat", site.SerializeAsString());
+    REQUIRE(ReadGeoTags(directory.path(), GeoRuleKind::Domains) == QStringList{ "old" });
+
+    GeoIPList ip;
+    auto *entry = ip.add_entry();
+    entry->set_country_code("PRIVATE");
+    entry->add_cidr()->set_ip(std::string("\x0a\x00\x00\x00", 4));
+    write("geoip.dat", ip.SerializeAsString());
+    REQUIRE(ReadGeoTags(directory.path(), GeoRuleKind::Addresses) == QStringList{ "private" });
+    REQUIRE(GeoSiteList::descriptor()->name() == "GeoSiteList");
+
+    site.mutable_entry(0)->set_country_code("CHANGED");
+    write("geosite.dat", site.SerializeAsString());
+    REQUIRE(ReadGeoTags(directory.path(), GeoRuleKind::Domains) == QStringList{ "changed" });
+    site.mutable_entry(0)->set_country_code("RENEWED");
+    write("geosite.dat", site.SerializeAsString());
+    InvalidateGeoTagCache(directory.path());
+    REQUIRE(ReadGeoTags(directory.path(), GeoRuleKind::Domains) == QStringList{ "renewed" });
 }
 
 TEST_CASE("Interrupted Geo rules updates recover without touching the configuration journal")

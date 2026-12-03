@@ -3,6 +3,7 @@
 #include "core/connection/TlsPinCompatibility.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 using namespace Qv2ray::core::connection;
 using namespace Qv2ray::core::connection::tls_pin;
@@ -38,9 +39,10 @@ TEST_CASE("current TLS pin loads into the existing editor model without exposing
     REQUIRE(model.tlsSettings.pinnedPeerCertificateChainSha256 == expectedPins);
 }
 
-TEST_CASE("OpenSSL-style current TLS pin is normalized for the legacy editor and preserved on no-op save")
+TEST_CASE("Current TLS pins load into the editor and preserve exact formatting on no-op save")
 {
-    const auto persisted = OpenSslPin(PinA) + ",  " + OpenSslPin(PinB).toUpper();
+    const bool openssl = GENERATE(false, true);
+    const auto persisted = openssl ? OpenSslPin(PinA) + ",  " + OpenSslPin(PinB).toUpper() : PinA + ",  " + PinB;
     const QJsonObject originalStream{
         { "security", "tls" },
         { "tlsSettings", QJsonObject{ { "serverName", "pin.example" }, { "pinnedPeerCertSha256", persisted } } }
@@ -48,8 +50,7 @@ TEST_CASE("OpenSSL-style current TLS pin is normalized for the legacy editor and
 
     auto model = StreamSettingsObject::fromJson(originalStream);
     PrepareTlsPinEditorModel(originalStream, model);
-
-    const QStringList expectedPins{ PinA, PinB.toUpper() };
+    const QStringList expectedPins{ PinA, openssl ? PinB.toUpper() : PinB };
     REQUIRE(model.tlsSettings.pinnedPeerCertificateChainSha256 == expectedPins);
 
     auto editedStream = model.toJson();
@@ -165,22 +166,6 @@ TEST_CASE("current TLS pin edits do not rewrite a coexisting legacy field")
 
     REQUIRE(resultTls.value("pinnedPeerCertSha256").toString() == PinB);
     REQUIRE(resultTls.value("pinnedPeerCertificateChainSha256") == QJsonArray{ LegacyPin });
-}
-
-TEST_CASE("no-op current TLS pin save preserves exact persisted formatting")
-{
-    const auto persisted = PinA + ",  " + PinB;
-    const QJsonObject originalStream{
-        { "security", "tls" },
-        { "tlsSettings", QJsonObject{ { "serverName", "pin.example" }, { "pinnedPeerCertSha256", persisted } } }
-    };
-
-    auto model = StreamSettingsObject::fromJson(originalStream);
-    PrepareTlsPinEditorModel(originalStream, model);
-    auto editedStream = model.toJson();
-    FinalizeTlsPinForXray(originalStream, editedStream);
-
-    REQUIRE(editedStream.value("tlsSettings").toObject().value("pinnedPeerCertSha256").toString() == persisted);
 }
 
 TEST_CASE("clearing a representable current TLS pin removes only the current field")

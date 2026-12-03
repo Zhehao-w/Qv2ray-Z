@@ -245,7 +245,7 @@
              <item>
               <widget name="serverAddressError" class="QLabel">
                <property name="text">
-                <string>Enter an IP address, a DNS URL, or localhost.</string>
+                <string>Enter an IP address, a host name, or a DNS URL.</string>
                </property>
                <property name="wordWrap">
                 <bool>true</bool>

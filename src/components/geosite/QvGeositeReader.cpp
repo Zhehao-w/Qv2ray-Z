@@ -1,52 +1,83 @@
 #include "QvGeositeReader.hpp"
-
+#include "base/Qv2rayLog.hpp"
 #include "v2ray_geosite.pb.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <optional>
 
 #define QV_MODULE_NAME "GeositeReader"
 
 namespace Qv2ray::components::geosite
 {
-    QMap<QString, QStringList> GeositeEntries;
-    QStringList ReadGeoSiteFromFile(const QString &filepath)
+    namespace
     {
-        if (GeositeEntries.contains(filepath))
+        struct CachedTags
         {
-            return GeositeEntries.value(filepath);
-        }
-        else
+            QDateTime modified;
+            qint64 size;
+            QStringList tags;
+        };
+        QHash<QString, CachedTags> cachedTags;
+
+        QString AssetPath(const QString &assetsDirectory, GeoRuleKind kind)
         {
-            QStringList list;
-            LOG("Reading geosites from: " + filepath);
-            //
-            GOOGLE_PROTOBUF_VERIFY_VERSION;
-            //
-            QFile f(filepath);
-            bool opened = f.open(QFile::OpenModeFlag::ReadOnly);
-
-            if (!opened)
-            {
-                LOG("File cannot be opened: " + filepath);
-                return list;
-            }
-
-            auto content = f.readAll();
-            f.close();
-            //
-            v2ray::core::app::router::GeoSiteList sites;
-            sites.ParseFromArray(content.data(), content.size());
-
-            for (const auto &e : sites.entry())
-            {
-                // We want to use lower string.
-                list << QString::fromStdString(e.country_code()).toLower();
-            }
-
-            LOG("Loaded " + QSTRN(list.count()) + " geosite entries from data file.");
-            // Optional:  Delete all global objects allocated by libprotobuf.
-            google::protobuf::ShutdownProtobufLibrary();
-            list.sort();
-            GeositeEntries[filepath] = list;
-            return list;
+            const QDir directory(assetsDirectory);
+            const auto canonicalPath = directory.canonicalPath();
+            return QDir(canonicalPath.isEmpty() ? assetsDirectory : canonicalPath)
+                .absoluteFilePath(kind == GeoRuleKind::Domains ? "geosite.dat" : "geoip.dat");
         }
+
+        template<typename Asset>
+        std::optional<QStringList> ParseTags(const QByteArray &bytes)
+        {
+            Asset asset;
+            if (!asset.ParseFromArray(bytes.constData(), static_cast<int>(bytes.size())))
+                return std::nullopt;
+            QStringList tags;
+            for (const auto &entry : asset.entry())
+                tags.append(QString::fromStdString(entry.country_code()).toLower());
+            tags.sort();
+            return tags;
+        }
+    } // namespace
+
+    QStringList ReadGeoTags(const QString &assetsDirectory, GeoRuleKind kind)
+    {
+        if (assetsDirectory.isEmpty())
+            return {};
+        const auto path = AssetPath(assetsDirectory, kind);
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > 64 * 1024 * 1024)
+            return {};
+        const auto cached = cachedTags.constFind(path);
+        if (cached != cachedTags.cend() && cached->modified == info.lastModified() && cached->size == info.size())
+            return cached->tags;
+
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        const auto bytes = file.read(64 * 1024 * 1024 + 1);
+        if (bytes.size() != info.size())
+            return {};
+
+        using namespace v2ray::core::app::router;
+        const auto tags = kind == GeoRuleKind::Domains ? ParseTags<GeoSiteList>(bytes) : ParseTags<GeoIPList>(bytes);
+        if (!tags)
+        {
+            LOG("Could not read Geo tags from: " + path);
+            return {};
+        }
+        cachedTags.insert(path, { info.lastModified(), info.size(), *tags });
+        return *tags;
+    }
+
+    void InvalidateGeoTagCache(const QString &assetsDirectory)
+    {
+        cachedTags.remove(AssetPath(assetsDirectory, GeoRuleKind::Domains));
+        cachedTags.remove(AssetPath(assetsDirectory, GeoRuleKind::Addresses));
     }
 } // namespace Qv2ray::components::geosite

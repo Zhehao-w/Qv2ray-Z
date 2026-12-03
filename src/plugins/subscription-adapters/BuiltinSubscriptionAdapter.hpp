@@ -1,5 +1,6 @@
 #pragma once
 
+#include "base/QvBuildInfo.hpp"
 #include "plugin-interface/QvPluginInterface.hpp"
 
 #include <QObject>
@@ -18,7 +19,7 @@ class InternalSubscriptionSupportPlugin
                  "Qv2ray Core Workgroup",                 //
                  "builtin_subscription_support",          //
                  "Basic subscription support for Qv2ray", //
-                 QV2RAY_VERSION_STRING,                   //
+                 Qv2ray::base::build::Version(),                   //
                  "Qv2ray/Qv2ray",                         //
                  { COMPONENT_SUBSCRIPTION_ADAPTER },
                  UPDATE_NONE };

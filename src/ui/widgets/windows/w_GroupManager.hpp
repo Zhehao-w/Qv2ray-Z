@@ -47,7 +47,6 @@ class GroupManager
     void on_groupList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
     void on_subAddrTxt_textEdited(const QString &arg1);
     void on_updateIntervalSB_valueChanged(double arg1);
-    void on_connectionsList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
     void on_groupIsSubscriptionGroup_clicked(bool checked);
     void on_groupNameTxt_textEdited(const QString &arg1);
     void onRCMDeleteConnectionTriggered();
@@ -81,5 +80,4 @@ class GroupManager
     bool isUpdateInProgress = false;
     bool routeSaveErrorPending = false;
     GroupId currentGroupId = NullGroupId;
-    ConnectionId currentConnectionId = NullConnectionId;
 };

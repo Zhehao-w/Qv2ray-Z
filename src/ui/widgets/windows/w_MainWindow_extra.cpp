@@ -1,3 +1,4 @@
+#include "base/QvBuildInfo.hpp"
 #include "components/proxy/QvProxyConfigurator.hpp"
 #include "components/proxy/ProxyStateSafety.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
@@ -292,7 +293,7 @@ void MainWindow::updateColorScheme()
 
 void MainWindow::UpdateActionTranslations()
 {
-    appSubtitleLabel->setText(tr("Connections") + QStringLiteral(" · v" QV2RAY_VERSION_STRING " · by Zhehao-w"));
+    appSubtitleLabel->setText(tr("Connections") + QStringLiteral(" · v") + Qv2ray::base::build::Version() + QStringLiteral(" · by Zhehao-w"));
     tray_BypassCNMenu->setTitle(tr("Bypass CN Mainland"));
     tray_SystemProxyMenu->setTitle(tr("System Proxy"));
     tray_RecentConnectionsMenu->setTitle(tr("Recent Connections"));

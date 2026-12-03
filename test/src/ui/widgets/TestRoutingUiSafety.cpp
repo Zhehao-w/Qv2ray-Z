@@ -6,6 +6,7 @@
 #include "core/connection/Generation.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
+#include "core/settings/SettingsBackend.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
 #include "ui/widgets/node/ConfigGraph.hpp"
@@ -253,6 +254,62 @@ TEST_CASE("Preferences shows DNS scope and links to the related routing controls
     REQUIRE_FALSE(advanced->isHidden());
     Child<QPushButton>(*page, "dnsConnectionSettingsButton")->click();
     REQUIRE(tabs->currentWidget()->objectName() == "connectionSettingsPage");
+}
+
+TEST_CASE("Preferences save Custom routing and latency toggles only after writing the configuration")
+{
+    const bool fail = GENERATE(false, true);
+    Fixture fixture;
+    const auto previousPath = qgetenv("QV2RAY_CONFIG_PATH");
+    qputenv("QV2RAY_CONFIG_PATH", fixture.directory.path().toUtf8());
+    const bool loaded = LocateConfiguration();
+    if (previousPath.isNull())
+        qunsetenv("QV2RAY_CONFIG_PATH");
+    else
+        qputenv("QV2RAY_CONFIG_PATH", previousPath);
+    REQUIRE(loaded);
+
+    auto &routing = GlobalConfig.defaultRouteConfig.connectionConfig;
+    routing.routingMode = QvConfig_Connection::Custom;
+    routing.enableProxy = true;
+    routing.bypassLAN = false;
+    routing.bypassCN = false;
+    GlobalConfig.advancedConfig.testLatencyPeriodically = false;
+    GlobalConfig.advancedConfig.testLatencyOnConnected = false;
+    const auto saved = GlobalConfig.toJson();
+
+    PreferencesWindow preferences;
+    auto *mode = Child<QComboBox>(preferences, "routingModeCombo");
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::Direct));
+    mode->setCurrentIndex(mode->findData(QvConfig_Connection::Custom));
+    REQUIRE_FALSE(Child<QCheckBox>(preferences, "proxyDefaultCb")->isChecked());
+    REQUIRE_FALSE(Child<QCheckBox>(preferences, "bypassPrivateCb")->isChecked());
+    Child<QCheckBox>(preferences, "setTestLatencyCB")->click();
+    Child<QCheckBox>(preferences, "setTestLatencyOnConnectedCB")->click();
+
+    const auto configFile = QV2RAY_CONFIG_FILE;
+    if (fail)
+    {
+        REQUIRE(QFile::remove(configFile));
+        REQUIRE(QDir().mkpath(configFile));
+    }
+    REQUIRE(QMetaObject::invokeMethod(&preferences, "on_buttonBox_accepted", Qt::DirectConnection));
+    if (fail)
+    {
+        REQUIRE(preferences.result() != QDialog::Accepted);
+        REQUIRE(application->warning.contains("Could not save preferences"));
+        REQUIRE(GlobalConfig.toJson() == saved);
+        REQUIRE(QFileInfo(configFile).isDir());
+    }
+    else
+    {
+        REQUIRE(preferences.result() == QDialog::Accepted);
+        REQUIRE(routing.enableProxy);
+        REQUIRE_FALSE(routing.bypassLAN);
+        REQUIRE(GlobalConfig.advancedConfig.testLatencyPeriodically);
+        REQUIRE(GlobalConfig.advancedConfig.testLatencyOnConnected);
+        REQUIRE(ReadJsonObjectFile(configFile).object == GlobalConfig.toJson());
+    }
 }
 
 TEST_CASE("Advanced routing preserves the automatic strategy separately from explicit AsIs")
@@ -539,6 +596,8 @@ TEST_CASE("Replacing DNS models clears stale rows and does not rewrite server de
 
     auto *servers = Child<QTableWidget>(widget, "serversTable");
     servers->setCurrentCell(2, 0);
+    EditLine(Child<QLineEdit>(widget, "serverAddressTxt"), "resolver.example.com");
+    REQUIRE(widget.ValidationError().isEmpty());
     REQUIRE(servers->item(2, 1)->text() == "UDP");
     Child<QSpinBox>(widget, "serverPortSB")->setValue(5353);
     const auto edited = widget.GetDNSObject().first.servers[2];
@@ -564,7 +623,7 @@ TEST_CASE("Invalid or unreadable route storage blocks dependent startup before k
     REQUIRE(ConnectionManager->GetConnectionMetaObject(pair.connectionId).toJson() == meta);
     REQUIRE(ConnectionManager->GetConnectionRoot(pair.connectionId) == root);
     REQUIRE(StringFromFile(application->ConfigPath + "config.gen.json") == "existing-generated-config");
-    REQUIRE_FALSE(RouteManager->SaveRoutes());
+    REQUIRE_FALSE(RouteManager->SaveGroupSettings(GroupRoutingId{ "new-group" }, {}));
     if (unreadable)
         REQUIRE(QFileInfo(application->ConfigPath + "routes.json").isDir());
     else
@@ -591,42 +650,86 @@ TEST_CASE("Self-contained complex configs do not need damaged group routes but m
     REQUIRE(RouteManager->GenerateFinalConfig(root, GroupRoutingId{ "test" }).isEmpty());
 }
 
-TEST_CASE("Failed modal group save keeps selected group form and subsequent writes consistent")
+TEST_CASE("A failed group save keeps the draft out of the runtime configuration")
 {
-    const auto mouse = GENERATE(true, false);
-    INFO(mouse);
-    Fixture fixture("{broken");
-    const auto second = ConnectionManager->CreateGroup("second", false);
-    REQUIRE(second != NullGroupId);
-    INFO("Creating the group dialog");
+    enum Failure
+    {
+        DamagedStorageMouse,
+        DamagedStorageProgrammatic,
+        WriteFailureRetry,
+        WriteFailureCancel,
+        InvalidDNS,
+    };
+    const auto failure = GENERATE(DamagedStorageMouse, DamagedStorageProgrammatic, WriteFailureRetry, WriteFailureCancel, InvalidDNS);
+    CAPTURE(failure);
+    const bool damagedStorage = failure == DamagedStorageMouse || failure == DamagedStorageProgrammatic;
+    const bool writeFailure = failure == WriteFailureRetry || failure == WriteFailureCancel;
+    Fixture fixture(damagedStorage ? QByteArray("{broken") : QByteArray());
+    REQUIRE(ConnectionManager->CreateGroup("second", false) != NullGroupId);
     GroupManager manager;
-    INFO("Group dialog constructed; showing it");
     manager.show();
-    INFO("Group dialog shown; processing pending events");
     application->processEvents();
+
     auto *list = Child<QListWidget>(manager, "groupList");
     auto *previous = list->currentItem();
+    auto *target = list->item(list->row(previous) == 0 ? 1 : 0);
     const auto previousId = GroupId{ previous->data(Qt::UserRole).toString() };
-    QListWidgetItem *target = nullptr;
-    for (int i = 0; i < list->count(); ++i)
-        if (list->item(i) != previous)
-            target = list->item(i);
-    REQUIRE(target);
+    const auto routeId = ConnectionManager->GetGroupRoutingId(previousId);
+    const auto path = application->ConfigPath + "routes.json";
+    EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "pending-tag");
+    if (writeFailure)
+        REQUIRE(QDir().mkpath(path));
+    if (failure == InvalidDNS)
+    {
+        Child<QGroupBox>(manager, "dnsSettingsGB")->setChecked(true);
+        EditLine(Child<QLineEdit>(manager, "dnsClientIPTxt"), "not-an-ip");
+    }
+
     application->modalWarnings = true;
-    INFO("Sending the group selection input");
-    if (mouse)
-        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(target).center());
-    else
+    if (failure == DamagedStorageProgrammatic)
         list->setCurrentItem(target);
+    else
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(target).center());
     application->processEvents();
+
     REQUIRE(application->warnings == 1);
     REQUIRE(list->currentItem() == previous);
     REQUIRE(list->selectedItems() == QList<QListWidgetItem *>{ previous });
     REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == GetDisplayName(previousId));
-    EditLine(Child<QLineEdit>(manager, "groupNameTxt"), "correct-group");
-    REQUIRE(GetDisplayName(previousId) == "correct-group");
-    REQUIRE(GetDisplayName(GroupId{ target->data(Qt::UserRole).toString() }) != "correct-group");
-    REQUIRE(StringFromFile(application->ConfigPath + "routes.json") == "{broken");
+    REQUIRE(Child<QLineEdit>(manager, "dnsTagTxt")->text() == "pending-tag");
+    REQUIRE(RouteManager->GetGroupSettings(routeId).dnsConfig.tag.isEmpty());
+
+    if (damagedStorage)
+    {
+        EditLine(Child<QLineEdit>(manager, "groupNameTxt"), "correct-group");
+        REQUIRE(GetDisplayName(previousId) == "correct-group");
+        REQUIRE(GetDisplayName(GroupId{ target->data(Qt::UserRole).toString() }) != "correct-group");
+        REQUIRE(StringFromFile(path) == "{broken");
+    }
+    if (writeFailure)
+    {
+        REQUIRE(QDir().rmdir(path));
+        if (failure == WriteFailureRetry)
+        {
+            list->setCurrentItem(target);
+            REQUIRE(list->currentItem() == target);
+            REQUIRE(application->warnings == 1);
+            REQUIRE(RouteManager->GetGroupSettings(routeId).dnsConfig.tag == "pending-tag");
+            REQUIRE(QFile::exists(path));
+        }
+        else
+        {
+            manager.reject();
+            delete RouteManager;
+            RouteManager = nullptr;
+            REQUIRE_FALSE(QFile::exists(path));
+        }
+    }
+    if (failure == InvalidDNS)
+    {
+        REQUIRE(application->warning.contains("Client IP"));
+        REQUIRE_FALSE(QFile::exists(path));
+    }
 }
 
 TEST_CASE("Successful mouse group switch loads once and clears old DNS host rows")
@@ -676,11 +779,10 @@ TEST_CASE("Group route persistence retains unknown nested settings on no-op and 
     };
     Fixture fixture(QJsonDocument(QJsonObject{ { "test-route", original }, { "opaque-root", QJsonArray{ 1, 2 } } }).toJson());
     const GroupRoutingId id{ "test-route" };
-    auto [overrideDns, dns, fake] = RouteManager->GetDNSSettings(id);
+    auto settings = RouteManager->GetGroupSettings(id);
     if (edit)
-        dns.tag = "changed";
-    REQUIRE(RouteManager->SetDNSSettings(id, overrideDns, dns, fake));
-    REQUIRE(RouteManager->SaveRoutes());
+        settings.dnsConfig.tag = "changed";
+    REQUIRE(RouteManager->SaveGroupSettings(id, settings));
     const auto saved = JsonFromString(StringFromFile(application->ConfigPath + "routes.json"));
     auto expected = original;
     if (edit)
@@ -692,33 +794,6 @@ TEST_CASE("Group route persistence retains unknown nested settings on no-op and 
     REQUIRE(saved.value("test-route") == expected);
     const QJsonArray opaque{ 1, 2 };
     REQUIRE(saved.value("opaque-root") == opaque);
-}
-
-TEST_CASE("Actual filesystem save failure also keeps group selection and pending DNS edits")
-{
-    Fixture fixture;
-    ConnectionManager->CreateGroup("second", false);
-    GroupManager manager;
-    manager.show();
-    application->processEvents();
-    auto *list = Child<QListWidget>(manager, "groupList");
-    auto *previous = list->currentItem();
-    auto *target = list->item(list->row(previous) == 0 ? 1 : 0);
-    EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "pending-tag");
-    REQUIRE(QDir().mkpath(application->ConfigPath + "routes.json"));
-    application->modalWarnings = true;
-    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(target).center());
-    application->processEvents();
-    REQUIRE(application->warnings == 1);
-    REQUIRE(list->currentItem() == previous);
-    REQUIRE(Child<QLineEdit>(manager, "dnsTagTxt")->text() == "pending-tag");
-    REQUIRE(QDir(application->ConfigPath + "routes.json").removeRecursively());
-    list->setCurrentItem(target);
-    REQUIRE(list->currentItem() == target);
-    REQUIRE(application->warnings == 1);
-    const auto routeId = ConnectionManager->GetGroupRoutingId(GroupId{ previous->data(Qt::UserRole).toString() });
-    REQUIRE(std::get<1>(RouteManager->GetDNSSettings(routeId)).tag == "pending-tag");
-    REQUIRE(QFile::exists(application->ConfigPath + "routes.json"));
 }
 
 TEST_CASE("Removing a selected group does not save or reload the deleted identifier")
