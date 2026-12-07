@@ -203,7 +203,8 @@ namespace Qv2ray::core::handler
 
             root["outbounds"] = newOutbounds;
             root["inbounds"] = _newInbounds;
-            QJsonIO::SetValue(root, _newRules, "routing", "rules");
+            if (!newRules.isEmpty())
+                QJsonIO::SetValue(root, _newRules, "routing", "rules");
         }
         return true;
     }
@@ -306,8 +307,11 @@ namespace Qv2ray::core::handler
                 }
             }
 
-            routing["rules"] = newRules;
-            root["routing"] = routing;
+            if (routing.contains("rules"))
+            {
+                routing["rules"] = newRules;
+                root["routing"] = routing;
+            }
             root["outbounds"] = ExpandExternalConnection(OUTBOUNDS(root["outbounds"].toArray()));
             const auto result = ExpandChainedOutbounds(root);
             if (!result)
@@ -401,12 +405,6 @@ namespace Qv2ray::core::handler
                 // Process bypass bitTorrent
                 if (connConf.bypassBT)
                     BypassBTFilter(root);
-
-                // Process mKCP seed
-                mKCPSeedFilter(root);
-
-                // Remove empty Mux object from settings
-                RemoveEmptyMuxFilter(root);
             }
         }
 
@@ -419,8 +417,10 @@ namespace Qv2ray::core::handler
         const auto hasDNS = root.contains("dns") && !root.value("dns").toObject().isEmpty();
         if (!hasDNS)
         {
-            root.insert("dns", GenerateDNS(dnsConf));
-            root.insert("fakedns", fakeDNSConf.toJson());
+            const auto storedDNS = routeStorageObject.value(routingId.toString()).toObject().value("dnsConfig");
+            root.insert("dns", config.overrideDNS && storedDNS.isObject() ? GenerateDNS(storedDNS.toObject()) : GenerateDNS(dnsConf));
+            if (!root.contains("fakedns") && !root.contains("fakeDns"))
+                root.insert("fakedns", fakeDNSConf.toJson());
             LOG("Added global DNS config");
         }
 
@@ -438,10 +438,11 @@ namespace Qv2ray::core::handler
         // API 0 speed issue occured when no tag is configured.
         FillupTagsFilter(root, "inbounds");
         FillupTagsFilter(root, "outbounds");
+        RemoveEmptyMuxFilter(root);
 
         //
         // Let's process some api features.
-        if (hasAPI && GlobalConfig.kernelConfig.enableAPI)
+        if (hasAPI && GlobalConfig.kernelConfig.enableAPI && !HasRoutingScript(root))
         {
             //
             // Stats

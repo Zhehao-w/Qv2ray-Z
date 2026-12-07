@@ -77,16 +77,20 @@ namespace Qv2ray::core
     }
     bool IsComplexConfig(const CONFIGROOT &root)
     {
-        bool cRouting = root.contains("routing");
-        bool cRule = cRouting && root["routing"].toObject().contains("rules");
-        bool cRules = cRule && root["routing"].toObject()["rules"].toArray().count() > 0;
+        const auto routing = root.value("routing").toObject();
+        const bool hasRouting = !routing.value("rules").toArray().isEmpty() || HasRoutingScript(root);
         //
         bool cInbounds = root.contains("inbounds");
         bool cInboundCount = cInbounds && root["inbounds"].toArray().count() > 0;
         //
         bool cOutbounds = root.contains("outbounds");
         bool cOutboundCount = cOutbounds && root["outbounds"].toArray().count() > 1;
-        return cRules || cInboundCount || cOutboundCount;
+        return hasRouting || cInboundCount || cOutboundCount;
+    }
+
+    bool HasRoutingScript(const CONFIGROOT &root)
+    {
+        return !root.value("routing").toObject().value("script").toString().isEmpty();
     }
 
     bool GetOutboundInfo(const OUTBOUND &out, QString *host, int *port, QString *protocol)

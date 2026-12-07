@@ -1,4 +1,7 @@
 #include "base/Qv2rayBase.hpp"
+#include "components/plugins/QvPluginHost.hpp"
+#include "core/handler/ConfigHandler.hpp"
+#include "utils/QvHelpers.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 
 #include <QCoreApplication>
@@ -7,6 +10,8 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QTemporaryDir>
+#include <QScopedValueRollback>
 
 #include <memory>
 
@@ -19,11 +24,15 @@ namespace
     class TestApplication final : public Qv2rayApplicationInterface
     {
       public:
-        void MessageBoxWarn(QWidget *, const QString &, const QString &) override {}
+        QStringList warnings;
+        QStringList prompts;
+        MessageOpt answer = No;
+        void MessageBoxWarn(QWidget *, const QString &, const QString &message) override { warnings.append(message); }
         void MessageBoxInfo(QWidget *, const QString &, const QString &) override {}
-        MessageOpt MessageBoxAsk(QWidget *, const QString &, const QString &, const QList<MessageOpt> &) override
+        MessageOpt MessageBoxAsk(QWidget *, const QString &, const QString &message, const QList<MessageOpt> &) override
         {
-            return No;
+            prompts.append(message);
+            return answer;
         }
         void OpenURL(const QString &) override {}
     };
@@ -52,6 +61,21 @@ namespace
                         {
                             QTimer::singleShot(500, socket, [socket]() {
                                 socket->write("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nslow");
+                                socket->disconnectFromHost();
+                            });
+                            return;
+                        }
+
+                        if (path == "/html" || path == "/old-source" || path == "/partial")
+                        {
+                            QByteArray body = "<html>Login expired</html>";
+                            if (path == "/old-source")
+                                body = R"({"version":1,"servers":[{"server":"old.example","server_port":443,"method":"aes-128-gcm","password":"fixture","remarks":"Stale source"}]})";
+                            if (path == "/partial")
+                                body = R"({"version":1,"servers":[{"server":"new.example","server_port":443,"method":"aes-128-gcm","password":"fixture","remarks":"New node"},{}]})";
+                            QTimer::singleShot(path == "/partial" ? 100 : 0, socket, [socket, body] {
+                                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size()) +
+                                              "\r\nConnection: close\r\n\r\n" + body);
                                 socket->disconnectFromHost();
                             });
                             return;
@@ -120,95 +144,98 @@ int main(int argc, char *argv[])
     return RunCatchTests(argc, argv);
 }
 
-TEST_CASE("Successful HTTP responses return their bounded body after direct requests or redirects")
+TEST_CASE("HTTP requests return their bounded body after redirects or through the configured proxy")
 {
     const auto path = GENERATE("/ok", "/redirect");
-    CAPTURE(path);
-    LocalHttpServer server;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url(path));
-    REQUIRE(result.ok());
-    REQUIRE(result.httpStatus == 200);
-    REQUIRE(result.body == QByteArray("subscription-data"));
-}
-
-TEST_CASE("HTTP error body is not exposed as successful subscription data")
-{
-    LocalHttpServer server;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url("/error"));
-    REQUIRE_FALSE(result.ok());
-    REQUIRE(result.status == NetworkRequestStatus::HttpError);
-    REQUIRE(result.httpStatus == 500);
-    REQUIRE(result.body.isEmpty());
-
-    const auto legacyBody = NetworkRequestHelper::HttpGet(server.url("/error"));
-    REQUIRE(legacyBody.isEmpty());
-}
-
-TEST_CASE("Legacy async callbacks complete with an empty body on HTTP failure")
-{
-    LocalHttpServer server;
-    QEventLoop loop;
-    bool callbackCalled = false;
-    QByteArray callbackBody = "not-empty";
-
-    NetworkRequestHelper::AsyncHttpGet(server.url("/error").toString(), [&](const QByteArray &body) {
-        callbackCalled = true;
-        callbackBody = body;
-        loop.quit();
-    });
-
-    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
-    loop.exec();
-    REQUIRE(callbackCalled);
-    REQUIRE(callbackBody.isEmpty());
-}
-
-TEST_CASE("Async HTTP requests return structured success through direct or active-proxy requests")
-{
     const auto throughActiveProxy = GENERATE(false, true);
-    CAPTURE(throughActiveProxy);
+    CAPTURE(path, throughActiveProxy);
     LocalHttpServer server;
-    auto url = server.url("/ok").toString();
+    auto url = server.url(path);
     NetworkRequestOptions options;
     if (throughActiveProxy)
     {
         options.proxyOverride = QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", server.port());
-        options.timeoutMs = 1000;
-        url = "http://qv2ray-routing.test/ok";
+        url.setHost("qv2ray-routing.test");
     }
-    NetworkRequestResult result;
-    QEventLoop loop;
-    NetworkRequestHelper::AsyncHttpGetResult(url, &loop, [&](const NetworkRequestResult &reply) {
-        result = reply;
-        loop.quit();
-    }, options);
-    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
-    loop.exec();
+
+    const auto result = NetworkRequestHelper::HttpGetResult(url, options);
     REQUIRE(result.ok());
     REQUIRE(result.httpStatus == 200);
     REQUIRE(result.body == "subscription-data");
 }
 
-TEST_CASE("HTTP requests time out and abort")
+TEST_CASE("A failed HTTP response keeps its status and hides its body")
 {
     LocalHttpServer server;
     NetworkRequestOptions options;
-    options.timeoutMs = 50;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url("/slow"), options);
+    QString path;
+    NetworkRequestStatus expectedStatus;
+    SECTION("HTTP error")
+    {
+        path = "/error";
+        expectedStatus = NetworkRequestStatus::HttpError;
+    }
+    SECTION("Timeout")
+    {
+        path = "/slow";
+        options.timeoutMs = 50;
+        expectedStatus = NetworkRequestStatus::Timeout;
+    }
+    SECTION("Oversized response")
+    {
+        path = "/large";
+        options.maxResponseBytes = 32;
+        expectedStatus = NetworkRequestStatus::ResponseTooLarge;
+    }
+
+    const auto result = NetworkRequestHelper::HttpGetResult(server.url(path), options);
     REQUIRE_FALSE(result.ok());
-    REQUIRE(result.status == NetworkRequestStatus::Timeout);
+    REQUIRE(result.status == expectedStatus);
     REQUIRE(result.body.isEmpty());
+    if (expectedStatus == NetworkRequestStatus::HttpError)
+        REQUIRE(result.httpStatus == 500);
 }
 
-TEST_CASE("Oversized HTTP responses are rejected without exposing the body")
+TEST_CASE("Subscription updates keep existing nodes on bad responses and discard stale downloads")
 {
+    auto &app = *static_cast<TestApplication *>(QvCoreApplication);
+    app.answer = Yes;
+    app.warnings.clear();
+    app.prompts.clear();
+    QTemporaryDir profile;
+    REQUIRE(profile.isValid());
+    app.ConfigPath = profile.path() + "/";
     LocalHttpServer server;
-    NetworkRequestOptions options;
-    options.maxResponseBytes = 32;
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url("/large"), options);
-    REQUIRE_FALSE(result.ok());
-    REQUIRE(result.status == NetworkRequestStatus::ResponseTooLarge);
-    REQUIRE(result.body.isEmpty());
+    QvPluginHost pluginHost;
+    QScopedValueRollback<QvPluginHost *> pluginScope(PluginHost, &pluginHost);
+    int asyncUpdates = 0;
+    QvConfigHandler connections;
+    const auto group = connections.CreateGroup("fixture", true);
+    REQUIRE(group != NullGroupId);
+    const CONFIGROOT root(QJsonObject{ { "outbounds", QJsonArray{ QJsonObject{ { "protocol", "freedom" }, { "tag", "direct" } } } } });
+    const auto previous = connections.CreateConnection(root, "Existing node", group);
+    REQUIRE_FALSE(previous.isEmpty());
+
+    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/html").toString()));
+    REQUIRE_FALSE(connections.UpdateSubscription(group));
+    REQUIRE(app.prompts.isEmpty());
+    REQUIRE(app.warnings.size() == 1);
+    REQUIRE(connections.GetConnections(group) == QList<ConnectionId>{ previous.connectionId });
+
+    QObject::connect(&connections, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, &connections, [&asyncUpdates] { ++asyncUpdates; });
+    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/old-source").toString()));
+    connections.UpdateSubscriptionAsync(group);
+    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/partial").toString()));
+    REQUIRE(connections.UpdateSubscription(group));
+
+    const auto current = connections.GetConnections(group);
+    REQUIRE(current.size() == 2);
+    REQUIRE(current.contains(previous.connectionId));
+    REQUIRE(connections.GetConnectionRoot(previous.connectionId) == root);
+    REQUIRE(connections.GetConnectionMetaObject(current.front()).displayName == "New node");
+    REQUIRE(asyncUpdates == 0);
+    REQUIRE(app.prompts.size() == 1);
+    REQUIRE(app.prompts.front().contains("keep unmatched"));
 }
 
 TEST_CASE("Transport failures are distinct from HTTP failures")

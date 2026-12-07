@@ -136,7 +136,7 @@ TLS verification is enabled by default. A share link that asks to skip it must s
 
 In **Preferences → DNS Settings**, use **Add DNS** to choose plain DNS, encrypted DNS (DoH), or the system resolver. Select a server to edit its address or domain rules. Matching domain rules take priority over the server list order. Use **Domain Overrides** to map a domain to a specific IP address or alias before Xray queries an upstream server.
 
-These settings are the defaults for Xray. A connection's own DNS takes priority, followed by its group's DNS override. Reconnect to apply changes. The DNS page shows the related direct lookups and DNS interception options and links to **Connection Settings**. Applications that resolve domains themselves may still use their own DNS.
+These settings are the defaults for Xray. A connection's own DNS takes priority, followed by its group's DNS override. Native fields in group DNS settings are carried into the runtime configuration. A connection's explicit FakeDNS pool remains in effect when it inherits DNS. Reconnect to apply changes. The DNS page shows the related direct lookups and DNS interception options and links to **Connection Settings**. Applications that resolve domains themselves may still use their own DNS.
 
 ### Windows AppContainer loopback exemptions
 
@@ -174,21 +174,21 @@ Qv2ray-Z keeps the desktop workflow intentionally compact while modernizing the 
 
 The simplified routing presets are built on the existing Qv2ray routing model.
 
-In **Preferences → Advanced Route Settings**, open **Block**, **Proxy**, or **Direct** to edit its domain and IP rules. The groups appear in matching order after any private network bypass. **Automatic** under **DNS lookups for routing** uses IP lookup as a fallback when Mainland China bypass is enabled. Choose an explicit lookup strategy to override that behavior.
+In **Preferences → Advanced Route Settings**, open **Block**, **Proxy**, or **Direct** to edit its domain and IP rules. In Mainland China bypass mode, **Automatic** resolves domains when a custom IP rule needs them. With built-in IP rules only, it resolves if no rule matches. Outside Mainland China bypass, it uses the available address. Choose an explicit strategy to override Automatic. With **Look up IPs if no rule matches**, a domain match may take effect before any IP lookup.
 
 Switching through a preset and back to **Custom** restores your custom selections in the current Preferences session. While connected, saving changes to the routing flags prompts you to reconnect. Use **Export Scheme** to back up the advanced rules as JSON. **Import Scheme** validates the file before asking to replace the draft.
 
 For example, **Bypass Mainland China** sends:
 
 - private / LAN traffic → Direct
-- explicit custom Block / Proxy / Direct rules keep priority
+- custom Block / Proxy / Direct rules are evaluated before the Mainland China rules, subject to the DNS lookup strategy
 - `geoip:cn` → Direct
 - `geosite:cn` → Direct
 - other traffic → Proxy
 
 The tray **Bypass CN Mainland** action and the Preferences checkbox use the same persisted `bypassCN` state. Changing the tray toggle while connected reuses the existing connection restart path so the routing change takes effect.
 
-To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once to load the data into Xray.
+To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once after the files change to load the data into Xray. If the files already match the latest release, Qv2ray-Z records their verified versions without replacing them.
 
 ## Release integrity
 

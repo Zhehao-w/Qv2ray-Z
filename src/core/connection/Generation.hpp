@@ -15,6 +15,7 @@ namespace Qv2ray::core::connection::generation
         ROUTERULE GenerateSingleRouteRule(RuleType t, const QString &str, const QString &outboundTag, const QString &type = "field");
         ROUTERULE GenerateSingleRouteRule(RuleType t, const QStringList &list, const QString &outboundTag, const QString &type = "field");
         QJsonObject GenerateDNS(const QvConfig_DNS &dnsServer);
+        QJsonObject GenerateDNS(QJsonObject root);
         ROUTING GenerateRoutes(bool enableProxy, bool bypassCN, bool bypassLAN, const QString &outboundTag, const QvConfig_Route &routeConfig);
     } // namespace routing
 
@@ -61,7 +62,6 @@ namespace Qv2ray::core::connection::generation
         void RemoveEmptyMuxFilter(CONFIGROOT &root);
         void DNSInterceptFilter(CONFIGROOT &root, const bool have_tproxy, const bool have_tproxy_v6, const bool have_socks);
         void BypassBTFilter(CONFIGROOT &root);
-        void mKCPSeedFilter(CONFIGROOT &root);
         void FillupTagsFilter(CONFIGROOT &root, const QString &subKey);
     } // namespace filters
 

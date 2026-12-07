@@ -92,6 +92,12 @@ namespace Qv2ray::core::connection
                 server.password = userInfo.mid(userInfoSp + 1);
             }
 
+            if (server.address.trimmed().isEmpty() || server.port < 1 || server.port > 65535 || server.method.isEmpty())
+            {
+                *errMessage = QObject::tr("The Shadowsocks server needs an address, a valid port, and a method.");
+                return CONFIGROOT{};
+            }
+
             d_name = QUrl::fromPercentEncoding(d_name.toUtf8());
             CONFIGROOT root;
             OUTBOUNDS outbounds;

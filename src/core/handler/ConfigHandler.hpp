@@ -9,7 +9,7 @@
 
 namespace Qv2ray::common::network
 {
-    class NetworkRequestHelper;
+    struct NetworkRequestResult;
 }
 
 #define CheckValidId(id, returnValue)                                                                                                                \
@@ -180,7 +180,17 @@ namespace Qv2ray::core::handler
         void timerEvent(QTimerEvent *event) override;
 
       private:
-        bool p_CHUpdateSubscription(const GroupId &id, const QByteArray &data);
+        struct SubscriptionRequest
+        {
+            SubscriptionConfigObject options;
+            quint64 generation;
+        };
+
+        std::optional<SubscriptionRequest> BeginSubscriptionUpdate(const GroupId &id);
+        bool IsCurrentSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request) const;
+        bool FinishSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request,
+                                      const Qv2ray::common::network::NetworkRequestResult &result);
+        bool ApplySubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const QByteArray &data);
         bool CommitConnectionConfig(const QList<data_safety::PersistenceFileMutation> &additionalMutations = {});
         void RepairCurrentContextAfterMembershipRemoval(const ConnectionGroupPair &removed)
         {
@@ -199,10 +209,11 @@ namespace Qv2ray::core::handler
 
       private:
         int saveTimerId;
-        int pingAllTimerId;
         int pingConnectionTimerId;
         bool metadataPersistenceEnabled = true;
         QHash<GroupId, GroupObject> groups;
+        QHash<GroupId, quint64> subscriptionRequests;
+        quint64 nextSubscriptionGeneration = 0;
         QHash<ConnectionId, ConnectionObject> connections;
         QHash<ConnectionId, CONFIGROOT> connectionRootCache;
 

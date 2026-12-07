@@ -1,8 +1,5 @@
 #include "KernelInstanceHandler.hpp"
 
-#include "components/port/QvPortDetector.hpp"
-#include "core/connection/Generation.hpp"
-#include "core/connection/TlsPinCompatibility.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "KernelHandler"
@@ -24,48 +21,46 @@ namespace Qv2ray::core::handler
             KernelInstance = nullptr;
     }
 
-    std::optional<QString> KernelInstanceHandler::CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &inbounds)
-    {
-        QStringList occupied;
-        for (auto it = inbounds.cbegin(); it != inbounds.cend(); ++it)
-        {
-            const auto &inbound = it.value();
-            if (!components::port::CheckTCPPortStatus(inbound.address, inbound.port))
-                occupied << tr("Endpoint: %1:%2 for inbound: \"%3\"").arg(inbound.address).arg(inbound.port).arg(it.key());
-        }
-        if (occupied.isEmpty())
-            return std::nullopt;
-        return tr("There are other processes occupying the ports necessary to start the connection:") + NEWLINE + NEWLINE +
-               occupied.join(NEWLINE);
-    }
-
     std::optional<QString> KernelInstanceHandler::StartConnection(const ConnectionGroupPair &id, CONFIGROOT fullConfig)
     {
-        // Validate before interrupting an active connection. The Xray launcher
-        // also validates calls that bypass this handler.
-        if (const auto error = core::connection::tls_pin::ValidateRuntimeTlsPins(fullConfig))
+        const auto paths = V2RayKernelInstance::ConfiguredKernelPaths();
+        if (const auto error = V2RayKernelInstance::PrepareConnection(fullConfig, paths))
             return error;
 
+        const auto previousId = currentId;
+        const auto previousConfig = activeConfig;
+        const auto previousPaths = activePaths;
         StopConnection();
         if (IsKernelRunning())
             return tr("The previous connection could not be stopped. Please retry disconnecting it before starting another connection.");
 
-        inboundInfo = GetInboundInfo(fullConfig);
-        if (const auto error = CheckPort(inboundInfo))
+        // Xray handles binding for the actual transports, including UDP and Unix sockets.
+        // A bind/start failure can still occur after validation and after releasing the old ports.
+        auto error = LaunchConnection(id, fullConfig, paths);
+        if (error && !previousConfig.isEmpty() && !IsKernelRunning())
         {
-            LOG(*error);
-            return error;
+            if (const auto restoreError = LaunchConnection(previousId, previousConfig, previousPaths))
+                *error += NEWLINE + tr("Could not restore the previous connection: %1").arg(*restoreError);
+            else
+                *error += NEWLINE + tr("The previous connection was restored.");
         }
+        return error;
+    }
 
-        RemoveEmptyMuxFilter(fullConfig);
+    std::optional<QString> KernelInstanceHandler::LaunchConnection(const ConnectionGroupPair &id, const CONFIGROOT &config,
+                                                                   const KernelPaths &paths)
+    {
         currentId = id;
-        if (const auto error = vCoreInstance->StartConnection(fullConfig))
+        if (const auto error = vCoreInstance->StartPreparedConnection(config, paths))
         {
             StopConnection();
             return error;
         }
-        httpProxyUrl = GetHttpProxyUrl(fullConfig);
-        socksProxyUrl = GetSocksProxyUrl(fullConfig);
+        activeConfig = config;
+        activePaths = paths;
+        inboundInfo = GetInboundInfo(config);
+        httpProxyUrl = GetHttpProxyUrl(config);
+        socksProxyUrl = GetSocksProxyUrl(config);
         emit OnConnected(id);
         return std::nullopt;
     }
@@ -108,6 +103,9 @@ namespace Qv2ray::core::handler
             emit OnDisconnected(currentId);
         }
         currentId.clear();
+        activeConfig = CONFIGROOT{};
+        activePaths = {};
+        inboundInfo.clear();
         httpProxyUrl.clear();
         socksProxyUrl.clear();
         stoppingConnection = false;

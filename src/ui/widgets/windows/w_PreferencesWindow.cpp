@@ -337,8 +337,11 @@ void PreferencesWindow::SetupRoutingMode()
     auto *mainlandRule = addRule(tr("Mainland China IPs and domains"), tr("Direct"));
     auto *proxyFallback = addRule(tr("Other traffic"), tr("Proxy"));
     auto *directRule = addRule(tr("All traffic"), tr("Direct"));
+    auto *lookupHint = new QLabel(tr("IP rules follow the DNS lookup strategy in Advanced Route Settings."), effectiveRoutingCard);
+    lookupHint->setWordWrap(true);
+    effectiveRoutingLayout->addWidget(lookupHint);
 
-    const auto updateRoutingMode = [this, privateRule, customRules, mainlandRule, proxyFallback, directRule] {
+    const auto updateRoutingMode = [this, privateRule, customRules, mainlandRule, proxyFallback, directRule, lookupHint] {
         auto &connection = CurrentConfig.defaultRouteConfig.connectionConfig;
         const auto mode = routingModeCombo->currentData().toInt();
         const bool custom = mode == QvConfig_Connection::Custom;
@@ -357,6 +360,7 @@ void PreferencesWindow::SetupRoutingMode()
         routingRulesLayout->setRowVisible(proxyFallback, !custom && !direct);
         routingRulesLayout->setRowVisible(directRule, direct);
         customRoutingHint->setVisible(custom);
+        lookupHint->setVisible(connection.enableProxy);
     };
     connect(routingModeCombo, &QComboBox::currentIndexChanged, this, updateRoutingMode);
     for (auto *option : { proxyDefaultCb, bypassCNCb, bypassPrivateCb })
@@ -833,15 +837,6 @@ void PreferencesWindow::on_checkVCoreSettings_clicked()
                                 "If your V2Ray core filename happened to be 'qv2ray'-something, you are totally free to ignore this warning.");
         QvMessageBoxWarn(this, tr("Watch Out!"), content);
     }
-#if !defined(QV2RAY_USE_V5_CORE)
-    else if (vCorePathSmallCased.endsWith("v2ctl") || vCorePathSmallCased.endsWith("v2ctl.exe"))
-    {
-        const auto content = tr("You may be about to set V2Ray core incorrectly to V2Ray Control executable, which is absolutely not correct.\r\n"
-                                "The filename of V2Ray core is usually 'v2ray' or 'v2ray.exe'. Make sure to choose it wisely.\r\n"
-                                "If you insist to proceed, we're not providing with any support.");
-        QvMessageBoxWarn(this, tr("Watch Out!"), content);
-    }
-#endif
 #endif
 
     if (const auto &&[result, msg] = V2RayKernelInstance::ValidateKernel(vcorePath, vAssetsPath); !result)

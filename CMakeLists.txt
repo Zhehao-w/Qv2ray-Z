@@ -92,8 +92,6 @@ QVLOG(QV2RAY_DEFAULT_VASSETS_PATH)
 set(QV2RAY_DEFAULT_VCORE_PATH "unset" CACHE STRING "Default Xray core path")
 QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
 
-option(QV2RAY_USE_V5_CORE "Use current Xray/V2Ray v5 API layout" ON)
-QVLOG(QV2RAY_USE_V5_CORE)
 
 # ==================================================================================
 # Default Core/Assets Path
@@ -194,10 +192,6 @@ target_include_directories(qv2ray_baselib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/QJsonStruct
     )
 
-if(QV2RAY_USE_V5_CORE)
-    message("-- Use V2Ray/Xray Core V5 API layout")
-    target_compile_definitions(qv2ray_baselib PUBLIC QV2RAY_USE_V5_CORE)
-endif()
 
 # First-party protocol and subscription implementations are linked into the
 # process. They no longer create or install native plugin DLLs.

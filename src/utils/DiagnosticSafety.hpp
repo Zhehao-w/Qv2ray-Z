@@ -49,15 +49,6 @@ namespace Qv2ray::common::diagnostics
         return lines.join(QStringLiteral("\r\n"));
     }
 
-    inline QByteArray SafeHttpHeaderValueForLog(const QByteArray &key, const QByteArray &value)
-    {
-        Q_UNUSED(key)
-        Q_UNUSED(value)
-        // Header values are not needed for diagnostics and may contain credentials,
-        // cookies, private hostnames, user-controlled identifiers, or future secrets.
-        return QByteArrayLiteral("<redacted>");
-    }
-
     inline QVector<int> ControlSignals()
     {
 #ifndef Q_OS_WIN

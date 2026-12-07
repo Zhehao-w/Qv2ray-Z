@@ -61,18 +61,6 @@ namespace Qv2ray::core::connection::generation::filters
         QJsonIO::SetValue(root, _rules, "routing", "rules");
     }
 
-    void mKCPSeedFilter(CONFIGROOT &root)
-    {
-        for (auto i = 0; i < root["outbounds"].toArray().count(); i++)
-        {
-            const auto seedItem = QJsonIO::GetValue(root, "outbounds", i, "streamSettings", "kcpSettings", "seed");
-            bool shouldProcess = !seedItem.isNull() && !seedItem.isUndefined();
-            bool isEmptySeed = seedItem.toString().isEmpty();
-            if (shouldProcess && isEmptySeed)
-                QJsonIO::SetValue(root, QJsonIO::Undefined, "outbounds", i, "streamSettings", "kcpSettings", "seed");
-        }
-    }
-
     void FillupTagsFilter(CONFIGROOT &root, const QString &subKey)
     {
         for (auto i = 0; i < root[subKey].toArray().count(); i++)

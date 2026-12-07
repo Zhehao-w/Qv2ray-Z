@@ -2,7 +2,6 @@
 #include "HTTPRequestHelper.hpp"
 
 #include "base/Qv2rayBase.hpp"
-#include "utils/DiagnosticSafety.hpp"
 
 #include <QByteArray>
 #include <QEventLoop>
@@ -24,6 +23,7 @@ namespace
     struct RequestState
     {
         QByteArray body;
+        bool finished = false;
         bool timedOut = false;
         bool responseTooLarge = false;
         bool sslError = false;
@@ -118,12 +118,6 @@ namespace
 
 namespace Qv2ray::common::network
 {
-    void NetworkRequestHelper::setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value)
-    {
-        DEBUG("Adding HTTP request header: " + key + ":" + Qv2ray::common::diagnostics::SafeHttpHeaderValueForLog(key, value));
-        request.setRawHeader(key, value);
-    }
-
     void NetworkRequestHelper::setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
                                                           const NetworkRequestOptions &options)
     {
@@ -158,51 +152,24 @@ namespace Qv2ray::common::network
 
     NetworkRequestResult NetworkRequestHelper::HttpGetResult(const QUrl &url, const NetworkRequestOptions &options)
     {
-        QNetworkRequest request;
-        QNetworkAccessManager accessManager;
-        request.setUrl(url);
-        setAccessManagerAttributes(request, accessManager, options);
-
-        const auto maxResponseBytes = boundedResponseSize(options);
-        auto reply = accessManager.get(request);
-        reply->setReadBufferSize(maxResponseBytes + 1);
-        auto state = std::make_shared<RequestState>();
-
-        const auto consume = [reply, state, maxResponseBytes]() { consumeAvailable(reply, state, maxResponseBytes); };
-        QObject::connect(reply, &QNetworkReply::readyRead, reply, consume);
-        QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [reply, state, maxResponseBytes]() {
-            bool validLength = false;
-            const auto contentLength = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong(&validLength);
-            if (validLength && contentLength > maxResponseBytes)
-            {
-                state->responseTooLarge = true;
-                state->body.clear();
-                reply->abort();
-            }
-        });
-        QObject::connect(reply, &QNetworkReply::sslErrors, reply, [state](const QList<QSslError> &) { state->sslError = true; });
-
         QEventLoop loop;
-        QTimer timer;
-        timer.setSingleShot(true);
-        QObject::connect(&timer, &QTimer::timeout, reply, [reply, state]() {
-            state->timedOut = true;
-            reply->abort();
-        });
-        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        timer.start(boundedTimeout(options));
-        if (!reply->isFinished())
-            loop.exec();
-        timer.stop();
-        consume();
-
-        const auto result = makeResult(reply, state);
-        logFailure(result);
+        NetworkRequestResult result;
+        StartGet(url, &loop, [&](const NetworkRequestResult &reply) {
+            result = reply;
+            loop.quit();
+        }, options);
+        loop.exec();
         return result;
     }
 
     void NetworkRequestHelper::AsyncHttpGetResult(const QString &url, QObject *context, ResultCallback callback,
                                                   const NetworkRequestOptions &options)
+    {
+        StartGet(QUrl(url), context, std::move(callback), options);
+    }
+
+    void NetworkRequestHelper::StartGet(const QUrl &url, QObject *context, ResultCallback callback,
+                                       const NetworkRequestOptions &options)
     {
         QNetworkRequest request;
         request.setUrl(url);
@@ -231,8 +198,11 @@ namespace Qv2ray::common::network
         auto timeoutTimer = new QTimer(reply);
         timeoutTimer->setSingleShot(true);
         QObject::connect(timeoutTimer, &QTimer::timeout, reply, [reply, state]() {
-            state->timedOut = true;
-            reply->abort();
+            if (!reply->isFinished())
+            {
+                state->timedOut = true;
+                reply->abort();
+            }
         });
         timeoutTimer->start(boundedTimeout(options));
 
@@ -241,37 +211,25 @@ namespace Qv2ray::common::network
         if (context != nullptr)
             QObject::connect(context, &QObject::destroyed, reply, [reply]() { reply->abort(); });
 
-        QObject::connect(reply, &QNetworkReply::finished, accessManagerPtr,
-                         [accessManagerPtr, reply, timeoutTimer, state, consume, callback = std::move(callback), contextGuard, hasContext]() mutable {
-                             timeoutTimer->stop();
-                             consume();
-                             const bool h2Used = reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool();
-                             if (h2Used)
-                                 DEBUG("HTTP/2 was used.");
+        const auto finish = [accessManagerPtr, reply, timeoutTimer, state, consume, callback = std::move(callback), contextGuard, hasContext] {
+            if (state->finished)
+                return;
+            state->finished = true;
+            timeoutTimer->stop();
+            consume();
+            if (reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool())
+                DEBUG("HTTP/2 was used.");
 
-                             const auto result = makeResult(reply, state);
-                             logFailure(result);
-                             if (!hasContext || !contextGuard.isNull())
-                                 callback(result);
+            const auto result = makeResult(reply, state);
+            logFailure(result);
+            if (!hasContext || !contextGuard.isNull())
+                callback(result);
 
-                             reply->deleteLater();
-                             accessManagerPtr->deleteLater();
-                         });
-    }
-
-    QByteArray NetworkRequestHelper::HttpGet(const QUrl &url)
-    {
-        const auto result = HttpGetResult(url);
-        return result.ok() ? result.body : QByteArray{};
-    }
-
-    void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr)
-    {
-        AsyncHttpGetResult(url, nullptr, [funcPtr = std::move(funcPtr)](const NetworkRequestResult &result) {
-            // Preserve legacy completion semantics without exposing HTTP/network error
-            // bodies to callers that still accept only a QByteArray.
-            funcPtr(result.ok() ? result.body : QByteArray{});
-        });
+            accessManagerPtr->deleteLater();
+        };
+        QObject::connect(reply, &QNetworkReply::finished, accessManagerPtr, finish);
+        if (reply->isFinished())
+            QTimer::singleShot(0, accessManagerPtr, finish);
     }
 
 } // namespace Qv2ray::common::network

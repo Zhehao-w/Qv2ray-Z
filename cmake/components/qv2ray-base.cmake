@@ -51,9 +51,6 @@ set(QV2RAY_BASE_SOURCES
     ${QV2RAY_BASEDIR_COMPONENTS}/plugins/QvPluginHost.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/plugins/QvPluginHost.hpp
     #
-    ${QV2RAY_BASEDIR_COMPONENTS}/port/QvPortDetector.cpp
-    ${QV2RAY_BASEDIR_COMPONENTS}/port/QvPortDetector.hpp
-    #
     ${QV2RAY_BASEDIR_COMPONENTS}/proxy/QvProxyConfigurator.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/proxy/QvProxyConfigurator.hpp
     ${QV2RAY_BASEDIR_COMPONENTS}/proxy/ProxyAppLauncher.cpp

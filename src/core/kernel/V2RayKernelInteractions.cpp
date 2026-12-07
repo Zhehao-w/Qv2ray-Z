@@ -3,23 +3,17 @@
 #include "APIBackend.hpp"
 #include "GeoRulesUpdater.hpp"
 #include "KernelProcessLifecycle.hpp"
+#include "core/CoreUtils.hpp"
 #include "core/connection/ConnectionIO.hpp"
 #include "core/connection/TlsPinCompatibility.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCoreApplication>
 #include <QProcess>
+#include <QTemporaryFile>
 
 #define QV2RAY_GENERATED_FILE_PATH (QV2RAY_GENERATED_DIR + "config.gen.json")
 #define QV_MODULE_NAME "V2RayInteraction"
-
-#ifdef QV2RAY_USE_V5_CORE
-#define V2RAY_CORE_VERSION_ARGV "version"
-#define V2RAY_CORE_CONFIG_ARGV "run", "-config"
-#else
-#define V2RAY_CORE_VERSION_ARGV "--version"
-#define V2RAY_CORE_CONFIG_ARGV "--config"
-#endif
 
 namespace
 {
@@ -120,15 +114,7 @@ namespace Qv2ray::core::kernel
         // Check if V2Ray core returns a version number correctly.
         QProcess proc;
         proc.setProcessChannelMode(QProcess::MergedChannels);
-#ifdef Q_OS_WIN32
-        // nativeArguments are required for Windows platform, without a
-        // reason...
-        proc.setProgram(corePath);
-        proc.setNativeArguments(V2RAY_CORE_VERSION_ARGV);
-        proc.start();
-#else
-        proc.start(corePath, { V2RAY_CORE_VERSION_ARGV });
-#endif
+        proc.start(corePath, { "version" });
 
         QString startError;
         if (!StartProcessBounded(proc, PROCESS_START_TIMEOUT_MS, &startError))
@@ -164,7 +150,16 @@ namespace Qv2ray::core::kernel
 
     std::optional<QString> V2RayKernelInstance::ValidateConfig(const QString &path)
     {
-        const auto paths = EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
+        return ValidateConfig(path, ConfiguredKernelPaths());
+    }
+
+    KernelPaths V2RayKernelInstance::ConfiguredKernelPaths()
+    {
+        return EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
+    }
+
+    std::optional<QString> V2RayKernelInstance::ValidateConfig(const QString &path, const KernelPaths &paths)
+    {
         if (const auto error = RecoverGeoRulesUpdate(paths.assets))
             return error;
         const auto &kernelPath = paths.executable;
@@ -252,37 +247,42 @@ namespace Qv2ray::core::kernel
 
     std::optional<QString> V2RayKernelInstance::StartConnection(const CONFIGROOT &root)
     {
-        if (kernelStarted)
-        {
-            LOG("Status is invalid, expect STOPPED when calling StartConnection");
-            return tr("Invalid V2Ray Instance Status.");
-        }
+        const auto paths = ConfiguredKernelPaths();
+        if (const auto error = PrepareConnection(root, paths))
+            return error;
+        return StartPreparedConnection(root, paths);
+    }
 
-        // Refuse unsafe raw JSON before writing config.gen.json or executing
-        // any Xray validation/start process. Never remove the user's pin.
-        if (const auto error = core::connection::tls_pin::ValidateRuntimeTlsPins(root); error)
+    std::optional<QString> V2RayKernelInstance::PrepareConnection(const CONFIGROOT &root, const KernelPaths &paths)
+    {
+        if (const auto error = core::connection::tls_pin::ValidateRuntimeTlsPins(root))
             return error;
 
-        apiEnabled = false;
-        const auto json = JsonToString(root);
-        if (!StringToFile(json, QV2RAY_GENERATED_FILE_PATH))
-        {
-            return tr("Failed to write the generated Xray configuration. The previous generated config will not be reused.");
-        }
-        //
-        auto filePath = QV2RAY_GENERATED_FILE_PATH;
+        QTemporaryFile candidate(QV2RAY_GENERATED_DIR + "config-XXXXXX.json");
+        const auto json = JsonToString(root).toUtf8();
+        if (!QDir().mkpath(QV2RAY_GENERATED_DIR) || !candidate.open() || candidate.write(json) != json.size() || !candidate.flush())
+            return tr("Could not stage the Xray configuration.");
+        candidate.close();
+        if (const auto error = ValidateConfig(candidate.fileName(), paths))
+            return tr("V2Ray kernel failed to start: ") + *error;
+        return std::nullopt;
+    }
 
-        if (const auto &result = ValidateConfig(filePath); result)
-        {
-            kernelStarted = false;
-            return tr("V2Ray kernel failed to start: ") + *result;
-        }
-        const auto paths = EffectiveKernelPaths(GlobalConfig.kernelConfig.KernelPath(), GlobalConfig.kernelConfig.AssetsPath());
+    std::optional<QString> V2RayKernelInstance::StartPreparedConnection(const CONFIGROOT &root, const KernelPaths &paths)
+    {
+        if (kernelStarted)
+            return tr("Invalid V2Ray Instance Status.");
+
+        apiEnabled = false;
+        const auto filePath = QV2RAY_GENERATED_FILE_PATH;
+        if (!StringToFile(JsonToString(root), filePath))
+            return tr("Failed to write the generated Xray configuration.");
+
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("v2ray.location.asset", paths.assets);
         env.insert("XRAY_LOCATION_ASSET", paths.assets);
         vProcess->setProcessEnvironment(env);
-        vProcess->start(paths.executable, { V2RAY_CORE_CONFIG_ARGV, filePath }, QIODevice::ReadWrite | QIODevice::Text);
+        vProcess->start(paths.executable, { "run", "-config", filePath }, QIODevice::ReadWrite | QIODevice::Text);
 
         QString startError;
         if (!StartProcessBounded(*vProcess, PROCESS_START_TIMEOUT_MS, &startError))
@@ -307,6 +307,11 @@ namespace Qv2ray::core::kernel
 
         kernelStarted = true;
 
+        const auto apiPort = GetInboundInfo(root).value(API_TAG_INBOUND).port;
+        if (QvCoreApplication->StartupArguments.noAPI || HasRoutingScript(root) || apiPort <= 0 ||
+            root.value("api").toObject().value("tag") != API_TAG_DEFAULT)
+            return std::nullopt;
+
         QMap<bool, QMap<QString, QString>> tagProtocolMap;
         for (const auto isOutbound : { GlobalConfig.uiConfig.graphConfig.useOutboundStats, false })
         {
@@ -324,22 +329,14 @@ namespace Qv2ray::core::kernel
             }
         }
 
-        if (QvCoreApplication->StartupArguments.noAPI)
-        {
-            LOG("API has been disabled by the command line arguments");
-        }
-        else if (!GlobalConfig.kernelConfig.enableAPI)
-        {
-            LOG("API has been disabled by the global config option");
-        }
-        else if (tagProtocolMap.isEmpty())
+        if (tagProtocolMap.isEmpty())
         {
             LOG("RARE: API is disabled since no inbound tags configured. This is usually caused by a bad complex config.");
         }
         else
         {
             DEBUG("Starting API");
-            apiWorker->StartAPI(tagProtocolMap, GlobalConfig.kernelConfig.statsPort);
+            apiWorker->StartAPI(tagProtocolMap, apiPort);
             apiEnabled = true;
         }
 

@@ -4,6 +4,11 @@
 
 class QProcess;
 
+namespace Qv2ray::core::handler
+{
+    class KernelInstanceHandler;
+}
+
 namespace Qv2ray::core::kernel
 {
     class APIWorker;
@@ -34,6 +39,12 @@ namespace Qv2ray::core::kernel
         void OnNewStatsDataArrived(const QMap<StatisticsType, QvStatsSpeed> &data);
 
       private:
+        friend class Qv2ray::core::handler::KernelInstanceHandler;
+        static KernelPaths ConfiguredKernelPaths();
+        static std::optional<QString> ValidateConfig(const QString &path, const KernelPaths &paths);
+        static std::optional<QString> PrepareConnection(const CONFIGROOT &root, const KernelPaths &paths);
+        std::optional<QString> StartPreparedConnection(const CONFIGROOT &root, const KernelPaths &paths);
+
         APIWorker *apiWorker;
         QProcess *vProcess;
         bool apiEnabled = false;

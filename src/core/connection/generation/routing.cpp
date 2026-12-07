@@ -3,10 +3,37 @@ namespace Qv2ray::core::connection::generation::routing
 {
     QJsonObject GenerateDNS(const QvConfig_DNS &dnsServer)
     {
-        QJsonObject root = dnsServer.toJson();
+        auto root = dnsServer.toJson();
         QJsonArray servers;
-        for (const auto &serv : dnsServer.servers)
-            servers << (serv.QV2RAY_DNS_IS_COMPLEX_DNS ? serv.toJson() : QJsonValue(serv.address));
+        for (const auto &server : dnsServer.servers)
+        {
+            auto settings = server.toJson();
+            settings.remove("QV2RAY_DNS_IS_COMPLEX_DNS");
+            servers.append(server.QV2RAY_DNS_IS_COMPLEX_DNS ? QJsonValue(settings) : QJsonValue(server.address));
+        }
+        root["servers"] = servers;
+        return root;
+    }
+
+    QJsonObject GenerateDNS(QJsonObject root)
+    {
+        if (!root.value("servers").isArray())
+            return root;
+
+        QJsonArray servers;
+        for (const auto &value : root.value("servers").toArray())
+        {
+            auto server = value.toObject();
+            const auto legacyMode = server.take("QV2RAY_DNS_IS_COMPLEX_DNS");
+            // Older profiles omit the marker for model-only servers whose
+            // detail settings were off. Native fields identify raw objects.
+            const bool legacySimple = !legacyMode.isBool() && value.isObject() &&
+                                      server == DNSObject::DNSServerObject::fromJson(server).toJson();
+            if ((legacyMode.isBool() && !legacyMode.toBool()) || legacySimple)
+                servers.append(server.value("address"));
+            else
+                servers.append(value.isObject() ? QJsonValue(server) : value);
+        }
         root["servers"] = servers;
         return root;
     }
@@ -23,8 +50,8 @@ namespace Qv2ray::core::connection::generation::routing
         list.removeAll("");
         switch (t)
         {
-            case RULE_DOMAIN: root.insert("domain", QJsonArray::fromStringList(rules)); break;
-            case RULE_IP: root.insert("ip", QJsonArray::fromStringList(rules)); break;
+            case RULE_DOMAIN: root.insert("domain", QJsonArray::fromStringList(list)); break;
+            case RULE_IP: root.insert("ip", QJsonArray::fromStringList(list)); break;
             default: Q_UNREACHABLE();
         }
         JADD(outboundTag, type)
@@ -35,11 +62,14 @@ namespace Qv2ray::core::connection::generation::routing
     ROUTING GenerateRoutes(bool enableProxy, bool bypassCN, bool bypassLAN, const QString &outTag, const QvConfig_Route &routeConfig)
     {
         ROUTING root;
-        // IPIfNonMatch lets the CN preset fall back from geosite matching to
-        // the pinned optimized CN GeoIP data. Never replace an explicit advanced strategy.
-        const auto domainStrategy = bypassCN && routeConfig.domainStrategy.isEmpty() ? "IPIfNonMatch" : routeConfig.domainStrategy;
+        auto domainStrategy = routeConfig.domainStrategy;
+        if (domainStrategy.isEmpty() && bypassCN)
+        {
+            const auto &ips = routeConfig.ips;
+            const bool hasCustomIpRules = enableProxy && (!ips.block.isEmpty() || !ips.proxy.isEmpty() || !ips.direct.isEmpty());
+            domainStrategy = hasCustomIpRules ? "IPOnDemand" : "IPIfNonMatch";
+        }
         root.insert("domainStrategy", domainStrategy);
-        root.insert("domainMatcher", routeConfig.domainMatcher);
         //
         // For Rules list
         QJsonArray rulesList;

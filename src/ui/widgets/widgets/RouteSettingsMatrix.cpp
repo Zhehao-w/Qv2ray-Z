@@ -32,7 +32,8 @@ RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPat
         domainStrategyCombo->setItemData(domainStrategyCombo->count() - 1, description, Qt::ToolTipRole);
     };
     addStrategy("", tr("Automatic"),
-                tr("When Mainland China bypass is enabled, looks up IPs if no rule matches. Otherwise uses the available address."));
+                tr("With Mainland China bypass, resolves when a custom IP rule needs it. With built-in IP rules only, resolves if no rule matches. "
+                   "Otherwise uses the available address."));
     addStrategy("AsIs", tr("Use the available address"), tr("Matches the domain or IP already available to Xray."));
     addStrategy("IPIfNonMatch", tr("Look up IPs if no rule matches"), tr("Tries the rules first. If none match, resolves the domain and tries again."));
     addStrategy("IPOnDemand", tr("Look up IPs when a rule needs them"), tr("Resolves the domain as soon as matching an IP rule requires it."));
