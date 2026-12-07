@@ -14,25 +14,29 @@ namespace Qv2ray::ui::group_manager_safety
         QTemporaryFile staged(directory.filePath(".connection-XXXXXX"));
         if (!staged.open() || staged.write(json) != json.size() || !staged.flush())
             return false;
-        const auto stagedPath = staged.fileName();
-        if (stagedPath.isEmpty())
+        // Materialize anonymous temporary files before attempting any rename.
+        // Use QTemporaryFile's rename so Qt releases its native Windows handle.
+        if (staged.fileName().isEmpty())
             return false;
-        staged.close();
 
+        const auto isOccupied = [](const QString &path) {
+            const QFileInfo entry(path);
+            return entry.exists() || entry.isSymLink();
+        };
         for (int suffix = 1;; ++suffix)
         {
             const auto filename = (suffix == 1 ? stem : stem + QStringLiteral(" (%1)").arg(suffix)) + QStringLiteral(".json");
             const auto path = directory.filePath(filename);
-            if (QFile::rename(stagedPath, path))
+            if (isOccupied(path))
+                continue;
+            if (staged.rename(path))
             {
                 staged.setAutoRemove(false);
                 return true;
             }
 
-            // Rename only succeeds for a new path. A failed attempt is retryable
-            // only when another file already occupies this name.
-            const QFileInfo existing(path);
-            if (!existing.exists() && !existing.isSymLink())
+            // A competing writer can claim the path after our existence check.
+            if (!isOccupied(path))
                 return false;
         }
     }
