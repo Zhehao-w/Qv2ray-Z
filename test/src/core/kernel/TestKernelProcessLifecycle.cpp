@@ -179,10 +179,12 @@ TEST_CASE("Kernel process lifecycle is bounded")
         ScopedEnvironment environment("QV2RAY_PROCESS_FIXTURE_MODE", "stderr-sleep");
         QProcess process;
         process.setProgram(fixtureExecutable);
+        process.setReadChannel(QProcess::StandardError);
         process.start();
 
         QString error;
         REQUIRE(StartProcessBounded(process, 2000, &error));
+        REQUIRE((process.bytesAvailable() > 0 || process.waitForReadyRead(2000)));
         REQUIRE_FALSE(WaitForProcessFinishedBounded(process, 25, 2000, &error));
         REQUIRE(process.state() == QProcess::NotRunning);
         REQUIRE(error.contains("timed out", Qt::CaseInsensitive));
@@ -206,6 +208,8 @@ TEST_CASE("Kernel process lifecycle is bounded")
 
 TEST_CASE("A failed core switch keeps or restores the active configuration")
 {
+    using Qv2ray::core::handler::KernelInstanceHandler;
+
     const auto failure = GENERATE("failValidation", "failStartup");
     TestApplication app;
     QTemporaryDir profile;

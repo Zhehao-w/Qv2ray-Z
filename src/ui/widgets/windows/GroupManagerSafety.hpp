@@ -14,13 +14,16 @@ namespace Qv2ray::ui::group_manager_safety
         QTemporaryFile staged(directory.filePath(".connection-XXXXXX"));
         if (!staged.open() || staged.write(json) != json.size() || !staged.flush())
             return false;
+        const auto stagedPath = staged.fileName();
+        if (stagedPath.isEmpty())
+            return false;
         staged.close();
 
         for (int suffix = 1;; ++suffix)
         {
             const auto filename = (suffix == 1 ? stem : stem + QStringLiteral(" (%1)").arg(suffix)) + QStringLiteral(".json");
             const auto path = directory.filePath(filename);
-            if (staged.rename(path))
+            if (QFile::rename(stagedPath, path))
             {
                 staged.setAutoRemove(false);
                 return true;

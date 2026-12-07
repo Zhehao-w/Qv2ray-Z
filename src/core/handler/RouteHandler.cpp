@@ -281,7 +281,7 @@ namespace Qv2ray::core::handler
             QJsonArray newRules;
             LOG("Processing an existing routing table.");
 
-            for (const auto &_rule : routing["rules"].toArray())
+            for (const auto &_rule : routing.value("rules").toArray())
             {
                 auto rule = _rule.toObject();
 

@@ -822,7 +822,7 @@ TEST_CASE("A script-only route survives runtime generation with the statistics o
     auto root = ComplexRoot();
     const QJsonObject routing{ { "script", "route.lua" } };
     root["routing"] = routing;
-    const auto effective = RouteManager->GenerateFinalConfig(root, {}, true);
+    const auto effective = RouteManager->GenerateFinalConfig(root, NullRoutingId, true);
     REQUIRE(effective.value("routing") == routing);
     REQUIRE_FALSE(effective.contains("api"));
 }

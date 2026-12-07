@@ -210,6 +210,7 @@ TEST_CASE("Subscription updates keep existing nodes on bad responses and discard
     QScopedValueRollback<QvPluginHost *> pluginScope(PluginHost, &pluginHost);
     int asyncUpdates = 0;
     QvConfigHandler connections;
+    QScopedValueRollback<QvConfigHandler *> connectionScope(ConnectionManager, &connections);
     const auto group = connections.CreateGroup("fixture", true);
     REQUIRE(group != NullGroupId);
     const CONFIGROOT root(QJsonObject{ { "outbounds", QJsonArray{ QJsonObject{ { "protocol", "freedom" }, { "tag", "direct" } } } } });
