@@ -164,60 +164,58 @@ void GroupManager::onRCMDeleteConnectionTriggered()
 
 void GroupManager::onRCMExportConnectionTriggered()
 {
-    const auto &list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
-    // Preflight the entire selection before opening dialogs or replacing any export file.
+    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
+    if (list.isEmpty())
+        return;
+
+    QList<QPair<QString, QString>> exports;
     for (const auto &id : list)
     {
-        if (const auto error = RouteManager->GetRuntimeConfigError(ConnectionManager->GetConnectionRoot(id)); error)
+        if (const auto error = RouteManager->GetRuntimeConfigError(ConnectionManager->GetConnectionRoot(id)))
         {
             QvMessageBoxWarn(this, tr("Cannot export connection"), *error);
             return;
         }
+        const auto root = RouteManager->GenerateFinalConfig({ id, currentGroupId }, false);
+        exports.append({ GetDisplayName(id), JsonToString(root) });
     }
-    QFileDialog d;
-    switch (list.count())
+
+    QString directory;
+    if (exports.size() == 1)
     {
-        case 0: return;
-        case 1:
+        QFileDialog dialog(this, tr("Export Connection"), exports.front().first, tr("JSON files (*.json)"));
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix("json");
+        if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty())
+            return;
+
+        const auto path = dialog.selectedFiles().first();
+        if (!StringToFile(exports.front().second, path))
         {
-            const auto id = ConnectionId(list.first());
-            auto filePath = d.getSaveFileName(this, GetDisplayName(id));
-            if (filePath.isEmpty())
-                return;
-            auto root = RouteManager->GenerateFinalConfig({ id, currentGroupId }, false);
-            //
-            // Apply export filter
-            exportConnectionFilter(root);
-            //
-            if (!filePath.endsWith(".json", Qt::CaseInsensitive))
-            {
-                filePath += ".json";
-            }
-            //
-            StringToFile(JsonToString(root), filePath);
-            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absoluteDir().absolutePath()));
-            break;
+            QvMessageBoxWarn(this, tr("Cannot export connection"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
+            return;
         }
-        default:
+        directory = QFileInfo(path).absolutePath();
+    }
+    else
+    {
+        directory = QFileDialog::getExistingDirectory(this, tr("Export Connections"));
+        if (directory.isEmpty())
+            return;
+
+        QStringList failures;
+        for (const auto &[name, json] : exports)
         {
-            const auto path = d.getExistingDirectory();
-            if (path.isEmpty())
-                return;
-            for (const auto &connId : list)
-            {
-                ConnectionId id(connId);
-                auto root = RouteManager->GenerateFinalConfig({ id, currentGroupId });
-                //
-                // Apply export filter
-                exportConnectionFilter(root);
-                //
-                const auto fileName = RemoveInvalidFileName(GetDisplayName(id)) + ".json";
-                StringToFile(JsonToString(root), path + "/" + fileName);
-            }
-            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-            break;
+            if (!WriteNewConnectionExport(QDir(directory), name, json.toUtf8()))
+                failures.append(name);
+        }
+        if (!failures.isEmpty())
+        {
+            QvMessageBoxWarn(this, tr("Some connections could not be exported"), failures.join(QLatin1Char('\n')));
+            return;
         }
     }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
 }
 
 void GroupManager::reloadGroupRCMActions()
@@ -593,21 +591,6 @@ void GroupManager::on_exportSelectedConnBtn_clicked()
         connectionsTable->selectAll();
     }
     onRCMExportConnectionTriggered();
-}
-
-void GroupManager::exportConnectionFilter(CONFIGROOT &root)
-{
-    root.remove("api");
-    root.remove("stats");
-    auto inbounds = root["inbounds"].toArray();
-    for (auto iter = inbounds.begin(); iter != inbounds.end();)
-    {
-        auto obj = iter->toObject();
-        if (obj["tag"] == API_TAG_INBOUND)
-            iter = inbounds.erase(iter);
-        iter++;
-    }
-    root["inbounds"] = inbounds;
 }
 
 #undef GET_SELECTED_CONNECTION_IDS

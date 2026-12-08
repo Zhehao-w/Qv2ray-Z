@@ -1,6 +1,7 @@
 #pragma once
 
 #include "KernelPathResolver.hpp"
+#include "core/handler/PersistenceTransaction.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 
 #include <QJsonObject>
@@ -46,6 +47,7 @@ namespace Qv2ray::core::kernel
         void StageAsset(int index);
         void Validate();
         void Install();
+        void CommitInstall(QList<handler::data_safety::PersistenceFileMutation> mutations);
         void RequestFailed(const QString &action, const NetworkRequestResult &result);
         GeoRulesVersions DownloadedVersions() const;
 

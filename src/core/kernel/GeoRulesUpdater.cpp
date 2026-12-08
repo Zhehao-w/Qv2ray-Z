@@ -293,7 +293,7 @@ namespace Qv2ray::core::kernel
         if (changed)
             Validate();
         else
-            emit Finished(tr("Geo rules are up to date."), DownloadedVersions());
+            CommitInstall({});
     }
 
     void GeoRulesUpdater::Validate()
@@ -348,12 +348,6 @@ namespace Qv2ray::core::kernel
     void GeoRulesUpdater::Install()
     {
         const QDir directory(paths.assets);
-        if (!RealFileOrMissing(directory.filePath(metadataName)) ||
-            QFileInfo(PersistenceTransactionDirectory(paths.assets, PersistenceScope::GeoRules)).isSymLink())
-        {
-            emit Finished(tr("The Geo rules update metadata is not safe to replace."));
-            return;
-        }
         QList<PersistenceFileMutation> mutations;
         for (int index = 0; index < fileCount; ++index)
         {
@@ -374,12 +368,37 @@ namespace Qv2ray::core::kernel
             }
             mutations.append(PersistenceFileMutation::Write(target, bytes));
         }
-        mutations.append(PersistenceFileMutation::Write(directory.filePath(metadataName), QJsonDocument(metadata).toJson()));
+        CommitInstall(std::move(mutations));
+    }
+
+    void GeoRulesUpdater::CommitInstall(QList<PersistenceFileMutation> mutations)
+    {
+        const auto metadataPath = QDir(paths.assets).filePath(metadataName);
+        if (!RealFileOrMissing(metadataPath) ||
+            QFileInfo(PersistenceTransactionDirectory(paths.assets, PersistenceScope::GeoRules)).isSymLink())
+        {
+            emit Finished(tr("The Geo rules update metadata is not safe to replace."));
+            return;
+        }
+
+        if (!changed)
+        {
+            const auto installed = InstalledVersions(paths.assets);
+            const auto downloaded = DownloadedVersions();
+            if (installed.full == downloaded.full && installed.cnPrivate == downloaded.cnPrivate)
+            {
+                emit Finished(tr("Geo rules are up to date."), downloaded);
+                return;
+            }
+        }
+
+        mutations.append(PersistenceFileMutation::Write(metadataPath, QJsonDocument(metadata).toJson()));
         const auto result = CommitPersistenceTransaction(paths.assets, mutations, PersistenceScope::GeoRules);
         if (result.committed)
         {
-            Qv2ray::components::geosite::InvalidateGeoTagCache(paths.assets);
-            emit Finished(tr("Updated. Reconnect to apply."), DownloadedVersions());
+            if (changed)
+                Qv2ray::components::geosite::InvalidateGeoTagCache(paths.assets);
+            emit Finished(changed ? tr("Updated. Reconnect to apply.") : tr("Geo rules are up to date."), DownloadedVersions());
         }
         else
             emit Finished(tr("Could not install the Geo rules. %1").arg(result.error));

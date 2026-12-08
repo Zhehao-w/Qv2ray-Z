@@ -364,7 +364,7 @@ TEST_CASE("Kernel launch rejects unsafe raw TLS pins before replacing the genera
     REQUIRE(QJsonDocument(root).toJson(QJsonDocument::Compact) == original);
 }
 
-TEST_CASE("An alternate TLS verifier reaches kernel validation without losing pin settings")
+TEST_CASE("An alternate TLS verifier reaches kernel validation without replacing the last generated configuration")
 {
     QvTestApplication app;
     QTemporaryDir directory;
@@ -378,13 +378,13 @@ TEST_CASE("An alternate TLS verifier reaches kernel validation without losing pi
     tls["verifyPeerCertByName"] = " , pin.example , ";
     stream["tlsSettings"] = tls;
     const auto root = RuntimeRoot(stream);
+    const auto generated = directory.filePath("generated/config.gen.json");
+    REQUIRE(StringToFile("previous", generated));
     V2RayKernelInstance instance;
     const auto error = instance.StartConnection(root);
     REQUIRE(error.has_value());
-    REQUIRE_FALSE(error->contains("GHSA-5wf9-h793-w73c"));
-    const auto generated = ReadJsonObjectFile(directory.filePath("generated/config.gen.json"));
-    REQUIRE(generated.status == Qv2ray::common::JsonObjectFileStatus::Valid);
-    REQUIRE(generated.object == root);
+    REQUIRE(error->contains("executable not found"));
+    REQUIRE(StringFromFile(generated) == "previous");
     REQUIRE_FALSE(instance.IsKernelRunning());
 }
 

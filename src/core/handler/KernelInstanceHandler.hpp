@@ -42,8 +42,10 @@ namespace Qv2ray::core::handler
         void OnV2RayStatsDataRcvd_p(const QMap<StatisticsType, QvStatsSpeed> &data);
 
       private:
-        static std::optional<QString> CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &inbounds);
+        std::optional<QString> LaunchConnection(const ConnectionGroupPair &id, const CONFIGROOT &config, const KernelPaths &paths);
 
+        CONFIGROOT activeConfig;
+        KernelPaths activePaths;
         QMap<QString, ProtocolSettingsInfoObject> inboundInfo;
         QUrl httpProxyUrl;
         QUrl socksProxyUrl;

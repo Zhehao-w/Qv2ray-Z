@@ -333,6 +333,12 @@ TEST_CASE("Advanced routing preserves the automatic strategy separately from exp
     REQUIRE(unchanged == original);
     REQUIRE(GenerateRoutes(true, true, true, "proxy", unchanged).value("domainStrategy").toString() == "IPIfNonMatch");
 
+    Child<QPlainTextEdit>(editor, "blockAddresses")->setPlainText("192.0.2.0/24");
+    const auto customIp = editor.GetRouteConfig();
+    const auto routing = GenerateRoutes(true, true, true, "proxy", customIp);
+    REQUIRE(routing.value("domainStrategy") == "IPOnDemand");
+    REQUIRE_FALSE(routing.contains("domainMatcher"));
+
     strategy->setCurrentIndex(strategy->findData("AsIs"));
     Child<QPlainTextEdit>(editor, "blockDomains")->setPlainText("full:example.net");
     const auto edited = editor.GetRouteConfig();
@@ -766,13 +772,16 @@ TEST_CASE("Successful mouse group switch loads once and clears old DNS host rows
     REQUIRE(QFile::exists(application->ConfigPath + "routes.json"));
 }
 
-TEST_CASE("Group route persistence retains unknown nested settings on no-op and scalar edits")
+TEST_CASE("Group DNS retains raw settings on disk and in the runtime config")
 {
     const auto edit = GENERATE(false, true);
     const QJsonObject original{
         { "overrideDNS", true },
         { "dnsConfig", QJsonObject{ { "hosts", QJsonObject{ { "array.example", QJsonArray{ "1.1.1.1", "8.8.8.8" } } } },
-                                    { "servers", QJsonArray{ QJsonObject{ { "address", "1.1.1.1" }, { "skipFallback", true } } } },
+                                    { "servers", QJsonArray{
+                                         QJsonObject{ { "address", "1.1.1.1" }, { "domains", QJsonArray{ "domain:one.example" } }, { "skipFallback", true } },
+                                         QJsonObject{ { "address", "8.8.8.8" }, { "domains", QJsonArray{ "domain:inactive.example" } } },
+                                     } },
                                     { "futureDns", true } } },
         { "futureGroup", QJsonObject{ { "keep", true } } },
         { "routeConfig", QJsonObject{ { "domainStrategy", "AsIs" }, { "futureRoute", true } } },
@@ -794,6 +803,28 @@ TEST_CASE("Group route persistence retains unknown nested settings on no-op and 
     REQUIRE(saved.value("test-route") == expected);
     const QJsonArray opaque{ 1, 2 };
     REQUIRE(saved.value("opaque-root") == opaque);
+
+    auto root = ComplexRoot();
+    root.remove("dns");
+    const auto effective = RouteManager->GenerateFinalConfig(root, id, false);
+    auto expectedDNS = expected.value("dnsConfig").toObject();
+    auto servers = expectedDNS.value("servers").toArray();
+    servers[1] = QJsonValue("8.8.8.8");
+    expectedDNS["servers"] = servers;
+    REQUIRE(effective.value("dns") == expectedDNS);
+    REQUIRE(effective.value("fakedns") == root.value("fakedns"));
+}
+
+TEST_CASE("A script-only route survives runtime generation with the statistics option enabled")
+{
+    Fixture fixture;
+    GlobalConfig.kernelConfig.enableAPI = true;
+    auto root = ComplexRoot();
+    const QJsonObject routing{ { "script", "route.lua" } };
+    root["routing"] = routing;
+    const auto effective = RouteManager->GenerateFinalConfig(root, NullRoutingId, true);
+    REQUIRE(effective.value("routing") == routing);
+    REQUIRE_FALSE(effective.contains("api"));
 }
 
 TEST_CASE("Removing a selected group does not save or reload the deleted identifier")

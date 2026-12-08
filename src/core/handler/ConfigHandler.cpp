@@ -179,8 +179,6 @@ namespace Qv2ray::core::handler
     {
         if (event->timerId() == saveTimerId)
             SaveConnectionConfig();
-        else if (event->timerId() == pingAllTimerId)
-            StartLatencyTest();
         else if (event->timerId() == pingConnectionTimerId)
         {
             auto id = kernelHandler->CurrentConnection();
@@ -457,6 +455,7 @@ namespace Qv2ray::core::handler
             if (newlyLinkedToDefault.contains(conn))
                 emit OnConnectionLinkedWithGroup({ conn, DefaultGroupId });
         }
+        subscriptionRequests.remove(id);
         emit OnGroupDeleted(id, list);
         return {};
     }
@@ -478,7 +477,6 @@ namespace Qv2ray::core::handler
             return false;
         }
 
-        connections[identifier.connectionId].lastConnected = system_clock::to_time_t(system_clock::now());
         const auto fullConfig = RouteManager->GenerateFinalConfig(root, groups[identifier.groupId].routeConfigId);
         auto errMsg = kernelHandler->StartConnection(identifier, fullConfig);
         if (errMsg)
@@ -487,6 +485,7 @@ namespace Qv2ray::core::handler
             return false;
         }
 
+        connections[identifier.connectionId].lastConnected = system_clock::to_time_t(system_clock::now());
         GlobalConfig.lastConnectedId = identifier;
         return true;
     }
@@ -502,12 +501,10 @@ namespace Qv2ray::core::handler
                 target.clear();
         }
 
-        StopConnection();
         if (!target.isEmpty())
-        {
-            GlobalConfig.lastConnectedId = target;
             StartConnection(target);
-        }
+        else
+            StopConnection();
     }
 
     void QvConfigHandler::StopConnection()
@@ -634,6 +631,9 @@ namespace Qv2ray::core::handler
             groups[id] = oldGroup;
             return false;
         }
+        const auto &group = groups[id];
+        if (oldGroup.isSubscription != group.isSubscription || oldGroup.subscriptionOption.address != group.subscriptionOption.address)
+            subscriptionRequests.remove(id);
         return true;
     }
 
@@ -649,6 +649,8 @@ namespace Qv2ray::core::handler
             groups[id].subscriptionOption.type = oldValue;
             return false;
         }
+        if (type != oldValue)
+            subscriptionRequests.remove(id);
         return true;
     }
 
@@ -722,52 +724,65 @@ namespace Qv2ray::core::handler
         return true;
     }
 
+    std::optional<QvConfigHandler::SubscriptionRequest> QvConfigHandler::BeginSubscriptionUpdate(const GroupId &id)
+    {
+        const auto group = groups.constFind(id);
+        if (group == groups.cend() || !group->isSubscription)
+            return std::nullopt;
+        if (!metadataPersistenceEnabled)
+        {
+            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
+                             tr("Connection metadata is in recovery/read-only mode. Repair the metadata files and restart Qv2ray-Z before updating subscriptions."));
+            return std::nullopt;
+        }
+        const auto generation = ++nextSubscriptionGeneration;
+        subscriptionRequests.insert(id, generation);
+        return SubscriptionRequest{ group->subscriptionOption, generation };
+    }
+
+    bool QvConfigHandler::IsCurrentSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request) const
+    {
+        const auto group = groups.constFind(id);
+        return group != groups.cend() && group->isSubscription && metadataPersistenceEnabled &&
+               subscriptionRequests.value(id) == request.generation && group->subscriptionOption == request.options;
+    }
+
     void QvConfigHandler::UpdateSubscriptionAsync(const GroupId &id)
     {
-        CheckValidId(id, nothing);
-        if (!groups[id].isSubscription)
-            return;
-        NetworkRequestHelper::AsyncHttpGetResult(
-            groups[id].subscriptionOption.address, this, [this, id](const NetworkRequestResult &result) {
-                if (!result.ok())
-                {
-                    QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
-                                     tr("Failed to download the subscription: %1").arg(result.errorString));
-                    return;
-                }
-                if (p_CHUpdateSubscription(id, result.body))
+        if (const auto request = BeginSubscriptionUpdate(id))
+        {
+            NetworkRequestHelper::AsyncHttpGetResult(request->options.address, this, [this, id, request = *request](const NetworkRequestResult &result) {
+                if (FinishSubscriptionUpdate(id, request, result))
                     emit OnSubscriptionAsyncUpdateFinished(id);
             });
+        }
     }
 
     bool QvConfigHandler::UpdateSubscription(const GroupId &id)
     {
-        CheckValidId(id, false);
-        if (!groups[id].isSubscription)
+        const auto request = BeginSubscriptionUpdate(id);
+        return request && FinishSubscriptionUpdate(id, *request, NetworkRequestHelper::HttpGetResult(QUrl(request->options.address)));
+    }
+
+    bool QvConfigHandler::FinishSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const NetworkRequestResult &result)
+    {
+        if (!IsCurrentSubscriptionUpdate(id, request))
             return false;
-        const auto result = NetworkRequestHelper::HttpGetResult(QUrl(groups[id].subscriptionOption.address));
         if (!result.ok())
         {
             QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
                              tr("Failed to download the subscription: %1").arg(result.errorString));
             return false;
         }
-        return p_CHUpdateSubscription(id, result.body);
+        return ApplySubscriptionUpdate(id, request, result.body);
     }
 
-    bool QvConfigHandler::p_CHUpdateSubscription(const GroupId &id, const QByteArray &data)
+    bool QvConfigHandler::ApplySubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const QByteArray &data)
     {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-        {
-            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
-                             tr("Connection metadata is in recovery/read-only mode. Repair the metadata files and restart Qv2ray-Z before updating subscriptions."));
-            return false;
-        }
-
+        const auto &options = request.options;
         std::shared_ptr<SubscriptionDecoder> decoder;
         {
-            const auto type = groups[id].subscriptionOption.type;
+            const auto &type = options.type;
             for (const auto &plugin : PluginHost->UsablePlugins())
             {
                 const auto pluginInfo = PluginHost->GetPlugin(plugin);
@@ -793,8 +808,14 @@ namespace Qv2ray::core::handler
         const auto groupName = groups[id].displayName;
         const auto result = decoder->DecodeData(data);
         QList<std::pair<QString, CONFIGROOT>> newConnections;
+        bool incomplete = false;
         for (const auto &[name, json] : result.connections)
-            newConnections.append({ name, CONFIGROOT(json) });
+        {
+            if (json.value("outbounds").toArray().isEmpty())
+                incomplete = true;
+            else
+                newConnections.append({ name, CONFIGROOT(json) });
+        }
 
         for (const auto &link : result.links)
         {
@@ -802,28 +823,37 @@ namespace Qv2ray::core::handler
             QString errMessage;
             QString decodedGroupName = groupName;
             const auto connectionConfigMap = ConvertConfigFromString(link.trimmed(), &alias, &errMessage, &decodedGroupName);
-            if (!errMessage.isEmpty())
-                LOG("Error: ", errMessage);
-            newConnections << connectionConfigMap;
+            if (connectionConfigMap.isEmpty())
+                incomplete = true;
+            else
+                newConnections << connectionConfigMap;
         }
 
-        if (newConnections.count() < 5)
+        if (newConnections.isEmpty())
         {
-            LOG("Found a subscription with less than 5 connections.");
-            if (QvMessageBoxAsk(nullptr, tr("Update Subscription"),
-                                tr("%n entrie(s) have been found from the subscription source, do you want to continue?", "", newConnections.count())) != Yes)
+            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
+                             tr("The response contains no usable nodes for the selected subscription format. Existing nodes were kept."));
+            return false;
+        }
+
+        if (incomplete || newConnections.size() < 5)
+        {
+            const auto message = incomplete
+                ? tr("Some entries could not be read. Import %n usable node(s) and keep unmatched nodes?", nullptr, newConnections.size())
+                : tr("The subscription returned %n node(s). Continue with the update?", nullptr, newConnections.size());
+            if (QvMessageBoxAsk(nullptr, tr("Update Subscription"), message) != Yes || !IsCurrentSubscriptionUpdate(id, request))
                 return false;
         }
 
         decltype(newConnections) filteredConnections;
         for (const auto &config : newConnections)
         {
-            const bool isIncludeOperationAND = groups[id].subscriptionOption.IncludeRelation == RELATION_AND;
-            const bool isExcludeOperationOR = groups[id].subscriptionOption.ExcludeRelation == RELATION_OR;
+            const bool isIncludeOperationAND = options.IncludeRelation == RELATION_AND;
+            const bool isExcludeOperationOR = options.ExcludeRelation == RELATION_OR;
             bool includeConfig = isIncludeOperationAND;
             {
                 bool hasIncludeItemMatched = false;
-                for (const auto &key : groups[id].subscriptionOption.IncludeKeywords)
+                for (const auto &key : options.IncludeKeywords)
                 {
                     if (!key.trimmed().isEmpty())
                     {
@@ -842,7 +872,7 @@ namespace Qv2ray::core::handler
             {
                 bool hasExcludeItemMatched = false;
                 includeConfig = isExcludeOperationOR;
-                for (const auto &key : groups[id].subscriptionOption.ExcludeKeywords)
+                for (const auto &key : options.ExcludeKeywords)
                 {
                     if (!key.trimmed().isEmpty())
                     {
@@ -862,13 +892,19 @@ namespace Qv2ray::core::handler
                 filteredConnections << config;
         }
 
-        const auto useFilteredConnections =
-            filteredConnections.count() > 5 ||
+        const bool useFilteredConnections = filteredConnections.size() == newConnections.size() || filteredConnections.size() > 5 ||
             QvMessageBoxAsk(nullptr, tr("Update Subscription"),
-                            tr("%1 out of %n entrie(s) have been filtered out, do you want to continue?", "", newConnections.count())
-                                    .arg(filteredConnections.count()) +
-                                NEWLINE + GetDisplayName(id)) == Yes;
+                            tr("%1 of %n node(s) match this group's filters. Use the filtered list?", nullptr, newConnections.size())
+                                .arg(filteredConnections.size()) + NEWLINE + GetDisplayName(id)) == Yes;
+        if (!IsCurrentSubscriptionUpdate(id, request))
+            return false;
+
         const auto &selectedConnections = useFilteredConnections ? filteredConnections : newConnections;
+        if (selectedConnections.isEmpty())
+        {
+            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"), tr("No nodes match the group filters. Existing nodes were kept."));
+            return false;
+        }
 
         QMultiMap<QString, ConnectionId> nameMap;
         QMultiMap<std::tuple<QString, QString, int>, ConnectionId> typeMap;
@@ -951,13 +987,16 @@ namespace Qv2ray::core::handler
         }
 
         bool removeUnmatched = false;
-        if (!unmatchedOriginalConnections.isEmpty())
+        if (!incomplete && !unmatchedOriginalConnections.isEmpty())
         {
             removeUnmatched = QvMessageBoxAsk(nullptr, tr("Update Subscription"),
                                               tr("There're %n connection(s) in the group that do not belong the current subscription (any more).",
                                                  "", unmatchedOriginalConnections.count()) +
                                                   NEWLINE + GetDisplayName(id) + NEWLINE + tr("Would you like to remove them?")) == Yes;
         }
+
+        if (!IsCurrentSubscriptionUpdate(id, request) || groups[id].connections != originalGroupConnections)
+            return false;
 
         const auto membership = data_safety::BuildSubscriptionMembership(originalGroupConnections, replacementIds, removeUnmatched);
         const auto connectionPath = [](const ConnectionId &connectionId) {

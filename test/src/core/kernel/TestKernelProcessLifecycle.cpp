@@ -1,19 +1,34 @@
 #include "src/core/kernel/KernelProcessLifecycle.hpp"
+#include "core/handler/KernelInstanceHandler.hpp"
+#include "utils/QvHelpers.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QProcess>
 #include <QThread>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <cstdio>
 
 #include "CatchRunner.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
     QString fixtureExecutable;
+
+    class TestApplication final : public Qv2ray::Qv2rayApplicationInterface
+    {
+        void MessageBoxWarn(QWidget *, const QString &, const QString &) override {}
+        void MessageBoxInfo(QWidget *, const QString &, const QString &) override {}
+        Qv2ray::MessageOpt MessageBoxAsk(QWidget *, const QString &, const QString &, const QList<Qv2ray::MessageOpt> &) override
+        {
+            return Qv2ray::No;
+        }
+        void OpenURL(const QString &) override {}
+    };
 
     class ScopedEnvironment
     {
@@ -43,6 +58,23 @@ int main(int argc, char *argv[])
     const auto fixtureMode = qgetenv("QV2RAY_PROCESS_FIXTURE_MODE");
     if (!fixtureMode.isEmpty())
     {
+        if (fixtureMode == "xray")
+        {
+            QCoreApplication app(argc, argv);
+            const auto arguments = app.arguments();
+            if (arguments.contains("version"))
+            {
+                std::puts("Xray test fixture");
+                return 0;
+            }
+            const auto config = JsonFromString(StringFromFile(arguments.last()));
+            if (arguments.contains("-test"))
+                return config.value("failValidation").toBool() ? 1 : 0;
+            if (config.value("failStartup").toBool())
+                return 7;
+            QThread::sleep(30);
+            return 0;
+        }
         if (fixtureMode == "short")
         {
             QThread::msleep(100);
@@ -147,10 +179,12 @@ TEST_CASE("Kernel process lifecycle is bounded")
         ScopedEnvironment environment("QV2RAY_PROCESS_FIXTURE_MODE", "stderr-sleep");
         QProcess process;
         process.setProgram(fixtureExecutable);
+        process.setReadChannel(QProcess::StandardError);
         process.start();
 
         QString error;
         REQUIRE(StartProcessBounded(process, 2000, &error));
+        REQUIRE((process.bytesAvailable() > 0 || process.waitForReadyRead(2000)));
         REQUIRE_FALSE(WaitForProcessFinishedBounded(process, 25, 2000, &error));
         REQUIRE(process.state() == QProcess::NotRunning);
         REQUIRE(error.contains("timed out", Qt::CaseInsensitive));
@@ -170,4 +204,37 @@ TEST_CASE("Kernel process lifecycle is bounded")
         REQUIRE(result != ProcessStopResult::Failed);
         REQUIRE(process.state() == QProcess::NotRunning);
     }
+}
+
+TEST_CASE("A failed core switch keeps or restores the active configuration")
+{
+    using Qv2ray::core::handler::KernelInstanceHandler;
+
+    const auto failure = GENERATE("failValidation", "failStartup");
+    TestApplication app;
+    QTemporaryDir profile;
+    REQUIRE(profile.isValid());
+    app.ConfigPath = profile.path() + "/";
+    app.StartupArguments = {};
+    GlobalConfig.kernelConfig.KernelPath(fixtureExecutable);
+    GlobalConfig.kernelConfig.AssetsPath(profile.path());
+    REQUIRE(StringToFile("geo fixture", profile.filePath("geoip.dat")));
+    REQUIRE(StringToFile("geo fixture", profile.filePath("geosite.dat")));
+    ScopedEnvironment environment("QV2RAY_PROCESS_FIXTURE_MODE", "xray");
+    int disconnects = 0;
+    KernelInstanceHandler handler;
+    const ConnectionGroupPair previous{ ConnectionId{ "original" }, GroupId{ "group" } };
+    const ConnectionGroupPair next{ ConnectionId{ "candidate" }, GroupId{ "group" } };
+    const CONFIGROOT working(QJsonObject{ { "fixture", "working core" } });
+    CONFIGROOT invalid = working;
+    invalid[failure] = true;
+    QObject::connect(&handler, &KernelInstanceHandler::OnDisconnected, &handler, [&disconnects] { ++disconnects; });
+
+    REQUIRE_FALSE(handler.StartConnection(previous, working).has_value());
+    REQUIRE(handler.StartConnection(next, invalid).has_value());
+    REQUIRE(handler.IsKernelRunning());
+    REQUIRE(handler.CurrentConnection() == previous);
+    REQUIRE(disconnects == (QString(failure) == "failStartup" ? 1 : 0));
+    REQUIRE(JsonFromString(StringFromFile(profile.filePath("generated/config.gen.json"))) == working);
+    handler.StopConnection();
 }

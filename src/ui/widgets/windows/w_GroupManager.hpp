@@ -66,8 +66,6 @@ class GroupManager
     bool saveCurrentRouteSettings(QString *error = nullptr);
     void loadCurrentGroup(QListWidgetItem *item);
     //
-    void exportConnectionFilter(CONFIGROOT &root);
-    //
     DnsSettingsWidget *dnsSettingsWidget;
     RouteSettingsMatrixWidget *routeSettingsWidget;
     //

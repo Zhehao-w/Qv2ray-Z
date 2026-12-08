@@ -43,6 +43,7 @@ namespace Qv2ray::core
     const ProtocolSettingsInfoObject GetConnectionInfo(const CONFIGROOT &out, bool *status = nullptr);
     //
     bool IsComplexConfig(const CONFIGROOT &root);
+    bool HasRoutingScript(const CONFIGROOT &root);
     bool IsComplexConfig(const ConnectionId &id);
     //
     const QString GetConnectionProtocolString(const ConnectionId &id);

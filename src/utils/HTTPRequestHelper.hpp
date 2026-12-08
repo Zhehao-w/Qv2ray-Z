@@ -55,15 +55,10 @@ namespace Qv2ray::common::network
         static void AsyncHttpGetResult(const QString &url, QObject *context, ResultCallback callback,
                                        const NetworkRequestOptions &options = {});
 
-        // Compatibility wrappers. Failed requests never expose their response body to
-        // legacy callers; migrate security-sensitive callers to the structured APIs.
-        static void AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr);
-        static QByteArray HttpGet(const QUrl &url);
-
       private:
         static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
                                                const NetworkRequestOptions &options);
-        static void setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value);
+        static void StartGet(const QUrl &url, QObject *context, ResultCallback callback, const NetworkRequestOptions &options);
     };
 } // namespace Qv2ray::common::network
 
