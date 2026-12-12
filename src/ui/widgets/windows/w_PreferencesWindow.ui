@@ -64,7 +64,7 @@
             <item row="1" column="1">
              <widget class="QCheckBox" name="darkTrayCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -139,7 +139,7 @@
             <item row="2" column="1">
              <widget class="QCheckBox" name="glyphTrayCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -168,7 +168,7 @@
             <item row="0" column="1">
              <widget class="QCheckBox" name="startWithLoginCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -185,7 +185,7 @@
             <item row="1" column="1">
              <widget class="QCheckBox" name="quietModeCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -202,7 +202,7 @@
             <item row="2" column="1">
              <widget class="QCheckBox" name="setSysProxyCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
               <property name="toolTip">
                <string>Automatically set the system proxy when a connection starts and restore it when disconnected. The tray menu can still enable or disable the current system proxy manually.</string>
@@ -219,7 +219,7 @@
             <item row="3" column="1">
              <widget class="QCheckBox" name="exitByCloseEventCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
               <property name="toolTip">
                <string>Exit instead of minimizing to tray when the close button clicked.
@@ -310,7 +310,7 @@ This option may be useful for some desktop environments without tray support.</s
               <item row="3" column="1">
                <widget class="QCheckBox" name="startMinimizedCB">
                 <property name="text">
-                 <string>Enabled</string>
+                 <string/>
                 </property>
                </widget>
               </item>
@@ -552,24 +552,11 @@ For example, for updating subscriptions.</string>
            </property>
            <layout class="QFormLayout" name="formLayout_5">
             <item row="0" column="0" colspan="2">
-             <widget class="QLabel" name="label_84">
-              <property name="font">
-               <font>
-                <weight>50</weight>
-                <italic>true</italic>
-                <bold>false</bold>
-               </font>
-              </property>
-              <property name="styleSheet">
-               <string notr="true">color: red;</string>
-              </property>
-              <property name="text">
-               <string>These settings may be useful.
-But could damage your server if improperly used.</string>
-              </property>
-              <property name="textFormat">
-               <enum>Qt::PlainText</enum>
-              </property>
+             <widget class="QToolButton" name="advancedBehaviorToggle">
+              <property name="text"><string>Latency and certificates</string></property>
+              <property name="checkable"><bool>true</bool></property>
+              <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
+              <property name="arrowType"><enum>Qt::RightArrow</enum></property>
              </widget>
             </item>
             <item row="1" column="0">
@@ -589,7 +576,7 @@ But could damage your server if improperly used.</string>
 Qv2ray will give a more accurate latency value if Enabled, but makes it easy to fingerprint the connection.</string>
               </property>
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -603,7 +590,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
             <item row="2" column="1">
              <widget class="QCheckBox" name="disableSystemRootCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -617,7 +604,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
             <item row="3" column="1">
              <widget class="QCheckBox" name="setTestLatencyOnConnectedCB">
               <property name="text">
-               <string>Enabled</string>
+               <string/>
               </property>
              </widget>
             </item>
@@ -636,7 +623,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
        <item>
         <widget class="QGroupBox" name="vcoresettingsGroupBox">
          <property name="title">
-          <string>V2Ray Core Settings</string>
+          <string>Xray Core</string>
          </property>
          <layout class="QFormLayout" name="formLayout_10">
           <item row="0" column="0">
@@ -693,7 +680,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="1" column="0">
            <widget class="QLabel" name="label_46">
             <property name="text">
-             <string>V2Ray Core Executable Path</string>
+             <string>Executable</string>
             </property>
             <property name="textFormat">
              <enum>Qt::PlainText</enum>
@@ -721,7 +708,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="2" column="0">
            <widget class="QLabel" name="label_15">
             <property name="text">
-             <string>V2Ray Assets Directory</string>
+             <string>Assets Directory</string>
             </property>
             <property name="textFormat">
              <enum>Qt::PlainText</enum>
@@ -745,14 +732,14 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="7" column="0" colspan="2">
            <widget class="QPushButton" name="checkVCoreSettings">
             <property name="text">
-             <string>Check V2Ray Core Settings</string>
+             <string>Check Core</string>
             </property>
            </widget>
           </item>
           <item row="3" column="0">
            <widget class="QLabel" name="label_68">
             <property name="text">
-             <string>V2Ray API Subsystem</string>
+             <string>Statistics API</string>
             </property>
             <property name="textFormat">
              <enum>Qt::PlainText</enum>
@@ -762,14 +749,14 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="3" column="1">
            <widget class="QCheckBox" name="enableAPI">
             <property name="text">
-             <string>Enabled</string>
+             <string/>
             </property>
            </widget>
           </item>
           <item row="4" column="0">
            <widget class="QLabel" name="label_8">
             <property name="text">
-             <string>V2Ray API Port</string>
+             <string>API Port</string>
             </property>
             <property name="textFormat">
              <enum>Qt::PlainText</enum>
@@ -798,7 +785,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="5" column="0">
            <widget class="QLabel" name="label_37">
             <property name="text">
-             <string>Outbound Statistics (V2Ray Core v4.26+)</string>
+             <string>Outbound Statistics</string>
             </property>
            </widget>
           </item>
@@ -811,7 +798,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
 - blackhole will be treated as BLOCK</string>
             </property>
             <property name="text">
-             <string>Enabled</string>
+             <string/>
             </property>
            </widget>
           </item>
@@ -825,7 +812,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="6" column="1">
            <widget class="QCheckBox" name="hasDirectStatisticsCB">
             <property name="text">
-             <string>Enabled</string>
+             <string/>
             </property>
            </widget>
           </item>
@@ -1148,7 +1135,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                   <item>
                    <widget class="QCheckBox" name="tproxySniffingCB">
                     <property name="text">
-                     <string>Enabled</string>
+                     <string/>
                     </property>
                    </widget>
                   </item>
@@ -1231,7 +1218,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                 <item row="1" column="1">
                  <widget class="QCheckBox" name="socksUDPCB">
                   <property name="text">
-                   <string>Enabled</string>
+                   <string/>
                   </property>
                  </widget>
                 </item>
@@ -1265,7 +1252,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                 <item row="3" column="1">
                  <widget class="QCheckBox" name="socksAuthCB">
                   <property name="text">
-                   <string>Enabled</string>
+                   <string/>
                   </property>
                  </widget>
                 </item>
@@ -1318,7 +1305,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                   <item>
                    <widget class="QCheckBox" name="socksSniffingCB">
                     <property name="text">
-                     <string>Enabled</string>
+                     <string/>
                     </property>
                    </widget>
                   </item>
@@ -1449,7 +1436,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                 <item row="1" column="1">
                  <widget class="QCheckBox" name="httpAuthCB">
                   <property name="text">
-                   <string>Enabled</string>
+                   <string/>
                   </property>
                  </widget>
                 </item>
@@ -1502,7 +1489,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
                   <item>
                    <widget class="QCheckBox" name="httpSniffingCB">
                     <property name="text">
-                     <string>Enabled</string>
+                     <string/>
                     </property>
                    </widget>
                   </item>
@@ -1955,7 +1942,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="4" column="1">
            <widget class="QCheckBox" name="fpUseAuthCB">
             <property name="text">
-             <string>Enabled</string>
+             <string/>
             </property>
            </widget>
           </item>

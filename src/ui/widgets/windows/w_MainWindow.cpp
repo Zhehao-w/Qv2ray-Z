@@ -148,10 +148,40 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
     //
-    tray_BypassCNMenu->setEnabled(false);
-    tray_BypassCNMenu->addAction(tray_action_SetBypassCN);
-    tray_BypassCNMenu->addAction(tray_action_ClearBypassCN);
-    //
+    const auto addMode = [this](const QString &text, QvConfig_Connection::RoutingMode mode) {
+        auto action = tray_RoutingMenu->addAction(text);
+        action->setCheckable(true);
+        connect(tray_RoutingMenu, &QMenu::aboutToShow, action, [action, mode] {
+            action->setChecked(GlobalConfig.defaultRouteConfig.connectionConfig.EffectiveMode() == mode);
+        });
+        connect(action, &QAction::triggered, this, [this, mode] {
+            if (mode == QvConfig_Connection::Custom)
+            {
+                PreferencesWindow settings(this);
+                settings.processCommands("open", { "connection" }, {});
+                settings.exec();
+                return;
+            }
+            auto &current = GlobalConfig.defaultRouteConfig.connectionConfig;
+            if (current.EffectiveMode() == mode)
+                return;
+            Qv2rayConfigObject settings;
+            settings.loadJson(GlobalConfig.toJson());
+            settings.defaultRouteConfig.connectionConfig.SetPreset(mode);
+            if (!SaveGlobalSettings(settings))
+            {
+                QvMessageBoxWarn(this, tr("Routing Mode"), tr("Could not save the routing preference."));
+                return;
+            }
+            current = settings.defaultRouteConfig.connectionConfig;
+            if (!ConnectionManager->CurrentConnection().isEmpty())
+                ConnectionManager->RestartConnection();
+        });
+    };
+    addMode(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
+    addMode(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
+    addMode(tr("Direct"), QvConfig_Connection::Direct);
+    addMode(tr("Custom…"), QvConfig_Connection::Custom);
     tray_SystemProxyMenu->setEnabled(false);
     tray_SystemProxyMenu->addAction(tray_action_SetSystemProxy);
     tray_SystemProxyMenu->addAction(tray_action_ClearSystemProxy);
@@ -159,7 +189,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     tray_RootMenu->addAction(tray_action_ToggleVisibility);
     tray_RootMenu->addSeparator();
     tray_RootMenu->addAction(tray_action_Preferences);
-    tray_RootMenu->addMenu(tray_BypassCNMenu);
+    tray_RootMenu->addMenu(tray_RoutingMenu);
     tray_RootMenu->addMenu(tray_SystemProxyMenu);
 #ifdef Q_OS_WIN
     tray_RootMenu->addAction(tray_action_AppContainerLoopback);
@@ -187,8 +217,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(tray_action_Stop, &QAction::triggered, ConnectionManager, &QvConfigHandler::StopConnection);
     connect(tray_action_Restart, &QAction::triggered, ConnectionManager, &QvConfigHandler::RestartConnection);
     connect(tray_action_Quit, &QAction::triggered, this, &MainWindow::Action_Exit);
-    connect(tray_action_SetBypassCN, &QAction::triggered, this, &MainWindow::on_setBypassCNBtn_clicked);
-    connect(tray_action_ClearBypassCN, &QAction::triggered, this, &MainWindow::on_clearBypassCNBtn_clicked);
     connect(tray_action_SetSystemProxy, &QAction::triggered, this, &MainWindow::MWSetSystemProxy);
     connect(tray_action_ClearSystemProxy, &QAction::triggered, this, &MainWindow::MWClearSystemProxy);
     connect(tray_ClearRecentConnectionsAction, &QAction::triggered, [this]() {
@@ -540,35 +568,6 @@ void MainWindow::PopulateProxyAppsMenu()
 }
 #endif
 
-void MainWindow::on_setBypassCNBtn_clicked()
-{
-    SetBypassMainlandChina(true);
-}
-
-void MainWindow::on_clearBypassCNBtn_clicked()
-{
-    SetBypassMainlandChina(false);
-}
-
-void MainWindow::SetBypassMainlandChina(bool enabled)
-{
-    auto &current = GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN;
-    if (current == enabled)
-        return;
-    Qv2rayConfigObject settings;
-    settings.loadJson(GlobalConfig.toJson());
-    settings.defaultRouteConfig.connectionConfig.bypassCN = enabled;
-    if (!SaveGlobalSettings(settings))
-    {
-        EnsureBypassCNTrayToggle();
-        QvMessageBoxWarn(this, tr("Bypass CN Mainland"), tr("Could not save the routing preference."));
-        return;
-    }
-    current = enabled;
-    if (!ConnectionManager->CurrentConnection().isEmpty())
-        ConnectionManager->RestartConnection();
-}
-
 void MainWindow::on_clearlogButton_clicked()
 {
     masterLogBrowser->document()->clear();
@@ -635,12 +634,17 @@ void MainWindow::Action_DeleteConnections()
 
     for (const auto &conn : connlist)
     {
-        ConnectionManager->RemoveConnectionFromGroup(conn.connectionId, conn.groupId);
+        if (ConnectionManager->IsValidId(conn) && !ConnectionManager->RemoveConnectionFromGroup(conn.connectionId, conn.groupId))
+        {
+            QvMessageBoxWarn(this, strRemoveConnTitle, tr("Could not save the removal. Remaining items were kept."));
+            return;
+        }
     }
 
     for (const auto &group : groupsList)
     {
-        ConnectionManager->DeleteGroup(group);
+        if (const auto error = ConnectionManager->DeleteGroup(group))
+            QvMessageBoxWarn(this, tr("Remove Group"), *error);
     }
 }
 
@@ -648,6 +652,16 @@ void MainWindow::on_importConfigButton_clicked()
 {
     ImportConfigWindow w(this);
     w.PerformImportConnection();
+}
+
+void MainWindow::SaveEditedConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
+{
+    while (!ConnectionManager->UpdateConnection(id, root, name))
+    {
+        if (QvMessageBoxAsk(this, tr("Could not save connection"),
+                            tr("Check the configuration directory permissions. Retry saving your changes?")) != Yes)
+            return;
+    }
 }
 
 void MainWindow::Action_EditComplex()
@@ -665,7 +679,7 @@ void MainWindow::Action_EditComplex()
         isChanged = routeWindow.result() == QDialog::Accepted;
         if (isChanged)
         {
-            ConnectionManager->UpdateConnection(id.connectionId, root);
+            SaveEditedConnection(id.connectionId, root);
         }
     }
 }
@@ -682,7 +696,6 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     tray_action_Start->setEnabled(true);
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
-    tray_BypassCNMenu->setEnabled(false);
     tray_SystemProxyMenu->setEnabled(false);
     lastConnected = id;
     locateBtn->setEnabled(false);
@@ -694,10 +707,10 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     netspeedLabel->setText("0.00 B/s" NEWLINE "0.00 B/s");
     dataamountLabel->setText("0.00 B" NEWLINE "0.00 B");
     connetionStatusLabel->setText(tr("Not Connected"));
+#ifndef Q_OS_WIN
     if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
-    {
         MWClearSystemProxy();
-    }
+#endif
 }
 
 void MainWindow::OnConnected(const ConnectionGroupPair &id)
@@ -707,7 +720,6 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     tray_action_Start->setEnabled(false);
     tray_action_Stop->setEnabled(true);
     tray_action_Restart->setEnabled(true);
-    tray_BypassCNMenu->setEnabled(true);
     tray_SystemProxyMenu->setEnabled(true);
     lastConnected = id;
     locateBtn->setEnabled(true);
@@ -851,9 +863,7 @@ void MainWindow::OnEditRequested(const ConnectionId &id)
 
     if (isChanged)
     {
-        ConnectionManager->UpdateConnection(id, root);
-        if (!editedDisplayName.isEmpty() && editedDisplayName != GetDisplayName(id))
-            ConnectionManager->RenameConnection(id, editedDisplayName);
+        SaveEditedConnection(id, root, editedDisplayName);
     }
 }
 void MainWindow::OnEditJsonRequested(const ConnectionId &id)
@@ -863,7 +873,7 @@ void MainWindow::OnEditJsonRequested(const ConnectionId &id)
 
     if (w.result() == QDialog::Accepted)
     {
-        ConnectionManager->UpdateConnection(id, root);
+        SaveEditedConnection(id, root);
     }
 }
 
@@ -917,11 +927,12 @@ void MainWindow::Action_DuplicateConnection()
         return;
     }
 
+    QList<QvConfigHandler::NewConnection> copies;
     for (const auto &conn : connlist)
-    {
-        ConnectionManager->CreateConnection(ConnectionManager->GetConnectionRoot(conn.connectionId),
-                                            GetDisplayName(conn.connectionId) + tr(" (Copy)"), conn.groupId);
-    }
+        copies.append({ ConnectionManager->GetConnectionRoot(conn.connectionId),
+                        GetDisplayName(conn.connectionId) + tr(" (Copy)"), conn.groupId, {} });
+    if (!copies.isEmpty() && ConnectionManager->CreateConnections(copies).isEmpty())
+        QvMessageBoxWarn(this, strDupConnTitle, tr("Could not save the copies. No connections were added."));
 }
 
 void MainWindow::Action_Edit()
@@ -1061,7 +1072,9 @@ void MainWindow::on_newConnectionBtn_clicked()
         root.insert("outbounds", outboundsList);
         const auto item = connectionTreeView->currentIndex();
         const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
-        ConnectionManager->CreateConnection(root, alias, id);
+        while (ConnectionManager->CreateConnection(root, alias, id).isEmpty())
+            if (QvMessageBoxAsk(this, tr("New connection"), tr("Could not save this connection. Retry?")) != Yes)
+                return;
     }
 }
 
@@ -1074,7 +1087,9 @@ void MainWindow::on_newComplexConnectionBtn_clicked()
     {
         const auto item = connectionTreeView->currentIndex();
         const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
-        ConnectionManager->CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString(), id);
+        while (ConnectionManager->CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString(), id).isEmpty())
+            if (QvMessageBoxAsk(this, tr("New connection"), tr("Could not save this connection. Retry?")) != Yes)
+                return;
     }
 }
 

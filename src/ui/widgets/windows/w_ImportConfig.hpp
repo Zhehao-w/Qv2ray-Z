@@ -11,7 +11,7 @@ class ImportConfigWindow
 
   public:
     explicit ImportConfigWindow(QWidget *parent = nullptr);
-    ~ImportConfigWindow();
+    void accept() override;
     int PerformImportConnection();
     QMultiMap<QString, CONFIGROOT> SelectConnection(bool outboundsOnly);
     void processCommands(QString command, QStringList commands, QMap<QString, QString> args) override
@@ -27,8 +27,6 @@ class ImportConfigWindow
         }
     }
 
-  private:
-
   private slots:
     void on_errorsList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *previous);
     void on_beginImportBtn_clicked();
@@ -37,10 +35,8 @@ class ImportConfigWindow
     void on_selectFileBtn_clicked();
 
   private:
-    void updateColorScheme();
-    QMap<QString, QString> linkErrors;
-    //
-    // Use hash here since the order is not important.
+    bool importing = false;
+    int imported = 0;
     QHash<GroupId, QMultiMap<QString, CONFIGROOT>> connectionsToExistingGroup;
     QMap<QString, QMultiMap<QString, CONFIGROOT>> connectionsToNewGroup;
 };

@@ -220,6 +220,9 @@ TEST_CASE("A failed core switch keeps or restores the active configuration")
     GlobalConfig.kernelConfig.AssetsPath(profile.path());
     REQUIRE(StringToFile("geo fixture", profile.filePath("geoip.dat")));
     REQUIRE(StringToFile("geo fixture", profile.filePath("geosite.dat")));
+    const auto missing = Qv2ray::core::kernel::V2RayKernelInstance::ValidateKernel(fixtureExecutable, profile.path(), true);
+    REQUIRE_FALSE(missing.first);
+    REQUIRE(missing.second.value_or("").contains("geoip-only-cn-private.dat"));
     ScopedEnvironment environment("QV2RAY_PROCESS_FIXTURE_MODE", "xray");
     int disconnects = 0;
     KernelInstanceHandler handler;

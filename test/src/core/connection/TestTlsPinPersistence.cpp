@@ -23,30 +23,15 @@ namespace
     }
 }
 
-TEST_CASE("current TLS pin loads into the existing editor model without exposing legacy authority")
-{
-    const QJsonObject originalStream{
-        { "security", "tls" },
-        { "tlsSettings",
-          QJsonObject{ { "pinnedPeerCertSha256", PinA + ", " + PinB },
-                       { "pinnedPeerCertificateChainSha256", QJsonArray{ LegacyPin } } } }
-    };
-
-    auto model = StreamSettingsObject::fromJson(originalStream);
-    PrepareTlsPinEditorModel(originalStream, model);
-
-    const QStringList expectedPins{ PinA, PinB };
-    REQUIRE(model.tlsSettings.pinnedPeerCertificateChainSha256 == expectedPins);
-}
-
 TEST_CASE("Current TLS pins load into the editor and preserve exact formatting on no-op save")
 {
     const bool openssl = GENERATE(false, true);
+    const bool legacy = GENERATE(false, true);
     const auto persisted = openssl ? OpenSslPin(PinA) + ",  " + OpenSslPin(PinB).toUpper() : PinA + ",  " + PinB;
-    const QJsonObject originalStream{
-        { "security", "tls" },
-        { "tlsSettings", QJsonObject{ { "serverName", "pin.example" }, { "pinnedPeerCertSha256", persisted } } }
-    };
+    QJsonObject tls{ { "serverName", "pin.example" }, { "pinnedPeerCertSha256", persisted } };
+    if (legacy)
+        tls["pinnedPeerCertificateChainSha256"] = QJsonArray{ LegacyPin };
+    const QJsonObject originalStream{ { "security", "tls" }, { "tlsSettings", tls } };
 
     auto model = StreamSettingsObject::fromJson(originalStream);
     PrepareTlsPinEditorModel(originalStream, model);

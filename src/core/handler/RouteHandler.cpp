@@ -442,7 +442,7 @@ namespace Qv2ray::core::handler
 
         //
         // Let's process some api features.
-        if (hasAPI && GlobalConfig.kernelConfig.enableAPI && !HasRoutingScript(root))
+        if (hasAPI && !QvCoreApplication->StartupArguments.noAPI && GlobalConfig.kernelConfig.enableAPI && !HasRoutingScript(root))
         {
             //
             // Stats

@@ -15,7 +15,6 @@ class PreferencesWindow
 
   public:
     explicit PreferencesWindow(QWidget *parent = nullptr);
-    ~PreferencesWindow();
     void processCommands(QString command, QStringList commands, QMap<QString, QString>) override
     {
         const static QMap<QString, int> indexMap{
@@ -39,17 +38,11 @@ class PreferencesWindow
 
   private slots:
     void on_buttonBox_accepted();
-    void on_httpAuthCB_stateChanged(int arg1);
-    void on_socksAuthCB_stateChanged(int arg1);
     void on_logLevelComboBox_currentIndexChanged(int index);
     void on_vCoreAssetsPathTxt_textEdited(const QString &arg1);
     void on_listenIPTxt_textEdited(const QString &arg1);
     void on_socksPortLE_valueChanged(int arg1);
     void on_httpPortLE_valueChanged(int arg1);
-    void on_httpAuthUsernameTxt_textEdited(const QString &arg1);
-    void on_httpAuthPasswordTxt_textEdited(const QString &arg1);
-    void on_socksAuthUsernameTxt_textEdited(const QString &arg1);
-    void on_socksAuthPasswordTxt_textEdited(const QString &arg1);
     void on_latencyRealPingTestURLTxt_textEdited(const QString &arg1);
     void on_selectVAssetBtn_clicked();
     void on_aboutQt_clicked();
@@ -76,7 +69,6 @@ class PreferencesWindow
     void on_fpGroupBox_clicked(bool checked);
     void on_maxLogLinesSB_valueChanged(int arg1);
     void on_enableAPI_stateChanged(int arg1);
-    void on_startWithLoginCB_stateChanged(int arg1);
     void on_qvProxyAddressTxt_textEdited(const QString &arg1);
     void on_qvProxyTypeCombo_currentTextChanged(const QString &arg1);
     void on_qvProxyPortCB_valueChanged(int arg1);
@@ -97,15 +89,6 @@ class PreferencesWindow
     void on_qvProxySystemProxy_clicked();
     void on_qvProxyNoProxy_clicked();
     void on_dnsFreedomCb_stateChanged(int arg1);
-    void on_httpSniffingCB_stateChanged(int arg1);
-    void on_httpOverrideHTTPCB_stateChanged(int arg1);
-    void on_httpOverrideTLSCB_stateChanged(int arg1);
-    void on_socksSniffingCB_stateChanged(int arg1);
-    void on_socksOverrideHTTPCB_stateChanged(int arg1);
-    void on_socksOverrideTLSCB_stateChanged(int arg1);
-    void on_tproxySniffingCB_stateChanged(int arg1);
-    void on_tproxyOverrideHTTPCB_stateChanged(int arg1);
-    void on_tproxyOverrideTLSCB_stateChanged(int arg1);
     void on_noAutoConnectRB_clicked();
     void on_lastConnectedRB_clicked();
     void on_fixedAutoConnectRB_clicked();
@@ -118,25 +101,14 @@ class PreferencesWindow
     void on_openConfigDirCB_clicked();
     void on_startMinimizedCB_stateChanged(int arg1);
     void on_exitByCloseEventCB_stateChanged(int arg1);
-    void on_httpSniffingMetadataOnly_stateChanged(int arg1);
-    void on_socksSniffingMetadataOnly_stateChanged(int arg1);
-    void on_tproxySniffingMetadataOnlyCB_stateChanged(int arg1);
-    void on_socksOverrideFakeDNSCB_stateChanged(int arg1);
-    void on_socksOverrideFakeDNSOthersCB_stateChanged(int arg1);
-    void on_httpOverrideFakeDNSCB_stateChanged(int arg1);
-    void on_httpOverrideFakeDNSOthersCB_stateChanged(int arg1);
-    void on_tproxyOverrideFakeDNSCB_stateChanged(int arg1);
-    void on_tproxyOverrideFakeDNSOthersCB_stateChanged(int arg1);
 
   private:
     DnsSettingsWidget *dnsSettingsWidget;
     RouteSettingsMatrixWidget *routeSettingsWidget;
-    void SetAutoStartButtonsState(bool isAutoStart);
     void SetupRoutingMode();
     void SetupGeoRulesUpdate();
     void UpdateDnsPageSummary();
     //
-    bool NeedRestart = false;
     bool finishedLoading = false;
     Qv2rayConfigObject CurrentConfig;
 

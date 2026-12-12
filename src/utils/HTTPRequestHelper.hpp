@@ -51,7 +51,6 @@ namespace Qv2ray::common::network
       public:
         using ResultCallback = std::function<void(const NetworkRequestResult &)>;
 
-        static NetworkRequestResult HttpGetResult(const QUrl &url, const NetworkRequestOptions &options = {});
         static void AsyncHttpGetResult(const QString &url, QObject *context, ResultCallback callback,
                                        const NetworkRequestOptions &options = {});
 

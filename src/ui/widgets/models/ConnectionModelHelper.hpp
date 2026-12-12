@@ -38,11 +38,6 @@ namespace Qv2ray::ui::widgets::models
       private:
         QStandardItem *addConnectionItem(const ConnectionGroupPair &id);
         QStandardItem *addGroupItem(const GroupId &groupId);
-        void OnGroupCreated(const GroupId &id, const QString &displayName);
-        void OnGroupDeleted(const GroupId &id, const QList<ConnectionId> &connections);
-        void OnConnectionCreated(const ConnectionGroupPair &Id, const QString &displayName);
-        void OnConnectionDeleted(const ConnectionGroupPair &Id);
-        void OnConnectionLinkedWithGroup(const ConnectionGroupPair &id);
         ConnectionGroupPair currentSelection() const;
         void sanitizeStoredContexts();
 

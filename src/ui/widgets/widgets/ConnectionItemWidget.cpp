@@ -70,12 +70,7 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     connNameLabel->setFont(font);
     //
     OnGroupItemRenamed(id, "", originalItemName);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionCreated, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionModified, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionLinkedWithGroup, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionRemovedFromGroup, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    //
+    connect(ConnectionManager, &QvConfigHandler::MembershipChanged, this, &ConnectionItemWidget::RecalculateConnectionsCount);
     connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, &ConnectionItemWidget::OnGroupItemRenamed);
 }
 
@@ -202,10 +197,13 @@ void ConnectionItemWidget::on_doRenameBtn_clicked()
 {
     if (renameTxt->text().isEmpty())
         return;
-    if (connectionId == NullConnectionId)
-        ConnectionManager->RenameGroup(groupId, renameTxt->text());
-    else
-        ConnectionManager->RenameConnection(connectionId, renameTxt->text());
+    const auto error = connectionId == NullConnectionId ? ConnectionManager->RenameGroup(groupId, renameTxt->text())
+                                                         : ConnectionManager->RenameConnection(connectionId, renameTxt->text());
+    if (error)
+    {
+        QvMessageBoxWarn(this, tr("Rename"), *error);
+        return;
+    }
     stackedWidget->setCurrentIndex(0);
 }
 

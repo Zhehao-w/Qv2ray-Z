@@ -416,7 +416,8 @@ TEST_CASE("Connection handler rejects unsafe TLS pins before dispatch or connect
         REQUIRE(error->contains("GHSA-5wf9-h793-w73c"));
         REQUIRE(handler.CurrentConnection().isEmpty());
         REQUIRE_FALSE(handler.IsKernelRunning());
-        REQUIRE(handler.GetCurrentConnectionInboundInfo().isEmpty());
+        REQUIRE(handler.CurrentHttpProxyUrl().isEmpty());
+        REQUIRE(handler.CurrentSocksProxyUrl().isEmpty());
         REQUIRE(connected == 0);
         REQUIRE(disconnected == 0);
         REQUIRE_FALSE(QFile::exists(directory.filePath("generated/config.gen.json")));

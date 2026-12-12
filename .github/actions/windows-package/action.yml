@@ -32,6 +32,12 @@ runs:
             exit 1
         }
 
+    - name: Download and verify pinned Xray and Geo assets
+      shell: pwsh
+      run: |
+        & ./.github/scripts/install-pinned-xray-windows.ps1
+        & ./.github/scripts/install-pinned-geo-windows.ps1
+
     - name: Run configured regression tests
       shell: pwsh
       run: |
@@ -44,12 +50,6 @@ runs:
       run: |
         cmake --install build --config Release
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    - name: Download and verify pinned Xray and Geo assets
-      shell: pwsh
-      run: |
-        & ./.github/scripts/install-pinned-xray-windows.ps1
-        & ./.github/scripts/install-pinned-geo-windows.ps1
 
     - name: Verify the self-contained Windows package
       shell: pwsh

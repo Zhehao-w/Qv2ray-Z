@@ -25,6 +25,17 @@ namespace Qv2ray::core::handler
         explicit QvConfigHandler(QObject *parent = nullptr);
         ~QvConfigHandler();
 
+        struct NewConnection
+        {
+            CONFIGROOT root;
+            QString name;
+            GroupId group;
+            QString newGroupName;
+        };
+        QList<ConnectionGroupPair> CreateConnections(const QList<NewConnection> &entries);
+        bool TransferConnections(const QList<ConnectionId> &ids, const GroupId &source, const GroupId &target, bool move);
+        bool SaveGroupDetails(const GroupId &id, const GroupObject &draft);
+
       public slots:
         inline const QList<ConnectionId> GetConnections() const
         {
@@ -109,16 +120,12 @@ namespace Qv2ray::core::handler
         void ClearGroupUsage(const GroupId &id);
         void ClearConnectionUsage(const ConnectionGroupPair &id);
         //
-        const ConnectionGroupPair CreateConnection(const CONFIGROOT &root, const QString &displayName, const GroupId &groupId = DefaultGroupId,
-                                                   bool skipSaveConfig = false);
-        bool UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, bool skipRestart = false);
+        const ConnectionGroupPair CreateConnection(const CONFIGROOT &root, const QString &displayName, const GroupId &groupId = DefaultGroupId);
+        bool UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name = {});
         const std::optional<QString> RenameConnection(const ConnectionId &id, const QString &newName);
         //
         // Connection - Group binding
         bool RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid);
-        bool MoveConnectionFromToGroup(const ConnectionId &id, const GroupId &sourceGid, const GroupId &targetGid);
-        bool LinkConnectionWithGroup(const ConnectionId &id, const GroupId &newGroupId);
-        //
         // Get Conncetion Property
         const CONFIGROOT GetConnectionRoot(const ConnectionId &id) const;
         //
@@ -136,22 +143,12 @@ namespace Qv2ray::core::handler
         //
         // Subscriptions
         void UpdateSubscriptionAsync(const GroupId &id);
-        bool UpdateSubscription(const GroupId &id);
-        bool SetSubscriptionData(const GroupId &id, std::optional<bool> isSubscription = std::nullopt,
-                                 const std::optional<QString> &address = std::nullopt, std::optional<float> updateInterval = std::nullopt);
-        bool SetSubscriptionType(const GroupId &id, const QString &type);
-        bool SetSubscriptionIncludeKeywords(const GroupId &id, const QStringList &Keywords);
-        bool SetSubscriptionExcludeKeywords(const GroupId &id, const QStringList &Keywords);
-        bool SetSubscriptionIncludeRelation(const GroupId &id, SubscriptionFilterRelation relation);
-        bool SetSubscriptionExcludeRelation(const GroupId &id, SubscriptionFilterRelation relation);
-
-        // bool UpdateSubscriptionASync(const GroupId &id, bool useSystemProxy);
-        // const optional<QString> GetSubscriptionData(const GroupId &id) const;
 
       signals:
         void OnKernelLogAvailable(const ConnectionGroupPair &id, const QString &log);
         void OnStatsAvailable(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data);
         //
+        void MembershipChanged();
         void OnConnectionCreated(const ConnectionGroupPair &Id, const QString &displayName);
         void OnConnectionModified(const ConnectionId &id);
         void OnConnectionRenamed(const ConnectionId &Id, const QString &originalName, const QString &newName);
@@ -166,6 +163,7 @@ namespace Qv2ray::core::handler
         void OnGroupRenamed(const GroupId &id, const QString &oldName, const QString &newName);
         void OnGroupDeleted(const GroupId &id, const QList<ConnectionId> &connections);
         //
+        void SubscriptionFinished(const GroupId &id, bool applied);
         void OnSubscriptionAsyncUpdateFinished(const GroupId &id);
         void OnConnected(const ConnectionGroupPair &id);
         void OnDisconnected(const ConnectionGroupPair &id);
@@ -190,6 +188,8 @@ namespace Qv2ray::core::handler
         bool IsCurrentSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request) const;
         bool FinishSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request,
                                       const Qv2ray::common::network::NetworkRequestResult &result);
+        bool CommitSubscription(const GroupId &id, const SubscriptionRequest &request,
+                                const QList<std::pair<QString, CONFIGROOT>> &selectedConnections, bool incomplete);
         bool ApplySubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const QByteArray &data);
         bool CommitConnectionConfig(const QList<data_safety::PersistenceFileMutation> &additionalMutations = {});
         void RepairCurrentContextAfterMembershipRemoval(const ConnectionGroupPair &removed)

@@ -140,14 +140,39 @@ void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject
     removeStaticHostBtn->setEnabled(false);
 }
 
-QString DnsSettingsWidget::ValidationError() const
+QString DnsSettingsWidget::ValidationError()
 {
     if (!dns.clientIp.isEmpty() && !IsValidIPAddress(dns.clientIp))
+    {
+        dnsAdvancedToggle->setChecked(true);
+        dnsClientIPTxt->setFocus();
         return tr("Client IP in Advanced Settings must be a valid IPv4 or IPv6 address.");
+    }
     for (int row = 0; row < dns.servers.size(); ++row)
     {
         if (!IsDnsEndpoint(dns.servers[row].address))
+        {
+            serversTable->setCurrentCell(row, 0);
+            serverAddressTxt->setFocus();
             return tr("DNS server %1 needs a valid address or DNS URL.").arg(row + 1);
+        }
+    }
+    QSet<QString> seen;
+    for (int row = 0; row < staticResolvedDomainsTable->rowCount(); ++row)
+    {
+        auto domain = staticResolvedDomainsTable->item(row, 0);
+        auto target = staticResolvedDomainsTable->item(row, 1);
+        const auto key = domain ? domain->text().trimmed() : QString();
+        const bool duplicate = seen.contains(key);
+        const bool missing = !target || (target->text().trimmed().isEmpty() && !target->data(Qt::UserRole).isValid());
+        if (duplicate || key.isEmpty() || missing)
+        {
+            staticResolvedDomainsTable->setCurrentCell(row, missing ? 1 : 0);
+            staticResolvedDomainsTable->setFocus();
+            return duplicate ? tr("Static host %1 repeats an earlier domain.").arg(row + 1)
+                             : tr("Static host %1 needs a domain and a destination.").arg(row + 1);
+        }
+        seen.insert(key);
     }
     return {};
 }

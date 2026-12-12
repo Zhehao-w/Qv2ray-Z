@@ -28,17 +28,11 @@
 
 using Qv2ray::common::validation::IsIPv4Address;
 using Qv2ray::common::validation::IsIPv6Address;
-using Qv2ray::common::validation::IsValidDNSServer;
 using Qv2ray::common::validation::IsValidIPAddress;
 
 #define LOADINGCHECK                                                                                                                                 \
     if (!finishedLoading)                                                                                                                            \
         return;
-#define NEEDRESTART                                                                                                                                  \
-    LOADINGCHECK                                                                                                                                     \
-    if (finishedLoading)                                                                                                                             \
-        NeedRestart = true;
-
 #define SET_PROXY_UI_ENABLE(_enabled)                                                                                                                \
     qvProxyTypeCombo->setEnabled(_enabled);                                                                                                          \
     qvProxyAddressTxt->setEnabled(_enabled);                                                                                                         \
@@ -76,7 +70,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     configDirectoryPath->home(false);
 
     // Set auto start button state
-    SetAutoStartButtonsState(GetLaunchAtLoginStatus());
+    startWithLoginCB->setChecked(GetLaunchAtLoginStatus());
     //
     qvVersion->setText(tr("Version %1").arg(QString::fromUtf8(Qv2ray::base::build::Version()) + ":" + QString::number(Qv2ray::base::build::Number())));
     qvBuildInfo->setText(Qv2ray::base::build::Description());
@@ -107,61 +101,75 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     //
     //
     listenIPTxt->setText(CurrentConfig.inboundConfig.listenip);
+    const auto bindAuth = [this](auto &settings, QFormLayout *form, QCheckBox *toggle, QLineEdit *user, QLineEdit *password) {
+        toggle->setChecked(settings.useAuth);
+        user->setText(settings.account.user);
+        password->setText(settings.account.pass);
+        const auto update = [&settings, form, user, password](bool enabled) {
+            settings.useAuth = enabled;
+            form->setRowVisible(user, enabled);
+            form->setRowVisible(password, enabled);
+        };
+        update(settings.useAuth);
+        connect(toggle, &QCheckBox::toggled, this, update);
+        connect(user, &QLineEdit::textEdited, this, [&settings](const QString &value) { settings.account.user = value; });
+        connect(password, &QLineEdit::textEdited, this, [&settings](const QString &value) { settings.account.pass = value; });
+    };
+    const auto bindSniffing = [this](auto &settings, QCheckBox *toggle, QCheckBox *metadata, QLabel *label,
+                                     QCheckBox *http, QCheckBox *tls, QCheckBox *fake, QCheckBox *others) {
+        toggle->setChecked(settings.sniffing);
+        metadata->setChecked(settings.metadataOnly);
+        const auto update = [&settings, metadata, label, http, tls, fake, others](bool enabled) {
+            settings.sniffing = enabled;
+            label->setVisible(enabled);
+            for (auto field : { metadata, http, tls, fake, others })
+                field->setVisible(enabled);
+        };
+        update(settings.sniffing);
+        connect(toggle, &QCheckBox::toggled, this, update);
+        connect(metadata, &QCheckBox::toggled, this, [&settings](bool enabled) { settings.metadataOnly = enabled; });
+        const auto bindOverride = [this, &settings](QCheckBox *box, const QString &key) {
+            box->setChecked(settings.destOverride.contains(key));
+            connect(box, &QCheckBox::toggled, this, [&settings, key](bool enabled) {
+                if (!enabled)
+                    settings.destOverride.removeAll(key);
+                else if (!settings.destOverride.contains(key))
+                    settings.destOverride.append(key);
+            });
+        };
+        bindOverride(http, "http");
+        bindOverride(tls, "tls");
+        bindOverride(fake, "fakedns");
+        bindOverride(others, "fakedns+others");
+    };
+
     //
     {
-        const auto &httpSettings = CurrentConfig.inboundConfig.httpSettings;
+        auto &httpSettings = CurrentConfig.inboundConfig.httpSettings;
         const auto has_http = CurrentConfig.inboundConfig.useHTTP;
         httpGroupBox->setChecked(has_http);
         httpPortLE->setValue(httpSettings.port);
-        httpAuthCB->setChecked(httpSettings.useAuth);
-        //
-        httpAuthUsernameTxt->setEnabled(has_http && httpSettings.useAuth);
-        httpAuthPasswordTxt->setEnabled(has_http && httpSettings.useAuth);
-        httpAuthUsernameTxt->setText(httpSettings.account.user);
-        httpAuthPasswordTxt->setText(httpSettings.account.pass);
-        //
-        httpSniffingCB->setChecked(httpSettings.sniffing);
-        httpSniffingMetadataOnly->setEnabled(has_http && httpSettings.sniffing);
-        httpOverrideHTTPCB->setEnabled(has_http && httpSettings.sniffing);
-        httpOverrideTLSCB->setEnabled(has_http && httpSettings.sniffing);
-        httpOverrideFakeDNSCB->setEnabled(has_http && httpSettings.sniffing);
-        httpOverrideFakeDNSOthersCB->setEnabled(has_http && httpSettings.sniffing);
-        httpOverrideHTTPCB->setChecked(httpSettings.destOverride.contains("http"));
-        httpOverrideTLSCB->setChecked(httpSettings.destOverride.contains("tls"));
-        httpOverrideFakeDNSCB->setChecked(httpSettings.destOverride.contains("fakedns"));
-        httpOverrideFakeDNSOthersCB->setChecked(httpSettings.destOverride.contains("fakedns+others"));
-        httpSniffingMetadataOnly->setChecked(httpSettings.metadataOnly);
+        bindAuth(httpSettings, formLayout_2, httpAuthCB, httpAuthUsernameTxt, httpAuthPasswordTxt);
+        bindSniffing(httpSettings, httpSniffingCB, httpSniffingMetadataOnly, label_92,
+                     httpOverrideHTTPCB, httpOverrideTLSCB, httpOverrideFakeDNSCB, httpOverrideFakeDNSOthersCB);
     }
     {
-        const auto &socksSettings = CurrentConfig.inboundConfig.socksSettings;
+        auto &socksSettings = CurrentConfig.inboundConfig.socksSettings;
         const auto has_socks = CurrentConfig.inboundConfig.useSocks;
         socksGroupBox->setChecked(has_socks);
         socksPortLE->setValue(socksSettings.port);
         //
-        socksAuthCB->setChecked(socksSettings.useAuth);
-        socksAuthUsernameTxt->setEnabled(has_socks && socksSettings.useAuth);
-        socksAuthPasswordTxt->setEnabled(has_socks && socksSettings.useAuth);
-        socksAuthUsernameTxt->setText(socksSettings.account.user);
-        socksAuthPasswordTxt->setText(socksSettings.account.pass);
+        bindAuth(socksSettings, formLayout_7, socksAuthCB, socksAuthUsernameTxt, socksAuthPasswordTxt);
         // Socks UDP Options
         socksUDPCB->setChecked(socksSettings.enableUDP);
-        socksUDPIP->setEnabled(has_socks && socksSettings.enableUDP);
+        socksUDPIP->setEnabled(socksSettings.enableUDP);
         socksUDPIP->setText(socksSettings.localIP);
         //
-        socksSniffingCB->setChecked(socksSettings.sniffing);
-        socksSniffingMetadataOnly->setEnabled(has_socks && socksSettings.sniffing);
-        socksOverrideHTTPCB->setEnabled(has_socks && socksSettings.sniffing);
-        socksOverrideTLSCB->setEnabled(has_socks && socksSettings.sniffing);
-        socksOverrideFakeDNSCB->setEnabled(has_socks && socksSettings.sniffing);
-        socksOverrideFakeDNSOthersCB->setEnabled(has_socks && socksSettings.sniffing);
-        socksOverrideHTTPCB->setChecked(socksSettings.destOverride.contains("http"));
-        socksOverrideTLSCB->setChecked(socksSettings.destOverride.contains("tls"));
-        socksOverrideFakeDNSCB->setChecked(socksSettings.destOverride.contains("fakedns"));
-        socksOverrideFakeDNSOthersCB->setChecked(socksSettings.destOverride.contains("fakedns+others"));
-        socksSniffingMetadataOnly->setChecked(socksSettings.metadataOnly);
+        bindSniffing(socksSettings, socksSniffingCB, socksSniffingMetadataOnly, label_91,
+                     socksOverrideHTTPCB, socksOverrideTLSCB, socksOverrideFakeDNSCB, socksOverrideFakeDNSOthersCB);
     }
     {
-        const auto &tProxySettings = CurrentConfig.inboundConfig.tProxySettings;
+        auto &tProxySettings = CurrentConfig.inboundConfig.tProxySettings;
         const auto has_tproxy = CurrentConfig.inboundConfig.useTPROXY;
         tproxyGroupBox->setChecked(has_tproxy);
         tproxyListenAddr->setText(tProxySettings.tProxyIP);
@@ -170,17 +178,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         tproxyEnableTCP->setChecked(tProxySettings.hasTCP);
         tproxyEnableUDP->setChecked(tProxySettings.hasUDP);
         //
-        tproxySniffingCB->setChecked(tProxySettings.sniffing);
-        tproxySniffingMetadataOnlyCB->setEnabled(has_tproxy && tProxySettings.sniffing);
-        tproxyOverrideHTTPCB->setEnabled(has_tproxy && tProxySettings.sniffing);
-        tproxyOverrideTLSCB->setEnabled(has_tproxy && tProxySettings.sniffing);
-        tproxyOverrideFakeDNSCB->setEnabled(has_tproxy && tProxySettings.sniffing);
-        tproxyOverrideFakeDNSOthersCB->setEnabled(has_tproxy && tProxySettings.sniffing);
-        tproxyOverrideHTTPCB->setChecked(tProxySettings.destOverride.contains("http"));
-        tproxyOverrideTLSCB->setChecked(tProxySettings.destOverride.contains("tls"));
-        tproxyOverrideFakeDNSCB->setChecked(tProxySettings.destOverride.contains("fakedns"));
-        tproxyOverrideFakeDNSOthersCB->setChecked(tProxySettings.destOverride.contains("fakedns+others"));
-        tproxySniffingMetadataOnlyCB->setChecked(tProxySettings.metadataOnly);
+        bindSniffing(tProxySettings, tproxySniffingCB, tproxySniffingMetadataOnlyCB, label_93,
+                     tproxyOverrideHTTPCB, tproxyOverrideTLSCB, tproxyOverrideFakeDNSCB, tproxyOverrideFakeDNSOthersCB);
 
         tproxyMode->setCurrentText(tProxySettings.mode);
     }
@@ -204,6 +203,14 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         //
     }
     // Connection Settings
+    const auto apiFields = [this](bool enabled) {
+        const bool active = enabled && !QvCoreApplication->StartupArguments.noAPI;
+        statsPortBox->setEnabled(active);
+        V2RayOutboundStatsCB->setEnabled(active);
+        hasDirectStatisticsCB->setEnabled(active && V2RayOutboundStatsCB->isChecked());
+    };
+    apiFields(enableAPI->isChecked());
+    connect(enableAPI, &QCheckBox::toggled, this, apiFields);
     SetupRoutingMode();
     SetupGeoRulesUpdate();
     //
@@ -296,10 +303,47 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     //
     setSysProxyCB->setChecked(CurrentConfig.inboundConfig.systemProxySettings.setSystemProxy);
     //
+    const auto showForwardProxy = [this](bool enabled) {
+        label_65->setText(enabled ? tr("Applies to simple connections.") : tr("Enable to route the proxy connection through another server."));
+        for (int row = 1; row < formLayout_8->rowCount(); ++row)
+            formLayout_8->setRowVisible(row, enabled);
+    };
+    label_65->setWordWrap(true);
+    showForwardProxy(fpGroupBox->isChecked());
+    connect(fpGroupBox, &QGroupBox::toggled, this, showForwardProxy);
+    const auto showTProxy = [this](bool enabled) {
+        for (auto child : tproxyGroupBox->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            child->setVisible(enabled);
+        const bool sniff = enabled && tproxySniffingCB->isChecked();
+        label_93->setVisible(sniff);
+        for (auto box : { tproxySniffingMetadataOnlyCB, tproxyOverrideHTTPCB, tproxyOverrideTLSCB, tproxyOverrideFakeDNSCB, tproxyOverrideFakeDNSOthersCB })
+            box->setVisible(sniff);
+    };
+    showTProxy(tproxyGroupBox->isChecked());
+    connect(tproxyGroupBox, &QGroupBox::toggled, this, showTProxy);
+    // Keep checkboxes with a separate form label named for assistive technology.
+    for (auto form : { formLayout_5, formLayout_7, formLayout_2, formLayout_8, formLayout_9, formLayout_10, formLayout_12 })
+    {
+        for (int row = 0; row < form->rowCount(); ++row)
+        {
+            const auto field = form->itemAt(row, QFormLayout::FieldRole);
+            auto box = field ? qobject_cast<QCheckBox *>(field->widget()) : nullptr;
+            if (box && box->text().isEmpty())
+                if (auto label = qobject_cast<QLabel *>(form->labelForField(box)))
+                    label->setBuddy(box);
+        }
+    }
+    const auto advanced = [this](bool expanded) {
+        advancedBehaviorToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        for (int row = 1; row < formLayout_5->rowCount(); ++row)
+            formLayout_5->setRowVisible(row, expanded);
+    };
+    connect(advancedBehaviorToggle, &QToolButton::toggled, this, advanced);
+    advancedBehaviorToggle->setChecked(setTestLatencyCB->isChecked() || setTestLatencyOnConnectedCB->isChecked() || disableSystemRootCB->isChecked());
+    advanced(advancedBehaviorToggle->isChecked());
     finishedLoading = true;
 }
 
-PreferencesWindow::~PreferencesWindow(){};
 
 void PreferencesWindow::SetupRoutingMode()
 {
@@ -314,16 +358,7 @@ void PreferencesWindow::SetupRoutingMode()
     routingModeCombo->addItem(tr("Direct"), QvConfig_Connection::Direct);
     routingModeCombo->addItem(tr("Custom"), QvConfig_Connection::Custom);
 
-    // The persisted flags remain authoritative for legacy profiles and tray changes.
-    auto effectiveMode = QvConfig_Connection::Custom;
-    if (connection.routingMode != QvConfig_Connection::Custom)
-    {
-        if (!connection.enableProxy)
-            effectiveMode = QvConfig_Connection::Direct;
-        else if (connection.bypassLAN)
-            effectiveMode = connection.bypassCN ? QvConfig_Connection::BypassMainlandChina : QvConfig_Connection::GlobalProxy;
-    }
-    routingModeCombo->setCurrentIndex(routingModeCombo->findData(effectiveMode));
+    routingModeCombo->setCurrentIndex(routingModeCombo->findData(connection.EffectiveMode()));
 
     const auto addRule = [this](const QString &match, const QString &action) {
         auto *result = new QLabel(action, effectiveRoutingCard);
@@ -347,13 +382,16 @@ void PreferencesWindow::SetupRoutingMode()
         const bool custom = mode == QvConfig_Connection::Custom;
         const bool direct = mode == QvConfig_Connection::Direct;
         const bool bypassChina = mode == QvConfig_Connection::BypassMainlandChina;
-        connection.routingMode = mode;
+        connection.SetPreset(static_cast<QvConfig_Connection::RoutingMode>(mode));
         proxyDefaultCb->setVisible(custom);
         bypassPrivateCb->setVisible(custom);
         bypassCNCb->setVisible(custom);
-        connection.enableProxy = custom ? !proxyDefaultCb->isChecked() : !direct;
-        connection.bypassCN = custom ? bypassCNCb->isChecked() : bypassChina;
-        connection.bypassLAN = !custom || bypassPrivateCb->isChecked();
+        if (custom)
+        {
+            connection.enableProxy = !proxyDefaultCb->isChecked();
+            connection.bypassCN = bypassCNCb->isChecked();
+            connection.bypassLAN = bypassPrivateCb->isChecked();
+        }
         routingRulesLayout->setRowVisible(privateRule, !custom && !direct);
         routingRulesLayout->setRowVisible(customRules, !custom && !direct);
         routingRulesLayout->setRowVisible(mainlandRule, bypassChina);
@@ -383,10 +421,18 @@ void PreferencesWindow::SetupGeoRulesUpdate()
         geoVersionUnknown->setVisible(!known);
     };
     showVersions(GeoRulesUpdater::InstalledVersions(assetPaths().assets));
+    updateGeoRules->setToolTip(tr("Update Geo rules in %1").arg(QDir::toNativeSeparators(assetPaths().assets)));
     geoRulesStatus->hide();
 
     connect(updateGeoRules, &QPushButton::clicked, this, [this, assetPaths, showVersions] {
         auto paths = assetPaths();
+        const auto draft = V2RayKernelInstance::EffectiveKernelPaths(CurrentConfig.kernelConfig.KernelPath(), CurrentConfig.kernelConfig.AssetsPath());
+        if (draft.assets != paths.assets || draft.executable != paths.executable)
+        {
+            geoRulesStatus->setText(tr("Save your Xray paths before updating Geo rules."));
+            geoRulesStatus->show();
+            return;
+        }
         const auto target = QDir(paths.assets).canonicalPath();
         if (!paths.assets.isEmpty() && !target.isEmpty() &&
             target != QDir(QCoreApplication::applicationDirPath()).canonicalPath() && target != QDir(QV2RAY_DEFAULT_VASSETS_PATH).canonicalPath())
@@ -452,41 +498,40 @@ void PreferencesWindow::on_buttonBox_accepted()
     // Note:
     // A signal-slot connection from buttonbox_accpted to QDialog::accepted()
     // has been removed. To prevent closing this Dialog.
-    QSet<int> ports;
-    auto size = 0;
-
-    if (CurrentConfig.inboundConfig.useHTTP)
+    QMap<int, QSpinBox *> ports;
+    const auto checkPort = [&](bool enabled, QSpinBox *field) {
+        if (!enabled)
+            return true;
+        if (auto other = ports.value(field->value()))
+        {
+            tabWidget->setCurrentWidget(field == statsPortBox ? kernelSettingsPage : inboundSettingsPage);
+            RED(other);
+            RED(field);
+            field->setFocus();
+            QvMessageBoxWarn(this, tr("Port in use"), tr("Port %1 is assigned twice. Choose another port.").arg(field->value()));
+            return false;
+        }
+        ports.insert(field->value(), field);
+        return true;
+    };
+    const auto &in = CurrentConfig.inboundConfig;
+    for (auto port : { httpPortLE, socksPortLE, tProxyPort, statsPortBox })
     {
-        size++;
-        ports << CurrentConfig.inboundConfig.httpSettings.port;
+        BLACK(port);
     }
-
-    if (CurrentConfig.inboundConfig.useSocks)
-    {
-        size++;
-        ports << CurrentConfig.inboundConfig.socksSettings.port;
-    }
-
-    if (CurrentConfig.inboundConfig.useTPROXY)
-    {
-        size++;
-        ports << CurrentConfig.inboundConfig.tProxySettings.port;
-    }
-
-    if (!QvCoreApplication->StartupArguments.noAPI)
-    {
-        size++;
-        ports << CurrentConfig.kernelConfig.statsPort;
-    }
-
-    if (ports.size() != size)
-    {
-        // Duplicates detected.
-        QvMessageBoxWarn(this, tr("Preferences"), tr("Duplicated port numbers detected, please check the port number settings."));
-    }
-    else if (!IsValidIPAddress(CurrentConfig.inboundConfig.listenip))
+    if (!checkPort(in.useHTTP, httpPortLE) || !checkPort(in.useSocks, socksPortLE) ||
+        !checkPort(in.useTPROXY, tProxyPort) ||
+        !checkPort(CurrentConfig.kernelConfig.enableAPI && !QvCoreApplication->StartupArguments.noAPI, statsPortBox))
+        return;
+    if (!IsValidIPAddress(CurrentConfig.inboundConfig.listenip))
     {
         QvMessageBoxWarn(this, tr("Preferences"), tr("Invalid inbound listening address."));
+    }
+    else if (in.useSocks && in.socksSettings.enableUDP && !in.socksSettings.localIP.isEmpty() && !IsValidIPAddress(in.socksSettings.localIP))
+    {
+        tabWidget->setCurrentWidget(inboundSettingsPage);
+        socksUDPIP->setFocus();
+        QvMessageBoxWarn(this, tr("SOCKS"), tr("Enter an IPv4 or IPv6 address for UDP."));
     }
     else if (const auto err = checkTProxySettings(); err.has_value())
     {
@@ -500,24 +545,16 @@ void PreferencesWindow::on_buttonBox_accepted()
     else
     {
         CurrentConfig.defaultRouteConfig.routeConfig = routeSettingsWidget->GetRouteConfig();
-        if (!(CurrentConfig.defaultRouteConfig.routeConfig == GlobalConfig.defaultRouteConfig.routeConfig))
-        {
-            NEEDRESTART
-        }
-        const auto &[dns, fakedns] = dnsSettingsWidget->GetDNSObject();
+        const auto [dns, fakedns] = dnsSettingsWidget->GetDNSObject();
         CurrentConfig.defaultRouteConfig.dnsConfig = dns;
         CurrentConfig.defaultRouteConfig.fakeDNSConfig = fakedns;
-        if (dns != GlobalConfig.defaultRouteConfig.dnsConfig || !(fakedns == GlobalConfig.defaultRouteConfig.fakeDNSConfig))
-        {
-            NEEDRESTART
-        }
-        //
-        //
-        const auto &previousRouting = GlobalConfig.defaultRouteConfig.connectionConfig;
-        const auto &nextRouting = CurrentConfig.defaultRouteConfig.connectionConfig;
-        const bool routingChanged = previousRouting.enableProxy != nextRouting.enableProxy ||
-                                    previousRouting.bypassCN != nextRouting.bypassCN ||
-                                    previousRouting.bypassLAN != nextRouting.bypassLAN;
+        const bool reconnect = CurrentConfig.logLevel != GlobalConfig.logLevel ||
+            CurrentConfig.kernelConfig.toJson() != GlobalConfig.kernelConfig.toJson() ||
+            CurrentConfig.inboundConfig.toJson() != GlobalConfig.inboundConfig.toJson() ||
+            CurrentConfig.outboundConfig.toJson() != GlobalConfig.outboundConfig.toJson() ||
+            CurrentConfig.defaultRouteConfig.toJson() != GlobalConfig.defaultRouteConfig.toJson() ||
+            CurrentConfig.uiConfig.graphConfig.toJson() != GlobalConfig.uiConfig.graphConfig.toJson() ||
+            CurrentConfig.advancedConfig.disableSystemRoot != GlobalConfig.advancedConfig.disableSystemRoot;
         if (!SaveGlobalSettings(CurrentConfig))
         {
             QvMessageBoxWarn(this, tr("Preferences"), tr("Could not save preferences. Check that the configuration directory is writable."));
@@ -525,7 +562,14 @@ void PreferencesWindow::on_buttonBox_accepted()
         }
         GlobalConfig.loadJson(CurrentConfig.toJson());
         emit UIMessageBus.colorSchemeChanged();
-        if ((NeedRestart || routingChanged) && !ConnectionManager->CurrentConnection().isEmpty())
+        const bool launch = startWithLoginCB->isChecked();
+        if (launch != GetLaunchAtLoginStatus())
+        {
+            SetLaunchAtLoginStatus(launch);
+            if (launch != GetLaunchAtLoginStatus())
+                QvMessageBoxWarn(this, tr("Launch at Login"), tr("Preferences were saved, but the login setting could not be changed."));
+        }
+        if (reconnect && !ConnectionManager->CurrentConnection().isEmpty())
         {
             const auto message = tr("You may need to reconnect to apply the settings now.") + NEWLINE +              //
                                  tr("Otherwise they will be applied next time you connect to a server.") + NEWLINE + //
@@ -542,42 +586,24 @@ void PreferencesWindow::on_buttonBox_accepted()
     }
 }
 
-void PreferencesWindow::on_httpAuthCB_stateChanged(int checked)
-{
-    NEEDRESTART
-    bool enabled = checked == Qt::Checked;
-    httpAuthUsernameTxt->setEnabled(enabled);
-    httpAuthPasswordTxt->setEnabled(enabled);
-    CurrentConfig.inboundConfig.httpSettings.useAuth = enabled;
-}
-
-void PreferencesWindow::on_socksAuthCB_stateChanged(int checked)
-{
-    NEEDRESTART
-    bool enabled = checked == Qt::Checked;
-    socksAuthUsernameTxt->setEnabled(enabled);
-    socksAuthPasswordTxt->setEnabled(enabled);
-    CurrentConfig.inboundConfig.socksSettings.useAuth = enabled;
-}
-
 void PreferencesWindow::on_logLevelComboBox_currentIndexChanged(int index)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.logLevel = index;
 }
 
 void PreferencesWindow::on_vCoreAssetsPathTxt_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.kernelConfig.AssetsPath(arg1);
 }
 
 void PreferencesWindow::on_listenIPTxt_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.listenip = arg1;
 
-    if (arg1 == "" || IsValidIPAddress(arg1))
+    if (IsValidIPAddress(arg1))
     {
         BLACK(listenIPTxt);
     }
@@ -586,32 +612,6 @@ void PreferencesWindow::on_listenIPTxt_textEdited(const QString &arg1)
         RED(listenIPTxt);
     }
 
-    // pacAccessPathTxt->setText("http://" + arg1 + ":" +
-    // QSTRN(pacPortSB->value()) + "/pac");
-}
-
-void PreferencesWindow::on_httpAuthUsernameTxt_textEdited(const QString &arg1)
-{
-    NEEDRESTART
-    CurrentConfig.inboundConfig.httpSettings.account.user = arg1;
-}
-
-void PreferencesWindow::on_httpAuthPasswordTxt_textEdited(const QString &arg1)
-{
-    NEEDRESTART
-    CurrentConfig.inboundConfig.httpSettings.account.pass = arg1;
-}
-
-void PreferencesWindow::on_socksAuthUsernameTxt_textEdited(const QString &arg1)
-{
-    NEEDRESTART
-    CurrentConfig.inboundConfig.socksSettings.account.user = arg1;
-}
-
-void PreferencesWindow::on_socksAuthPasswordTxt_textEdited(const QString &arg1)
-{
-    NEEDRESTART
-    CurrentConfig.inboundConfig.socksSettings.account.pass = arg1;
 }
 
 void PreferencesWindow::on_latencyRealPingTestURLTxt_textEdited(const QString &arg1)
@@ -621,8 +621,8 @@ void PreferencesWindow::on_latencyRealPingTestURLTxt_textEdited(const QString &a
 
 void PreferencesWindow::on_selectVAssetBtn_clicked()
 {
-    NEEDRESTART
-    QString dir = QFileDialog::getExistingDirectory(this, tr("Open V2Ray assets folder"), QDir::currentPath());
+    LOADINGCHECK
+    QString dir = QFileDialog::getExistingDirectory(this, tr("Open Xray assets folder"), QDir::currentPath());
 
     if (!dir.isEmpty())
     {
@@ -633,7 +633,7 @@ void PreferencesWindow::on_selectVAssetBtn_clicked()
 
 void PreferencesWindow::on_selectVCoreBtn_clicked()
 {
-    QString core = QFileDialog::getOpenFileName(this, tr("Open V2Ray core file"), QDir::currentPath());
+    QString core = QFileDialog::getOpenFileName(this, tr("Open Xray core file"), QDir::currentPath());
 
     if (!core.isEmpty())
     {
@@ -644,7 +644,7 @@ void PreferencesWindow::on_selectVCoreBtn_clicked()
 
 void PreferencesWindow::on_vCorePathTxt_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.kernelConfig.KernelPath(arg1);
 }
 
@@ -655,7 +655,7 @@ void PreferencesWindow::on_aboutQt_clicked()
 
 void PreferencesWindow::on_bypassBTCb_stateChanged(int arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     if (arg1 == Qt::Checked)
     {
         QvMessageBoxInfo(this, tr("Note"),
@@ -667,35 +667,35 @@ void PreferencesWindow::on_bypassBTCb_stateChanged(int arg1)
 
 void PreferencesWindow::on_statsPortBox_valueChanged(int arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.kernelConfig.statsPort = arg1;
 }
 
 void PreferencesWindow::on_socksPortLE_valueChanged(int arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.socksSettings.port = arg1;
 }
 
 void PreferencesWindow::on_httpPortLE_valueChanged(int arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.httpSettings.port = arg1;
 }
 
 void PreferencesWindow::on_socksUDPCB_stateChanged(int arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.socksSettings.enableUDP = arg1 == Qt::Checked;
     socksUDPIP->setEnabled(arg1 == Qt::Checked);
 }
 
 void PreferencesWindow::on_socksUDPIP_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.socksSettings.localIP = arg1;
 
-    if (IsValidIPAddress(arg1))
+    if (arg1.isEmpty() || IsValidIPAddress(arg1))
     {
         BLACK(socksUDPIP);
     }
@@ -720,7 +720,6 @@ void PreferencesWindow::on_glyphTrayCB_stateChanged(int arg1)
 void PreferencesWindow::on_setSysProxyCB_stateChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.systemProxySettings.setSystemProxy = arg1 == Qt::Checked;
 }
 
@@ -758,24 +757,6 @@ void PreferencesWindow::on_autoStartConnCombo_currentIndexChanged(int arg1)
     }
 }
 
-void PreferencesWindow::on_startWithLoginCB_stateChanged(int arg1)
-{
-    bool isEnabled = arg1 == Qt::Checked;
-    SetLaunchAtLoginStatus(isEnabled);
-
-    if (GetLaunchAtLoginStatus() != isEnabled)
-    {
-        QvMessageBoxWarn(this, tr("Start with boot"), tr("Failed to set auto start option."));
-    }
-
-    SetAutoStartButtonsState(GetLaunchAtLoginStatus());
-}
-
-void PreferencesWindow::SetAutoStartButtonsState(bool isAutoStart)
-{
-    startWithLoginCB->setChecked(isAutoStart);
-}
-
 void PreferencesWindow::on_fpTypeCombo_currentIndexChanged(int arg1)
 {
     LOADINGCHECK
@@ -787,14 +768,6 @@ void PreferencesWindow::on_fpAddressTx_textEdited(const QString &arg1)
     LOADINGCHECK
     CurrentConfig.defaultRouteConfig.forwardProxyConfig.serverAddress = arg1;
 
-    if (IsValidIPAddress(arg1))
-    {
-        BLACK(fpAddressTx);
-    }
-    else
-    {
-        RED(fpAddressTx);
-    }
 }
 
 void PreferencesWindow::on_fpUseAuthCB_stateChanged(int arg1)
@@ -825,86 +798,52 @@ void PreferencesWindow::on_fpPortSB_valueChanged(int arg1)
 
 void PreferencesWindow::on_checkVCoreSettings_clicked()
 {
-    auto vcorePath = vCorePathTxt->text();
-    auto vAssetsPath = vCoreAssetsPathTxt->text();
+    const auto vcorePath = vCorePathTxt->text();
+    const auto vAssetsPath = vCoreAssetsPathTxt->text();
 
-#if QV2RAY_FEATURE(kernel_check_filename)
-    // prevent some bullshit situations.
-    if (const auto vCorePathSmallCased = vcorePath.toLower(); vCorePathSmallCased.endsWith("qv2ray") || vCorePathSmallCased.endsWith("qv2ray.exe"))
+    if (QV2RAY_FEATURE(kernel_check_filename) && QFileInfo(vcorePath) == QFileInfo(QCoreApplication::applicationFilePath()))
     {
-        const auto content = tr("You may be about to set V2Ray core incorrectly to Qv2ray itself, which is absolutely not correct.\r\n"
-                                "This won't trigger a fork bomb, however, since Qv2ray works in singleton mode.\r\n"
-                                "If your V2Ray core filename happened to be 'qv2ray'-something, you are totally free to ignore this warning.");
-        QvMessageBoxWarn(this, tr("Watch Out!"), content);
+        QvMessageBoxWarn(this, tr("Check Xray Core"), tr("Select the Xray executable instead of Qv2ray-Z."));
+        return;
     }
-#endif
-
-    if (const auto &&[result, msg] = V2RayKernelInstance::ValidateKernel(vcorePath, vAssetsPath); !result)
-    {
-        QvMessageBoxWarn(this, tr("V2Ray Core Settings"), *msg);
-    }
-#if QV2RAY_FEATURE(kernel_check_output)
-    else if (!msg->toLower().contains("v2ray") && !msg->toLower().contains("xray"))
-    {
-        const auto content = tr("This does not seem like an output from V2Ray Core.") + NEWLINE +                         //
-                             tr("If you are looking for plugins settings, you should go to plugin settings.") + NEWLINE + //
-                             tr("Output:") + NEWLINE +                                                                    //
-                             NEWLINE + *msg;
-        QvMessageBoxWarn(this, tr("'V2Ray Core' Settings"), content);
-    }
-#endif
+    const auto &routing = CurrentConfig.defaultRouteConfig.connectionConfig;
+    const auto [ready, message] = V2RayKernelInstance::ValidateKernel(vcorePath, vAssetsPath, routing.bypassLAN || (routing.enableProxy && routing.bypassCN));
+    if (!ready)
+        QvMessageBoxWarn(this, tr("Check Xray Core"), *message);
+    else if (QV2RAY_FEATURE(kernel_check_output) && !message->contains("xray", Qt::CaseInsensitive) && !message->contains("v2ray", Qt::CaseInsensitive))
+        QvMessageBoxWarn(this, tr("Check Xray Core"), tr("Unexpected version output: %1").arg(*message));
     else
-    {
-        const auto content = tr("V2Ray path configuration check passed.") + NEWLINE + NEWLINE + tr("Current version of V2Ray is: ") + NEWLINE + *msg;
-        QvMessageBoxInfo(this, tr("V2Ray Core Settings"), content);
-    }
+        QvMessageBoxInfo(this, tr("Xray Core"), tr("Ready · %1\nRequired Geo files are available.").arg(*message));
 }
 
 void PreferencesWindow::on_httpGroupBox_clicked(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.useHTTP = checked;
-    httpAuthUsernameTxt->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.useAuth);
-    httpAuthPasswordTxt->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.useAuth);
-    httpOverrideHTTPCB->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.sniffing);
-    httpOverrideTLSCB->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.sniffing);
-    httpOverrideFakeDNSCB->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.sniffing);
-    httpOverrideFakeDNSOthersCB->setEnabled(checked && CurrentConfig.inboundConfig.httpSettings.sniffing);
 }
 
 void PreferencesWindow::on_socksGroupBox_clicked(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.useSocks = checked;
     socksUDPIP->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.enableUDP);
-    socksAuthUsernameTxt->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.useAuth);
-    socksAuthPasswordTxt->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.useAuth);
-    socksOverrideHTTPCB->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.sniffing);
-    socksOverrideTLSCB->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.sniffing);
-    socksOverrideFakeDNSCB->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.sniffing);
-    socksOverrideFakeDNSOthersCB->setEnabled(checked && CurrentConfig.inboundConfig.socksSettings.sniffing);
 }
 
 void PreferencesWindow::on_fpGroupBox_clicked(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.defaultRouteConfig.forwardProxyConfig.enableForwardProxy = checked;
 }
 
 void PreferencesWindow::on_maxLogLinesSB_valueChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.uiConfig.maximumLogLines = arg1;
 }
 
 void PreferencesWindow::on_enableAPI_stateChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.kernelConfig.enableAPI = arg1 == Qt::Checked;
 }
 
@@ -931,7 +870,7 @@ void PreferencesWindow::on_setTestLatencyCB_toggled(bool enabled)
     LOADINGCHECK
     if (enabled)
     {
-        QvMessageBoxWarn(this, tr("Dangerous Operation"), tr("This will (probably) make it easy to fingerprint your connection."));
+        QvMessageBoxWarn(this, tr("Latency testing"), tr("Repeated latency checks can make your traffic easier to identify."));
     }
     CurrentConfig.advancedConfig.testLatencyPeriodically = enabled;
 }
@@ -941,7 +880,7 @@ void PreferencesWindow::on_setTestLatencyOnConnectedCB_toggled(bool enabled)
     LOADINGCHECK
     if (enabled)
     {
-        QvMessageBoxWarn(this, tr("Dangerous Operation"), tr("This will (probably) make it easy to fingerprint your connection."));
+        QvMessageBoxWarn(this, tr("Latency testing"), tr("Repeated latency checks can make your traffic easier to identify."));
     }
     CurrentConfig.advancedConfig.testLatencyOnConnected = enabled;
 }
@@ -955,74 +894,36 @@ void PreferencesWindow::on_quietModeCB_stateChanged(int arg1)
 void PreferencesWindow::on_tproxyGroupBox_toggled(bool arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.useTPROXY = arg1;
-    tproxyOverrideHTTPCB->setEnabled(arg1 && CurrentConfig.inboundConfig.tProxySettings.sniffing);
-    tproxyOverrideTLSCB->setEnabled(arg1 && CurrentConfig.inboundConfig.tProxySettings.sniffing);
-    tproxyOverrideFakeDNSCB->setEnabled(arg1 && CurrentConfig.inboundConfig.tProxySettings.sniffing);
-    tproxyOverrideFakeDNSOthersCB->setEnabled(arg1 && CurrentConfig.inboundConfig.tProxySettings.sniffing);
 }
 
 void PreferencesWindow::on_tProxyPort_valueChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.tProxySettings.port = arg1;
 }
 
 void PreferencesWindow::on_tproxyEnableTCP_toggled(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.tProxySettings.hasTCP = checked;
 }
 
 void PreferencesWindow::on_tproxyEnableUDP_toggled(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.inboundConfig.tProxySettings.hasUDP = checked;
-}
-
-void PreferencesWindow::on_tproxySniffingCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.tProxySettings.sniffing = arg1 == Qt::Checked;
-    tproxySniffingMetadataOnlyCB->setEnabled(arg1 == Qt::Checked);
-    tproxyOverrideHTTPCB->setEnabled(arg1 == Qt::Checked);
-    tproxyOverrideTLSCB->setEnabled(arg1 == Qt::Checked);
-    tproxyOverrideFakeDNSCB->setEnabled(arg1 == Qt::Checked);
-    tproxyOverrideFakeDNSOthersCB->setEnabled(arg1 == Qt::Checked);
-}
-
-void PreferencesWindow::on_tproxyOverrideHTTPCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.removeAll("http");
-    else if (!CurrentConfig.inboundConfig.tProxySettings.destOverride.contains("http"))
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.append("http");
-}
-
-void PreferencesWindow::on_tproxyOverrideTLSCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.removeAll("tls");
-    else if (!CurrentConfig.inboundConfig.tProxySettings.destOverride.contains("tls"))
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.append("tls");
 }
 
 void PreferencesWindow::on_tproxyMode_currentTextChanged(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.tProxySettings.mode = arg1;
 }
 
 void PreferencesWindow::on_tproxyListenAddr_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.tProxySettings.tProxyIP = arg1;
     if (arg1 == "" || IsIPv4Address(arg1))
         BLACK(tproxyListenAddr);
@@ -1032,7 +933,7 @@ void PreferencesWindow::on_tproxyListenAddr_textEdited(const QString &arg1)
 
 void PreferencesWindow::on_tproxyListenV6Addr_textEdited(const QString &arg1)
 {
-    NEEDRESTART
+    LOADINGCHECK
     CurrentConfig.inboundConfig.tProxySettings.tProxyV6IP = arg1;
     if (arg1 == "" || IsIPv6Address(arg1))
         BLACK(tproxyListenV6Addr);
@@ -1049,14 +950,12 @@ void PreferencesWindow::on_jumpListCountSB_valueChanged(int arg1)
 void PreferencesWindow::on_outboundMark_valueChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.outboundConfig.mark = arg1;
 }
 
 void PreferencesWindow::on_dnsIntercept_toggled(bool checked)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.defaultRouteConfig.connectionConfig.dnsIntercept = checked;
 }
 
@@ -1090,7 +989,6 @@ void PreferencesWindow::on_qvProxyNoProxy_clicked()
 void PreferencesWindow::on_dnsFreedomCb_stateChanged(int arg1)
 {
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.defaultRouteConfig.connectionConfig.v2rayFreedomDNS = arg1 == Qt::Checked;
 }
 
@@ -1118,70 +1016,6 @@ void PreferencesWindow::UpdateDnsPageSummary()
     if (dnsIntercept->isChecked())
         interception = canIntercept ? tr("On") : tr("Needs a UDP-enabled inbound");
     dnsRoutingStatus->setText(tr("Simple connections · Direct lookups: %1 · DNS interception: %2").arg(direct, interception));
-}
-
-void PreferencesWindow::on_httpSniffingCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.httpSettings.sniffing = arg1 == Qt::Checked;
-    httpSniffingMetadataOnly->setEnabled(arg1 == Qt::Checked);
-    httpOverrideHTTPCB->setEnabled(arg1 == Qt::Checked);
-    httpOverrideTLSCB->setEnabled(arg1 == Qt::Checked);
-    httpOverrideFakeDNSCB->setEnabled(arg1 == Qt::Checked);
-    httpOverrideFakeDNSOthersCB->setEnabled(arg1 == Qt::Checked);
-}
-
-void PreferencesWindow::on_httpOverrideHTTPCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.httpSettings.destOverride.removeAll("http");
-    else if (!CurrentConfig.inboundConfig.httpSettings.destOverride.contains("http"))
-        CurrentConfig.inboundConfig.httpSettings.destOverride.append("http");
-}
-
-void PreferencesWindow::on_httpOverrideTLSCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.httpSettings.destOverride.removeAll("tls");
-    else if (!CurrentConfig.inboundConfig.httpSettings.destOverride.contains("tls"))
-        CurrentConfig.inboundConfig.httpSettings.destOverride.append("tls");
-}
-
-void PreferencesWindow::on_socksSniffingCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.socksSettings.sniffing = arg1 == Qt::Checked;
-    socksSniffingMetadataOnly->setEnabled(arg1 == Qt::Checked);
-    socksOverrideHTTPCB->setEnabled(arg1 == Qt::Checked);
-    socksOverrideTLSCB->setEnabled(arg1 == Qt::Checked);
-    socksOverrideFakeDNSCB->setEnabled(arg1 == Qt::Checked);
-    socksOverrideFakeDNSOthersCB->setEnabled(arg1 == Qt::Checked);
-}
-
-void PreferencesWindow::on_socksOverrideHTTPCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.socksSettings.destOverride.removeAll("http");
-    else if (!CurrentConfig.inboundConfig.socksSettings.destOverride.contains("http"))
-        CurrentConfig.inboundConfig.socksSettings.destOverride.append("http");
-}
-
-void PreferencesWindow::on_socksOverrideTLSCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.socksSettings.destOverride.removeAll("tls");
-    else if (!CurrentConfig.inboundConfig.socksSettings.destOverride.contains("tls"))
-        CurrentConfig.inboundConfig.socksSettings.destOverride.append("tls");
 }
 
 void PreferencesWindow::on_noAutoConnectRB_clicked()
@@ -1234,13 +1068,11 @@ void PreferencesWindow::on_V2RayOutboundStatsCB_stateChanged(int arg1)
 {
     hasDirectStatisticsCB->setEnabled(arg1 == Qt::Checked);
     LOADINGCHECK
-    NEEDRESTART
     CurrentConfig.uiConfig.graphConfig.useOutboundStats = arg1 == Qt::Checked;
 }
 
 void PreferencesWindow::on_hasDirectStatisticsCB_stateChanged(int arg1)
 {
-    NEEDRESTART
     LOADINGCHECK
     CurrentConfig.uiConfig.graphConfig.hasDirectStats = arg1 == Qt::Checked;
 }
@@ -1248,6 +1080,8 @@ void PreferencesWindow::on_hasDirectStatisticsCB_stateChanged(int arg1)
 void PreferencesWindow::on_disableSystemRootCB_stateChanged(int arg1)
 {
     LOADINGCHECK
+    if (arg1 == Qt::Checked)
+        QvMessageBoxWarn(this, tr("System certificates"), tr("Connections that rely on the system certificate store may fail."));
     CurrentConfig.advancedConfig.disableSystemRoot = arg1 == Qt::Checked;
 }
 
@@ -1266,79 +1100,4 @@ void PreferencesWindow::on_exitByCloseEventCB_stateChanged(int arg1)
 {
     LOADINGCHECK
     CurrentConfig.uiConfig.exitByCloseEvent = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_httpSniffingMetadataOnly_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.httpSettings.metadataOnly = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_socksSniffingMetadataOnly_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.socksSettings.metadataOnly = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_tproxySniffingMetadataOnlyCB_stateChanged(int arg1)
-{
-    LOADINGCHECK
-    NEEDRESTART
-    CurrentConfig.inboundConfig.tProxySettings.metadataOnly = arg1 == Qt::Checked;
-}
-
-void PreferencesWindow::on_socksOverrideFakeDNSCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.socksSettings.destOverride.removeAll("fakedns");
-    else if (!CurrentConfig.inboundConfig.socksSettings.destOverride.contains("fakedns"))
-        CurrentConfig.inboundConfig.socksSettings.destOverride.append("fakedns");
-}
-
-void PreferencesWindow::on_socksOverrideFakeDNSOthersCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.socksSettings.destOverride.removeAll("fakedns+others");
-    else if (!CurrentConfig.inboundConfig.socksSettings.destOverride.contains("fakedns+others"))
-        CurrentConfig.inboundConfig.socksSettings.destOverride.append("fakedns+others");
-}
-
-void PreferencesWindow::on_httpOverrideFakeDNSCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.httpSettings.destOverride.removeAll("fakedns");
-    else if (!CurrentConfig.inboundConfig.httpSettings.destOverride.contains("fakedns"))
-        CurrentConfig.inboundConfig.httpSettings.destOverride.append("fakedns");
-}
-
-void PreferencesWindow::on_httpOverrideFakeDNSOthersCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.httpSettings.destOverride.removeAll("fakedns+others");
-    else if (!CurrentConfig.inboundConfig.httpSettings.destOverride.contains("fakedns+others"))
-        CurrentConfig.inboundConfig.httpSettings.destOverride.append("fakedns+others");
-}
-
-void PreferencesWindow::on_tproxyOverrideFakeDNSCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.removeAll("fakedns");
-    else if (!CurrentConfig.inboundConfig.tProxySettings.destOverride.contains("fakedns"))
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.append("fakedns");
-}
-
-void PreferencesWindow::on_tproxyOverrideFakeDNSOthersCB_stateChanged(int arg1)
-{
-    NEEDRESTART
-    if (arg1 != Qt::Checked)
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.removeAll("fakedns+others");
-    else if (!CurrentConfig.inboundConfig.tProxySettings.destOverride.contains("fakedns+others"))
-        CurrentConfig.inboundConfig.tProxySettings.destOverride.append("fakedns+others");
 }

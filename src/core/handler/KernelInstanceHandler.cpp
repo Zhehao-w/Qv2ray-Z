@@ -58,7 +58,6 @@ namespace Qv2ray::core::handler
         }
         activeConfig = config;
         activePaths = paths;
-        inboundInfo = GetInboundInfo(config);
         httpProxyUrl = GetHttpProxyUrl(config);
         socksProxyUrl = GetSocksProxyUrl(config);
         emit OnConnected(id);
@@ -105,7 +104,6 @@ namespace Qv2ray::core::handler
         currentId.clear();
         activeConfig = CONFIGROOT{};
         activePaths = {};
-        inboundInfo.clear();
         httpProxyUrl.clear();
         socksProxyUrl.clear();
         stoppingConnection = false;

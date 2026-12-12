@@ -21,7 +21,13 @@ RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPat
     setupUi(this);
     auto *schemes = new QMenu(builtInSchemeBtn);
     const auto addScheme = [this, schemes](const QString &name, const QvConfig_Route &scheme) {
-        connect(schemes->addAction(name), &QAction::triggered, this, [this, scheme] { SetRouteConfig(scheme); });
+        connect(schemes->addAction(name), &QAction::triggered, this, [this, scheme, name] {
+            if (GetRouteConfig() == scheme)
+                return;
+            if (QvMessageBoxAsk(this, tr("Replace routing rules"),
+                                tr("Apply %1? This replaces Block, Proxy and Direct rules and the DNS lookup strategy.").arg(name)) == Yes)
+                SetRouteConfig(scheme);
+        });
     };
     addScheme(tr("Empty Rules"), emptyScheme);
     addScheme(tr("Block Ads"), noAdsScheme);
@@ -37,13 +43,31 @@ RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPat
     addStrategy("AsIs", tr("Use the available address"), tr("Matches the domain or IP already available to Xray."));
     addStrategy("IPIfNonMatch", tr("Look up IPs if no rule matches"), tr("Tries the rules first. If none match, resolves the domain and tries again."));
     addStrategy("IPOnDemand", tr("Look up IPs when a rule needs them"), tr("Resolves the domain as soon as matching an IP rule requires it."));
-    connect(domainStrategyCombo, &QComboBox::currentIndexChanged, this, [this] {
-        routeStrategyDescription->setText(domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
-    });
-
     blockRules = AddRuleGroup("block", tr("Block"), tr("Drop matching connections"), assetsDirPath);
     proxyRules = AddRuleGroup("proxy", tr("Proxy"), tr("Use the selected proxy node"), assetsDirPath);
     directRules = AddRuleGroup("direct", tr("Direct"), tr("Connect directly"), assetsDirPath);
+    const auto updatePriority = [this] {
+        const auto repeated = [](const auto &a, const auto &b, const auto &c) {
+            QSet<QString> seen;
+            for (const auto field : { a, b, c })
+            {
+                const auto lines = RuleLines(field);
+                for (const auto &line : lines)
+                    if (seen.contains(line))
+                        return true;
+                seen.unite(QSet<QString>(lines.begin(), lines.end()));
+            }
+            return false;
+        };
+        const bool overlap = repeated(blockRules.domains, proxyRules.domains, directRules.domains) ||
+                             repeated(blockRules.ips, proxyRules.ips, directRules.ips);
+        routeStrategyDescription->setText(overlap ? tr("Repeated rules across actions. Priority is Block → Proxy → Direct.")
+                                                  : domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
+    };
+    for (const auto &group : { blockRules, proxyRules, directRules })
+        for (auto edit : { group.domains, group.ips })
+            connect(edit, &QPlainTextEdit::textChanged, this, updatePriority);
+    connect(domainStrategyCombo, &QComboBox::currentIndexChanged, this, updatePriority);
     SetRouteConfig({});
 }
 
@@ -126,7 +150,7 @@ void RouteSettingsMatrixWidget::SetRouteConfig(const QvConfig_Route &conf)
         domainStrategyCombo->addItem(conf.domainStrategy, conf.domainStrategy);
     }
     domainStrategyCombo->setCurrentIndex(index);
-    routeStrategyDescription->setText(domainStrategyCombo->currentData(Qt::ToolTipRole).toString());
+
 
     blockRules.domains->setPlainText(conf.domains.block.join(NEWLINE));
     proxyRules.domains->setPlainText(conf.domains.proxy.join(NEWLINE));
