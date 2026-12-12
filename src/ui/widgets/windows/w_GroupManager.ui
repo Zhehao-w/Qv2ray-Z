@@ -56,7 +56,7 @@
    <item row="0" column="0" rowspan="3">
     <widget class="QGroupBox" name="groupBox">
      <property name="title">
-      <string>Group List</string>
+      <string>Groups</string>
      </property>
      <layout class="QVBoxLayout" name="verticalLayout_3">
       <item>
@@ -93,7 +93,7 @@
            </sizepolicy>
           </property>
           <property name="toolTip">
-           <string>Add Subscription</string>
+           <string>Add Group</string>
           </property>
           <property name="icon">
            <iconset resource="../../../../resources.new.qrc">
@@ -110,7 +110,7 @@
            </sizepolicy>
           </property>
           <property name="toolTip">
-           <string>Remove Subscription</string>
+           <string>Remove Group</string>
           </property>
           <property name="text">
            <string/>
@@ -145,7 +145,7 @@
       <enum>Qt::Horizontal</enum>
      </property>
      <property name="standardButtons">
-      <set>QDialogButtonBox::Ok</set>
+      <set>QDialogButtonBox::Ok|QDialogButtonBox::Cancel</set>
      </property>
     </widget>
    </item>
@@ -159,14 +159,14 @@
        <string>Connections</string>
       </attribute>
       <layout class="QGridLayout" name="gridLayout_2">
-       <item row="1" column="0">
+       <item row="2" column="0">
         <widget class="QPushButton" name="deleteSelectedConnBtn">
          <property name="text">
-          <string>Delete Selection</string>
+          <string>Delete</string>
          </property>
         </widget>
        </item>
-       <item row="0" column="0" colspan="2">
+       <item row="1" column="0" colspan="2">
         <widget class="QTableWidget" name="connectionsTable">
          <property name="contextMenuPolicy">
           <enum>Qt::CustomContextMenu</enum>
@@ -199,10 +199,10 @@
          </column>
         </widget>
        </item>
-       <item row="1" column="1">
+       <item row="2" column="1">
         <widget class="QPushButton" name="exportSelectedConnBtn">
          <property name="text">
-          <string>Export Selection</string>
+          <string>Export…</string>
          </property>
         </widget>
        </item>
@@ -210,7 +210,7 @@
      </widget>
      <widget class="QWidget" name="tab_2">
       <attribute name="title">
-       <string>Subscription Settings</string>
+       <string>Subscription</string>
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
@@ -403,7 +403,7 @@
        <item>
         <widget class="QPushButton" name="updateButton">
          <property name="text">
-          <string>Update Subscription</string>
+          <string>Save and Update Subscription</string>
          </property>
         </widget>
        </item>
@@ -417,7 +417,7 @@
        <item row="0" column="0">
         <widget class="QGroupBox" name="dnsSettingsGB">
          <property name="title">
-          <string>Override Global DNS Settings</string>
+          <string>Use group DNS instead of global settings</string>
          </property>
          <property name="checkable">
           <bool>true</bool>
@@ -437,7 +437,7 @@
        <item row="0" column="0">
         <widget class="QGroupBox" name="routeSettingsGB">
          <property name="title">
-          <string>Override Global Advanced Route Settings</string>
+          <string>Use group rules instead of global routing</string>
          </property>
          <property name="checkable">
           <bool>true</bool>

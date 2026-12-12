@@ -6,9 +6,6 @@
 #include "utils/QvHelpers.hpp"
 #include "w_MainWindow.hpp"
 
-#ifdef Q_OS_MAC
-#include <ApplicationServices/ApplicationServices.h>
-#endif
 
 #define QV_MODULE_NAME "MainWindowExtra"
 
@@ -47,7 +44,7 @@ void MainWindow::MWShowWindow()
 
         // Leave enough room for submenu arrows and long labels under Fusion.
         tray_RootMenu->setMinimumWidth(190);
-        tray_BypassCNMenu->setMinimumWidth(220);
+        tray_RoutingMenu->setMinimumWidth(220);
         tray_SystemProxyMenu->setMinimumWidth(220);
         tray_RecentConnectionsMenu->setMinimumWidth(220);
     }
@@ -58,19 +55,11 @@ void MainWindow::MWShowWindow()
     QThread::msleep(20);
     SetWindowPos(HWND(this->winId()), HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
 #endif
-#ifdef Q_OS_MAC
-    ProcessSerialNumber psn = { 0, kCurrentProcess };
-    TransformProcessType(&psn, kProcessTransformToForegroundApplication);
-#endif
     MWToggleVisibilitySetText();
 }
 
 void MainWindow::MWHideWindow()
 {
-#ifdef Q_OS_MAC
-    ProcessSerialNumber psn = { 0, kCurrentProcess };
-    TransformProcessType(&psn, kProcessTransformToUIElementApplication);
-#endif
     this->hide();
     MWToggleVisibilitySetText();
 }
@@ -103,42 +92,19 @@ void MainWindow::MWSetSystemProxy()
         return;
     }
 
-    const auto inboundInfo = KernelInstance->GetCurrentConnectionInboundInfo();
-    bool httpEnabled = false;
-    bool socksEnabled = false;
-    int httpPort = 0;
-    int socksPort = 0;
-    QString httpAddress;
-    QString socksAddress;
-
-    for (const auto &info : inboundInfo)
+    const auto &http = KernelInstance->CurrentHttpProxyUrl();
+    const auto &socks = KernelInstance->CurrentSocksProxyUrl();
+#ifdef Q_OS_WIN
+    if (http.scheme() != "http" || !http.userInfo().isEmpty())
     {
-        if (info.protocol == "http")
-        {
-            httpEnabled = true;
-            httpPort = info.port;
-            httpAddress = info.address;
-        }
-        else if (info.protocol == "socks")
-        {
-            socksEnabled = true;
-            socksPort = info.port;
-            socksAddress = info.address;
-        }
+        if (explicitEnable || !GlobalConfig.uiConfig.quietMode)
+            QvWidgetApplication->ShowTrayMessage(tr("Windows system proxy requires a plain HTTP inbound without authentication."));
+        return;
     }
-
-    QString proxyAddress;
-    if (httpEnabled)
-        proxyAddress = httpAddress;
-    else if (socksEnabled)
-        proxyAddress = socksAddress;
-
-    const QHostAddress ha(proxyAddress);
-    if (ha.isEqual(QHostAddress::AnyIPv4)) // "0.0.0.0"
-        proxyAddress = "127.0.0.1";
-    else if (ha.isEqual(QHostAddress::AnyIPv6)) // "::"
-        proxyAddress = "::1";
-
+#endif
+    const auto proxyAddress = http.isEmpty() ? socks.host() : http.host();
+    const int httpPort = http.port(0);
+    const int socksPort = socks.host() == proxyAddress ? socks.port(0) : 0;
     if (!proxyAddress.isEmpty())
     {
         LOG("ProxyAddress: " + proxyAddress);
@@ -294,7 +260,7 @@ void MainWindow::updateColorScheme()
 void MainWindow::UpdateActionTranslations()
 {
     appSubtitleLabel->setText(tr("Connections") + QStringLiteral(" · v") + Qv2ray::base::build::Version() + QStringLiteral(" · by Zhehao-w"));
-    tray_BypassCNMenu->setTitle(tr("Bypass CN Mainland"));
+    tray_RoutingMenu->setTitle(tr("Routing Mode"));
     tray_SystemProxyMenu->setTitle(tr("System Proxy"));
     tray_RecentConnectionsMenu->setTitle(tr("Recent Connections"));
     tray_ClearRecentConnectionsAction->setText(tr("Clear Recent Connections"));
@@ -305,8 +271,6 @@ void MainWindow::UpdateActionTranslations()
     tray_action_Start->setText(tr("Connect"));
     tray_action_Restart->setText(tr("Reconnect"));
     tray_action_Stop->setText(tr("Disconnect"));
-    tray_action_SetBypassCN->setText(tr("Enable Bypassing CN Mainland"));
-    tray_action_ClearBypassCN->setText(tr("Disable Bypassing CN Mainland"));
     tray_action_SetSystemProxy->setText(tr("Enable System Proxy"));
     tray_action_ClearSystemProxy->setText(tr("Disable System Proxy"));
 #ifdef Q_OS_WIN

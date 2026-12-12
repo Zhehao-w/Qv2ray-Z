@@ -1,5 +1,7 @@
 #include "ConfigHandler.hpp"
 
+#include <algorithm>
+
 #include "ConfigDataSafety.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "core/connection/Serialization.hpp"
@@ -313,81 +315,62 @@ namespace Qv2ray::core::handler
         }
 
         emit OnConnectionRemovedFromGroup({ id, gid });
+        emit MembershipChanged();
         return true;
     }
 
-    bool QvConfigHandler::LinkConnectionWithGroup(const ConnectionId &id, const GroupId &newGroupId)
+    bool QvConfigHandler::TransferConnections(const QList<ConnectionId> &ids, const GroupId &source, const GroupId &target, bool move)
     {
-        CheckValidId(id, false);
-        CheckValidId(newGroupId, false);
-        if (!metadataPersistenceEnabled)
+        if (!metadataPersistenceEnabled || !groups.contains(source) || !groups.contains(target) || source == target)
             return false;
-        if (groups[newGroupId].connections.contains(id))
+        const auto oldSource = groups[source].connections;
+        const auto oldTarget = groups[target].connections;
+        const auto oldConnections = connections;
+        const auto oldAuto = GlobalConfig.autoStartId;
+        const auto oldLast = GlobalConfig.lastConnectedId;
+        QSet<ConnectionId> members(oldTarget.cbegin(), oldTarget.cend());
+        const QSet<ConnectionId> requested(ids.cbegin(), ids.cend());
+        QSet<ConnectionId> available(oldSource.cbegin(), oldSource.cend());
+        if (!available.contains(requested))
+            return false;
+        QList<ConnectionId> added;
+        for (const auto &id : ids)
         {
-            LOG("Connection not linked since " + id.toString() + " is already in the group " + newGroupId.toString());
-            return false;
+            if (!members.contains(id))
+            {
+                members.insert(id);
+                groups[target].connections.append(id);
+                connections[id].__qvConnectionRefCount++;
+                added.append(id);
+            }
         }
-
-        const auto oldGroup = groups[newGroupId];
-        const auto oldConnection = connections[id];
-        groups[newGroupId].connections.append(id);
-        connections[id].__qvConnectionRefCount++;
+        if (move)
+        {
+            groups[source].connections.removeIf([&](const ConnectionId &id) {
+                if (!requested.contains(id))
+                    return false;
+                connections[id].__qvConnectionRefCount--;
+                return true;
+            });
+            for (auto pair : { &GlobalConfig.autoStartId, &GlobalConfig.lastConnectedId })
+                if (pair->groupId == source && requested.contains(pair->connectionId))
+                    pair->groupId = target;
+        }
         if (!SaveConnectionConfig())
         {
-            groups[newGroupId] = oldGroup;
-            connections[id] = oldConnection;
+            groups[source].connections = oldSource;
+            groups[target].connections = oldTarget;
+            connections = oldConnections;
+            GlobalConfig.autoStartId = oldAuto;
+            GlobalConfig.lastConnectedId = oldLast;
             return false;
         }
-
-        emit OnConnectionLinkedWithGroup({ id, newGroupId });
-        return true;
-    }
-
-    bool QvConfigHandler::MoveConnectionFromToGroup(const ConnectionId &id, const GroupId &sourceGid, const GroupId &targetGid)
-    {
-        CheckValidId(id, false);
-        CheckValidId(targetGid, false);
-        CheckValidId(sourceGid, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        if (sourceGid == targetGid)
-            return true;
-        if (!groups[sourceGid].connections.contains(id))
-        {
-            LOG("Trying to move a connection away from a group it does not belong to.");
-            return false;
-        }
-
-        const auto oldSource = groups[sourceGid];
-        const auto oldTarget = groups[targetGid];
-        const auto oldConnection = connections[id];
-        const auto oldAutoStartId = GlobalConfig.autoStartId;
-        const auto oldLastConnectedId = GlobalConfig.lastConnectedId;
-
-        const auto removedCount = groups[sourceGid].connections.removeAll(id);
-        connections[id].__qvConnectionRefCount -= removedCount;
-        if (!groups[targetGid].connections.contains(id))
-        {
-            groups[targetGid].connections.append(id);
-            connections[id].__qvConnectionRefCount++;
-        }
-        if (GlobalConfig.autoStartId == ConnectionGroupPair{ id, sourceGid })
-            GlobalConfig.autoStartId = { id, targetGid };
-        if (GlobalConfig.lastConnectedId == ConnectionGroupPair{ id, sourceGid })
-            GlobalConfig.lastConnectedId = { id, targetGid };
-
-        if (!SaveConnectionConfig())
-        {
-            groups[sourceGid] = oldSource;
-            groups[targetGid] = oldTarget;
-            connections[id] = oldConnection;
-            GlobalConfig.autoStartId = oldAutoStartId;
-            GlobalConfig.lastConnectedId = oldLastConnectedId;
-            return false;
-        }
-
-        emit OnConnectionRemovedFromGroup({ id, sourceGid });
-        emit OnConnectionLinkedWithGroup({ id, targetGid });
+        if (move)
+            for (const auto &id : requested)
+                emit OnConnectionRemovedFromGroup({ id, source });
+        for (const auto &id : added)
+            emit OnConnectionLinkedWithGroup({ id, target });
+        emit MembershipChanged();
         return true;
     }
 
@@ -457,6 +440,7 @@ namespace Qv2ray::core::handler
         }
         subscriptionRequests.remove(id);
         emit OnGroupDeleted(id, list);
+        emit MembershipChanged();
         return {};
     }
 
@@ -539,7 +523,7 @@ namespace Qv2ray::core::handler
         emit OnLatencyTestFinished(id, result.avg);
     }
 
-    bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, bool skipRestart)
+    bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
     {
         CheckValidId(id, false);
         if (!metadataPersistenceEnabled)
@@ -549,15 +533,21 @@ namespace Qv2ray::core::handler
         }
 
         const auto path = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
-        if (!StringToFile(JsonToString(root), path))
+        const auto previous = connections[id];
+        auto &entry = connections[id];
+        if (!name.isEmpty())
+            entry.displayName = name;
+        entry.lastUpdatedDate = system_clock::to_time_t(system_clock::now());
+        if (!CommitConnectionConfig({ data_safety::PersistenceFileMutation::Write(path, JsonToString(root).toUtf8()) }))
         {
-            LOG("Failed to persist connection config: " + id.toString());
+            connections[id] = previous;
             return false;
         }
-
         connectionRootCache[id] = root;
+        if (previous.displayName != entry.displayName)
+            emit OnConnectionRenamed(id, previous.displayName, name);
         emit OnConnectionModified(id);
-        if (!skipRestart && kernelHandler->CurrentConnection().connectionId == id)
+        if (kernelHandler->CurrentConnection().connectionId == id)
             RestartConnection();
         return true;
     }
@@ -583,6 +573,7 @@ namespace Qv2ray::core::handler
         }
 
         emit OnGroupCreated(id, displayName);
+        emit MembershipChanged();
         return id;
     }
 
@@ -599,128 +590,33 @@ namespace Qv2ray::core::handler
         if (!metadataPersistenceEnabled)
             return tr("Connection metadata is in recovery/read-only mode.");
 
-        const auto oldName = groups[id].displayName;
-        groups[id].displayName = newName;
-        if (!SaveConnectionConfig())
-        {
-            groups[id].displayName = oldName;
+        auto draft = groups[id];
+        draft.displayName = newName;
+        if (!SaveGroupDetails(id, draft))
             return tr("Failed to save connection metadata.");
-        }
-
-        emit OnGroupRenamed(id, oldName, newName);
         return {};
     }
 
-    bool QvConfigHandler::SetSubscriptionData(const GroupId &id, std::optional<bool> isSubscription, const std::optional<QString> &address,
-                                              std::optional<float> updateInterval)
+    bool QvConfigHandler::SaveGroupDetails(const GroupId &id, const GroupObject &draft)
     {
         CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-
-        const auto oldGroup = groups[id];
-        if (isSubscription.has_value())
-            groups[id].isSubscription = *isSubscription;
-        if (address.has_value())
-            groups[id].subscriptionOption.address = *address;
-        if (updateInterval.has_value())
-            groups[id].subscriptionOption.updateInterval = *updateInterval;
-
+        auto &group = groups[id];
+        const auto old = group;
+        if (old.displayName == draft.displayName && old.isSubscription == draft.isSubscription &&
+            old.subscriptionOption == draft.subscriptionOption)
+            return true;
+        group.displayName = draft.displayName;
+        group.isSubscription = draft.isSubscription;
+        group.subscriptionOption = draft.subscriptionOption;
         if (!SaveConnectionConfig())
         {
-            groups[id] = oldGroup;
+            group = old;
             return false;
         }
-        const auto &group = groups[id];
-        if (oldGroup.isSubscription != group.isSubscription || oldGroup.subscriptionOption.address != group.subscriptionOption.address)
+        if (old.isSubscription != group.isSubscription || !(old.subscriptionOption == group.subscriptionOption))
             subscriptionRequests.remove(id);
-        return true;
-    }
-
-    bool QvConfigHandler::SetSubscriptionType(const GroupId &id, const QString &type)
-    {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        const auto oldValue = groups[id].subscriptionOption.type;
-        groups[id].subscriptionOption.type = type;
-        if (!SaveConnectionConfig())
-        {
-            groups[id].subscriptionOption.type = oldValue;
-            return false;
-        }
-        if (type != oldValue)
-            subscriptionRequests.remove(id);
-        return true;
-    }
-
-    bool QvConfigHandler::SetSubscriptionIncludeKeywords(const GroupId &id, const QStringList &keywords)
-    {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        const auto oldValue = groups[id].subscriptionOption.IncludeKeywords;
-        groups[id].subscriptionOption.IncludeKeywords.clear();
-        for (const auto &keyword : keywords)
-        {
-            if (!keyword.trimmed().isEmpty())
-                groups[id].subscriptionOption.IncludeKeywords.push_back(keyword);
-        }
-        if (!SaveConnectionConfig())
-        {
-            groups[id].subscriptionOption.IncludeKeywords = oldValue;
-            return false;
-        }
-        return true;
-    }
-
-    bool QvConfigHandler::SetSubscriptionIncludeRelation(const GroupId &id, SubscriptionFilterRelation relation)
-    {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        const auto oldValue = groups[id].subscriptionOption.IncludeRelation;
-        groups[id].subscriptionOption.IncludeRelation = relation;
-        if (!SaveConnectionConfig())
-        {
-            groups[id].subscriptionOption.IncludeRelation = oldValue;
-            return false;
-        }
-        return true;
-    }
-
-    bool QvConfigHandler::SetSubscriptionExcludeKeywords(const GroupId &id, const QStringList &keywords)
-    {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        const auto oldValue = groups[id].subscriptionOption.ExcludeKeywords;
-        groups[id].subscriptionOption.ExcludeKeywords.clear();
-        for (const auto &keyword : keywords)
-        {
-            if (!keyword.trimmed().isEmpty())
-                groups[id].subscriptionOption.ExcludeKeywords.push_back(keyword);
-        }
-        if (!SaveConnectionConfig())
-        {
-            groups[id].subscriptionOption.ExcludeKeywords = oldValue;
-            return false;
-        }
-        return true;
-    }
-
-    bool QvConfigHandler::SetSubscriptionExcludeRelation(const GroupId &id, SubscriptionFilterRelation relation)
-    {
-        CheckValidId(id, false);
-        if (!metadataPersistenceEnabled)
-            return false;
-        const auto oldValue = groups[id].subscriptionOption.ExcludeRelation;
-        groups[id].subscriptionOption.ExcludeRelation = relation;
-        if (!SaveConnectionConfig())
-        {
-            groups[id].subscriptionOption.ExcludeRelation = oldValue;
-            return false;
-        }
+        if (old.displayName != group.displayName)
+            emit OnGroupRenamed(id, old.displayName, draft.displayName);
         return true;
     }
 
@@ -752,16 +648,14 @@ namespace Qv2ray::core::handler
         if (const auto request = BeginSubscriptionUpdate(id))
         {
             NetworkRequestHelper::AsyncHttpGetResult(request->options.address, this, [this, id, request = *request](const NetworkRequestResult &result) {
-                if (FinishSubscriptionUpdate(id, request, result))
+                const bool applied = FinishSubscriptionUpdate(id, request, result);
+                if (applied)
                     emit OnSubscriptionAsyncUpdateFinished(id);
+                emit SubscriptionFinished(id, applied);
             });
         }
-    }
-
-    bool QvConfigHandler::UpdateSubscription(const GroupId &id)
-    {
-        const auto request = BeginSubscriptionUpdate(id);
-        return request && FinishSubscriptionUpdate(id, *request, NetworkRequestHelper::HttpGetResult(QUrl(request->options.address)));
+        else
+            emit SubscriptionFinished(id, false);
     }
 
     bool QvConfigHandler::FinishSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const NetworkRequestResult &result)
@@ -845,71 +739,30 @@ namespace Qv2ray::core::handler
                 return false;
         }
 
-        decltype(newConnections) filteredConnections;
-        for (const auto &config : newConnections)
-        {
-            const bool isIncludeOperationAND = options.IncludeRelation == RELATION_AND;
-            const bool isExcludeOperationOR = options.ExcludeRelation == RELATION_OR;
-            bool includeConfig = isIncludeOperationAND;
-            {
-                bool hasIncludeItemMatched = false;
-                for (const auto &key : options.IncludeKeywords)
-                {
-                    if (!key.trimmed().isEmpty())
-                    {
-                        hasIncludeItemMatched = true;
-                        if (!isIncludeOperationAND == config.first.contains(key.trimmed()))
-                        {
-                            includeConfig = !isIncludeOperationAND;
-                            break;
-                        }
-                    }
-                }
-                if (!hasIncludeItemMatched)
-                    includeConfig = true;
-            }
-            if (includeConfig)
-            {
-                bool hasExcludeItemMatched = false;
-                includeConfig = isExcludeOperationOR;
-                for (const auto &key : options.ExcludeKeywords)
-                {
-                    if (!key.trimmed().isEmpty())
-                    {
-                        hasExcludeItemMatched = true;
-                        if (isExcludeOperationOR == config.first.contains(key.trimmed()))
-                        {
-                            includeConfig = !isExcludeOperationOR;
-                            break;
-                        }
-                    }
-                }
-                if (!hasExcludeItemMatched)
-                    includeConfig = true;
-            }
-
-            if (includeConfig)
-                filteredConnections << config;
-        }
-
-        const bool useFilteredConnections = filteredConnections.size() == newConnections.size() || filteredConnections.size() > 5 ||
-            QvMessageBoxAsk(nullptr, tr("Update Subscription"),
-                            tr("%1 of %n node(s) match this group's filters. Use the filtered list?", nullptr, newConnections.size())
-                                .arg(filteredConnections.size()) + NEWLINE + GetDisplayName(id)) == Yes;
-        if (!IsCurrentSubscriptionUpdate(id, request))
-            return false;
-
-        const auto &selectedConnections = useFilteredConnections ? filteredConnections : newConnections;
+        const auto selectedConnections = data_safety::FilterSubscription(newConnections, options);
         if (selectedConnections.isEmpty())
         {
             QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"), tr("No nodes match the group filters. Existing nodes were kept."));
             return false;
         }
 
+        if (selectedConnections.size() < newConnections.size() && selectedConnections.size() <= 5)
+        {
+            const auto message = tr("Only %1 of %2 nodes match your filters. Import the matching nodes? Choose No to cancel.")
+                                     .arg(selectedConnections.size()).arg(newConnections.size());
+            if (QvMessageBoxAsk(nullptr, tr("Update Subscription"), message) != Yes || !IsCurrentSubscriptionUpdate(id, request))
+                return false;
+        }
+        return CommitSubscription(id, request, selectedConnections, incomplete);
+    }
+
+    bool QvConfigHandler::CommitSubscription(const GroupId &id, const SubscriptionRequest &request,
+                                             const QList<std::pair<QString, CONFIGROOT>> &selectedConnections, bool incomplete)
+    {
         QMultiMap<QString, ConnectionId> nameMap;
         QMultiMap<std::tuple<QString, QString, int>, ConnectionId> typeMap;
         const auto originalGroupConnections = groups[id].connections;
-        auto unmatchedOriginalConnections = originalGroupConnections;
+        QSet<ConnectionId> unmatchedOriginalConnections(originalGroupConnections.cbegin(), originalGroupConnections.cend());
         for (const auto &conn : originalGroupConnections)
         {
             nameMap.insert(GetDisplayName(conn), conn);
@@ -930,13 +783,16 @@ namespace Qv2ray::core::handler
 
         QList<PlannedConnection> plans;
         QList<ConnectionId> replacementIds;
-        const auto removeValueFromNameMap = [&](const ConnectionId &connectionId) {
-            for (auto it = nameMap.begin(); it != nameMap.end();)
-                it = it.value() == connectionId ? nameMap.erase(it) : ++it;
-        };
-        const auto removeValueFromTypeMap = [&](const ConnectionId &connectionId) {
-            for (auto it = typeMap.begin(); it != typeMap.end();)
-                it = it.value() == connectionId ? typeMap.erase(it) : ++it;
+        QSet<ConnectionId> assigned;
+        // Consume each index entry once, skipping matches already claimed via the other key.
+        const auto takeMatch = [&](auto &index, const auto &key) {
+            while (index.contains(key))
+            {
+                const auto candidate = index.take(key);
+                if (!assigned.contains(candidate))
+                    return candidate;
+            }
+            return NullConnectionId;
         };
 
         for (const auto &config : selectedConnections)
@@ -950,27 +806,22 @@ namespace Qv2ray::core::handler
             plan.alias = alias;
             plan.root = config.second;
 
-            if (nameMap.contains(alias))
+            plan.id = takeMatch(nameMap, alias);
+            if (plan.id == NullConnectionId && canGetOutboundData)
             {
-                plan.id = nameMap.take(alias);
-                removeValueFromTypeMap(plan.id);
-                unmatchedOriginalConnections.removeAll(plan.id);
+                plan.id = takeMatch(typeMap, outboundData);
+                plan.rename = plan.id != NullConnectionId && connections[plan.id].displayName != alias;
             }
-            else if (canGetOutboundData && typeMap.contains(outboundData))
-            {
-                plan.id = typeMap.take(outboundData);
-                removeValueFromNameMap(plan.id);
-                unmatchedOriginalConnections.removeAll(plan.id);
-                plan.rename = connections[plan.id].displayName != alias;
-            }
-            else
+            if (plan.id == NullConnectionId)
             {
                 do
                 {
                     plan.id = ConnectionId{ GenerateUuid() };
-                } while (connections.contains(plan.id) || replacementIds.contains(plan.id));
+                } while (connections.contains(plan.id) || assigned.contains(plan.id));
                 plan.isNew = true;
             }
+            assigned.insert(plan.id);
+            unmatchedOriginalConnections.remove(plan.id);
 
             if (!plan.isNew)
             {
@@ -1096,6 +947,7 @@ namespace Qv2ray::core::handler
             emit OnConnectionRemovedFromGroup({ connectionId, id });
         }
 
+        emit MembershipChanged();
         return true;
     }
 
@@ -1117,53 +969,71 @@ namespace Qv2ray::core::handler
         emit OnStatsAvailable(id, result);
     }
 
-    const ConnectionGroupPair QvConfigHandler::CreateConnection(const CONFIGROOT &root, const QString &displayName, const GroupId &groupId,
-                                                                bool skipSaveConfig)
+    const ConnectionGroupPair QvConfigHandler::CreateConnection(const CONFIGROOT &root, const QString &name, const GroupId &group)
     {
-        CheckValidId(groupId, {});
-        if (!metadataPersistenceEnabled)
-        {
-            LOG("Refusing to create a connection while metadata is in recovery/read-only mode.");
+        return CreateConnections({ { root, name, group, {} } }).value(0);
+    }
+
+    QList<ConnectionGroupPair> QvConfigHandler::CreateConnections(const QList<NewConnection> &entries)
+    {
+        if (!metadataPersistenceEnabled || entries.isEmpty())
             return {};
-        }
-
-        LOG("Creating new connection: " + displayName);
-        ConnectionId newId;
-        do
-        {
-            newId = ConnectionId{ GenerateUuid() };
-        } while (connections.contains(newId));
-
-        const auto path = QV2RAY_CONNECTIONS_DIR + newId.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
-        if (skipSaveConfig && !StringToFile(JsonToString(root), path))
-        {
-            LOG("Failed to persist new connection config: " + displayName);
-            return {};
-        }
-
-        groups[groupId].connections << newId;
-        connections[newId].creationDate = system_clock::to_time_t(system_clock::now());
-        connections[newId].lastConnected = 0;
-        connections[newId].displayName = displayName;
-        connections[newId].__qvConnectionRefCount = 1;
-        connectionRootCache[newId] = root;
-
-        if (!skipSaveConfig)
-        {
-            const QList<data_safety::PersistenceFileMutation> mutations{
-                data_safety::PersistenceFileMutation::Write(path, JsonToString(root).toUtf8())
-            };
-            if (!CommitConnectionConfig(mutations))
-            {
-                groups[groupId].connections.removeAll(newId);
-                connections.remove(newId);
-                connectionRootCache.remove(newId);
+        for (const auto &entry : entries)
+            if (entry.root.isEmpty() || (entry.newGroupName.isEmpty() && !groups.contains(entry.group)))
                 return {};
-            }
-        }
 
-        emit OnConnectionCreated({ newId, groupId }, displayName);
-        return { newId, groupId };
+        const auto oldGroups = groups;
+        QMap<QString, GroupId> created;
+        QList<ConnectionGroupPair> pairs;
+        QList<data_safety::PersistenceFileMutation> writes;
+        const auto now = system_clock::to_time_t(system_clock::now());
+        for (const auto &entry : entries)
+        {
+            auto group = entry.group;
+            if (!entry.newGroupName.isEmpty())
+            {
+                if (!created.contains(entry.newGroupName))
+                {
+                    do
+                    {
+                        group = GroupId{ GenerateRandomString() };
+                    } while (groups.contains(group));
+                    groups[group].displayName = entry.newGroupName;
+                    groups[group].creationDate = now;
+                    created.insert(entry.newGroupName, group);
+                }
+                group = created.value(entry.newGroupName);
+            }
+            ConnectionId id;
+            do
+            {
+                id = ConnectionId{ GenerateUuid() };
+            } while (connections.contains(id));
+            auto &meta = connections[id];
+            meta.creationDate = meta.lastUpdatedDate = now;
+            meta.lastConnected = 0;
+            meta.displayName = entry.name;
+            meta.__qvConnectionRefCount = 1;
+            groups[group].connections.append(id);
+            pairs.append({ id, group });
+            const auto path = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
+            writes.append(data_safety::PersistenceFileMutation::Write(path, JsonToString(entry.root).toUtf8()));
+        }
+        if (!CommitConnectionConfig(writes))
+        {
+            groups = oldGroups;
+            for (const auto &pair : pairs)
+                connections.remove(pair.connectionId);
+            return {};
+        }
+        for (int i = 0; i < pairs.size(); ++i)
+            connectionRootCache.insert(pairs[i].connectionId, entries[i].root);
+        for (const auto &[name, id] : created.asKeyValueRange())
+            emit OnGroupCreated(id, name);
+        for (int i = 0; i < pairs.size(); ++i)
+            emit OnConnectionCreated(pairs[i], entries[i].name);
+        emit MembershipChanged();
+        return pairs;
     }
 
 } // namespace Qv2ray::core::handler

@@ -71,6 +71,26 @@ namespace Qv2ray::base::config
         bool bypassLAN = true;
         bool v2rayFreedomDNS = false;
         bool dnsIntercept = false;
+        RoutingMode EffectiveMode() const
+        {
+            if (routingMode == Custom || (enableProxy && !bypassLAN))
+                return Custom;
+            if (!enableProxy)
+                return Direct;
+            return bypassCN ? BypassMainlandChina : GlobalProxy;
+        }
+
+        void SetPreset(RoutingMode mode)
+        {
+            routingMode = mode;
+            if (mode != Custom)
+            {
+                bypassCN = mode == BypassMainlandChina;
+                bypassLAN = true;
+                enableProxy = mode != Direct;
+            }
+        }
+
         JSONSTRUCT_COMPARE(QvConfig_Connection, routingMode, enableProxy, //
                            bypassCN, bypassBT, bypassLAN,    //
                            v2rayFreedomDNS, dnsIntercept)

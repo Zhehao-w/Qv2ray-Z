@@ -4,7 +4,6 @@
 #include "base/Qv2rayBase.hpp"
 
 #include <QByteArray>
-#include <QEventLoop>
 #include <QNetworkProxy>
 #include <QNetworkProxyFactory>
 #include <QPointer>
@@ -148,18 +147,6 @@ namespace Qv2ray::common::network
         auto ua = GlobalConfig.networkConfig.userAgent;
         ua.replace("$VERSION", Qv2ray::base::build::Version());
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
-    }
-
-    NetworkRequestResult NetworkRequestHelper::HttpGetResult(const QUrl &url, const NetworkRequestOptions &options)
-    {
-        QEventLoop loop;
-        NetworkRequestResult result;
-        StartGet(url, &loop, [&](const NetworkRequestResult &reply) {
-            result = reply;
-            loop.quit();
-        }, options);
-        loop.exec();
-        return result;
     }
 
     void NetworkRequestHelper::AsyncHttpGetResult(const QString &url, QObject *context, ResultCallback callback,

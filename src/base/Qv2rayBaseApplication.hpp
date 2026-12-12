@@ -43,9 +43,9 @@ namespace Qv2ray
         QList<QString> links;
         QList<QString> fullArgs;
         //
-        bool noAPI;
-        bool noAutoConnection;
-        bool debugLog;
+        bool noAPI = false;
+        bool noAutoConnection = false;
+        bool debugLog = false;
         //
         JSONSTRUCT_REGISTER(Qv2rayStartupArguments, F(arguments, data, version, links, fullArgs, buildVersion))
     };

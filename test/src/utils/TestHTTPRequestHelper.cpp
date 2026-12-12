@@ -144,6 +144,18 @@ int main(int argc, char *argv[])
     return RunCatchTests(argc, argv);
 }
 
+static NetworkRequestResult Fetch(const QUrl &url, const NetworkRequestOptions &options)
+{
+    QEventLoop loop;
+    NetworkRequestResult result;
+    NetworkRequestHelper::AsyncHttpGetResult(url.toString(), &loop, [&](const auto &reply) {
+        result = reply;
+        loop.quit();
+    }, options);
+    loop.exec();
+    return result;
+}
+
 TEST_CASE("HTTP requests return their bounded body after redirects or through the configured proxy")
 {
     const auto path = GENERATE("/ok", "/redirect");
@@ -158,7 +170,7 @@ TEST_CASE("HTTP requests return their bounded body after redirects or through th
         url.setHost("qv2ray-routing.test");
     }
 
-    const auto result = NetworkRequestHelper::HttpGetResult(url, options);
+    const auto result = Fetch(url, options);
     REQUIRE(result.ok());
     REQUIRE(result.httpStatus == 200);
     REQUIRE(result.body == "subscription-data");
@@ -188,7 +200,7 @@ TEST_CASE("A failed HTTP response keeps its status and hides its body")
         expectedStatus = NetworkRequestStatus::ResponseTooLarge;
     }
 
-    const auto result = NetworkRequestHelper::HttpGetResult(server.url(path), options);
+    const auto result = Fetch(server.url(path), options);
     REQUIRE_FALSE(result.ok());
     REQUIRE(result.status == expectedStatus);
     REQUIRE(result.body.isEmpty());
@@ -217,24 +229,45 @@ TEST_CASE("Subscription updates keep existing nodes on bad responses and discard
     const auto previous = connections.CreateConnection(root, "Existing node", group);
     REQUIRE_FALSE(previous.isEmpty());
 
-    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/html").toString()));
-    REQUIRE_FALSE(connections.UpdateSubscription(group));
+    const auto setSource = [&](const QString &path) {
+        auto draft = connections.GetGroupMetaObject(group);
+        draft.subscriptionOption.address = server.url(path).toString();
+        return connections.SaveGroupDetails(group, draft);
+    };
+    const auto update = [&] {
+        QEventLoop loop;
+        bool success = false;
+        QObject::connect(&connections, &QvConfigHandler::SubscriptionFinished, &loop, [&](const auto &, bool applied) {
+            if (applied || !app.warnings.isEmpty())
+            {
+                success = applied;
+                loop.quit();
+            }
+        });
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        connections.UpdateSubscriptionAsync(group);
+        loop.exec();
+        return success;
+    };
+    REQUIRE(setSource("/html"));
+    REQUIRE_FALSE(update());
     REQUIRE(app.prompts.isEmpty());
     REQUIRE(app.warnings.size() == 1);
     REQUIRE(connections.GetConnections(group) == QList<ConnectionId>{ previous.connectionId });
 
+    app.warnings.clear();
     QObject::connect(&connections, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, &connections, [&asyncUpdates] { ++asyncUpdates; });
-    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/old-source").toString()));
+    REQUIRE(setSource("/old-source"));
     connections.UpdateSubscriptionAsync(group);
-    REQUIRE(connections.SetSubscriptionData(group, true, server.url("/partial").toString()));
-    REQUIRE(connections.UpdateSubscription(group));
+    REQUIRE(setSource("/partial"));
+    REQUIRE(update());
 
     const auto current = connections.GetConnections(group);
     REQUIRE(current.size() == 2);
     REQUIRE(current.contains(previous.connectionId));
     REQUIRE(connections.GetConnectionRoot(previous.connectionId) == root);
     REQUIRE(connections.GetConnectionMetaObject(current.front()).displayName == "New node");
-    REQUIRE(asyncUpdates == 0);
+    REQUIRE(asyncUpdates == 1);
     REQUIRE(app.prompts.size() == 1);
     REQUIRE(app.prompts.front().contains("keep unmatched"));
 }
@@ -243,7 +276,7 @@ TEST_CASE("Transport failures are distinct from HTTP failures")
 {
     NetworkRequestOptions options;
     options.timeoutMs = 500;
-    const auto result = NetworkRequestHelper::HttpGetResult(QUrl(QStringLiteral("qv2ray-unsupported://example.invalid/")), options);
+    const auto result = Fetch(QUrl(QStringLiteral("qv2ray-unsupported://example.invalid/")), options);
     REQUIRE_FALSE(result.ok());
     REQUIRE(result.status == NetworkRequestStatus::NetworkError);
     REQUIRE(result.httpStatus == 0);

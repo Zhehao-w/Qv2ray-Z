@@ -24,7 +24,6 @@ TEST_CASE("API worker shutdown stays bounded")
         QMap<bool, QMap<QString, QString>> tags;
         tags[false]["threading-test"] = "http";
         worker.StartAPI(tags, 65535);
-        QThread::msleep(25);
         worker.StopAPI();
     }
 
@@ -43,8 +42,7 @@ TEST_CASE("Latency worker can stop and restart without a stale stop request")
 
     worker.prepareLatencyTest();
     worker.start();
-    QThread::msleep(750);
-    REQUIRE(worker.isRunning());
+    REQUIRE_FALSE(worker.wait(750));
 
     worker.stopLatencyTest();
     REQUIRE(worker.wait(2000));

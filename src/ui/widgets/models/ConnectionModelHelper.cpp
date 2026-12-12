@@ -49,11 +49,7 @@ ConnectionListHelper::ConnectionListHelper(QTreeView *view, QObject *parent) : Q
         }
     };
 
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionRemovedFromGroup, this, &ConnectionListHelper::OnConnectionDeleted);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionCreated, this, &ConnectionListHelper::OnConnectionCreated);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionLinkedWithGroup, this, &ConnectionListHelper::OnConnectionLinkedWithGroup);
-    connect(ConnectionManager, &QvConfigHandler::OnGroupCreated, this, &ConnectionListHelper::OnGroupCreated);
-    connect(ConnectionManager, &QvConfigHandler::OnGroupDeleted, this, &ConnectionListHelper::OnGroupDeleted);
+    connect(ConnectionManager, &QvConfigHandler::MembershipChanged, this, [this] { rebuild(); });
     connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, renamedLambda);
     connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, latencyLambda);
     connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, statsLambda);
@@ -297,69 +293,4 @@ QStandardItem *ConnectionListHelper::addGroupItem(const GroupId &groupId)
     parentView->setIndexWidget(index, new ConnectionItemWidget(groupId, parentView));
     groups[groupId] = item;
     return item;
-}
-
-void ConnectionListHelper::OnConnectionCreated(const ConnectionGroupPair &id, const QString &)
-{
-    Q_UNUSED(id)
-    rebuild();
-}
-
-void ConnectionListHelper::OnConnectionDeleted(const ConnectionGroupPair &id)
-{
-    if (!groupedView)
-    {
-        Q_UNUSED(id)
-        rebuild();
-        return;
-    }
-    auto item = pairs.take(id);
-    if (!item)
-    {
-        sanitizeStoredContexts();
-        return;
-    }
-    const auto index = model->indexFromItem(item);
-    if (index.isValid())
-        model->removeRow(index.row(), index.parent());
-    connections[id.connectionId].removeAll(item);
-    if (connections[id.connectionId].isEmpty())
-        connections.remove(id.connectionId);
-    sanitizeStoredContexts();
-}
-
-void ConnectionListHelper::OnConnectionLinkedWithGroup(const ConnectionGroupPair &pairId)
-{
-    Q_UNUSED(pairId)
-    rebuild();
-}
-
-void ConnectionListHelper::OnGroupCreated(const GroupId &id, const QString &)
-{
-    Q_UNUSED(id)
-    rebuild();
-}
-
-void ConnectionListHelper::OnGroupDeleted(const GroupId &id, const QList<ConnectionId> &connections)
-{
-    if (!groupedView)
-    {
-        Q_UNUSED(id)
-        Q_UNUSED(connections)
-        rebuild();
-        return;
-    }
-    for (const auto &conn : connections)
-    {
-        const ConnectionGroupPair pair{ conn, id };
-        OnConnectionDeleted(pair);
-    }
-    const auto item = groups.take(id);
-    if (item)
-    {
-        const auto index = model->indexFromItem(item);
-        if (index.isValid())
-            model->removeRow(index.row(), index.parent());
-    }
-    sanitizeStoredContexts();
 }
