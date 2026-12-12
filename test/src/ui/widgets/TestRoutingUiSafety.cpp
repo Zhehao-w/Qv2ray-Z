@@ -593,6 +593,8 @@ TEST_CASE("Replacing DNS models clears stale rows and does not rewrite server de
     Fixture fixture;
     DnsSettingsWidget widget;
     auto model = DNSObject::fromJson(ComplexRoot().value("dns").toObject());
+    // The typed settings model only accepts single destinations. SetDNSJson covers arrays.
+    model.hosts.remove("array.example");
     model.servers[0].QV2RAY_DNS_IS_COMPLEX_DNS = true;
     model.servers[0].port = 5353;
     widget.SetDNSObject(model, {});
@@ -939,7 +941,7 @@ TEST_CASE("Batch writes keep identical roots distinct and roll back failed edits
     const auto path = application->ConfigPath + "groups.json";
     REQUIRE(QFile::rename(path, path + ".saved"));
     REQUIRE(QDir().mkdir(path));
-    REQUIRE(ConnectionManager->CreateConnections({ { root, "copy", group, {} }, { root, "extra", {}, "new" } }).isEmpty());
+    REQUIRE(ConnectionManager->CreateConnections({ { root, "copy", group, {} }, { root, "extra", NullGroupId, "new" } }).isEmpty());
     auto edited = root;
     edited["futureRoot"] = false;
     REQUIRE_FALSE(ConnectionManager->UpdateConnection(ids[0], edited, "changed"));
@@ -972,6 +974,7 @@ TEST_CASE("Duplicate static DNS mappings are identified before serialization")
     Fixture fixture;
     DnsSettingsWidget widget;
     widget.SetDNSJson(ComplexRoot().value("dns"));
+    REQUIRE(widget.ValidationError().isEmpty());
     auto table = Child<QTableWidget>(widget, "staticResolvedDomainsTable");
     table->item(1, 0)->setText(table->item(0, 0)->text());
     REQUIRE(widget.ValidationError().contains("repeats"));

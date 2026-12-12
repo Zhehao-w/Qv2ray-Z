@@ -651,7 +651,9 @@ namespace Qv2ray::core::handler
                 const bool applied = FinishSubscriptionUpdate(id, request, result);
                 if (applied)
                     emit OnSubscriptionAsyncUpdateFinished(id);
-                emit SubscriptionFinished(id, applied);
+                // Only the latest refresh owns the progress indicator.
+                if (subscriptionRequests.value(id) <= request.generation)
+                    emit SubscriptionFinished(id, applied);
             });
         }
         else

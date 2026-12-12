@@ -238,11 +238,8 @@ TEST_CASE("Subscription updates keep existing nodes on bad responses and discard
         QEventLoop loop;
         bool success = false;
         QObject::connect(&connections, &QvConfigHandler::SubscriptionFinished, &loop, [&](const auto &, bool applied) {
-            if (applied || !app.warnings.isEmpty())
-            {
-                success = applied;
-                loop.quit();
-            }
+            success = applied;
+            loop.quit();
         });
         QTimer::singleShot(5000, &loop, &QEventLoop::quit);
         connections.UpdateSubscriptionAsync(group);

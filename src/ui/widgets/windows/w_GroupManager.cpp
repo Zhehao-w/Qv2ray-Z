@@ -107,7 +107,7 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     connectionSearch = new QLineEdit(this);
     connectionSearch->setClearButtonEnabled(true);
     connect(connectionSearch, &QLineEdit::textChanged, this, &GroupManager::filterConnections);
-    gridLayout_2->addWidget(connectionSearch, 0, 0, 1, 2);
+    gridLayout_2->addWidget(connectionSearch, 0, 0, 1, 3);
     auto actions = new QHBoxLayout;
     for (auto menu : { connectionListRCMenu_CopyToMenu, connectionListRCMenu_MoveToMenu, connectionListRCMenu_LinkToMenu })
     {
@@ -120,9 +120,8 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
         });
     }
     actions->addStretch();
-    actions->addWidget(exportSelectedConnBtn);
-    actions->addWidget(deleteSelectedConnBtn);
-    gridLayout_2->addLayout(actions, 2, 0, 1, 2);
+    gridLayout_2->addLayout(actions, 2, 0);
+    gridLayout_2->setColumnStretch(0, 1);
     updateButton->setEnabled(groupIsSubscriptionGroup->isChecked());
     connect(groupIsSubscriptionGroup, &QGroupBox::toggled, this, [this](bool active) {
         updateButton->setEnabled(active && updatingGroup == NullGroupId);
