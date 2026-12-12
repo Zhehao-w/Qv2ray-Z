@@ -32,14 +32,9 @@ class MainWindow
     void StopConnection() const;
     void RestartConnection() const;
 
-  private:
-    void SetBypassMainlandChina(bool enabled);
-
   private slots:
     void on_activatedTray(QSystemTrayIcon::ActivationReason reason);
     void on_preferencesBtn_clicked();
-    void on_setBypassCNBtn_clicked();
-    void on_clearBypassCNBtn_clicked();
     void on_clearlogButton_clicked();
     void on_connectionTreeView_customContextMenuRequested(const QPoint &pos);
     void on_importConfigButton_clicked();
@@ -103,29 +98,6 @@ class MainWindow
     void OnLogScrollbarValueChanged(int value);
     //
     void UpdateActionTranslations();
-    void EnsureBypassCNTrayToggle()
-    {
-        if (!property("bypassCNTrayToggleConfigured").toBool())
-        {
-            setProperty("bypassCNTrayToggleConfigured", true);
-            QObject::disconnect(tray_action_SetBypassCN, &QAction::triggered, this, &MainWindow::on_setBypassCNBtn_clicked);
-            tray_action_SetBypassCN->setCheckable(true);
-            tray_action_ClearBypassCN->setVisible(false);
-            tray_RootMenu->removeAction(tray_BypassCNMenu->menuAction());
-            tray_RootMenu->insertAction(tray_SystemProxyMenu->menuAction(), tray_action_SetBypassCN);
-            connect(tray_action_SetBypassCN, &QAction::toggled, this, [this](bool enabled) {
-                if (enabled)
-                    on_setBypassCNBtn_clicked();
-                else
-                    on_clearBypassCNBtn_clicked();
-            });
-        }
-
-        const QSignalBlocker blocker(tray_action_SetBypassCN);
-        tray_action_SetBypassCN->setChecked(GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN);
-        tray_action_SetBypassCN->setText(tr("Bypass CN Mainland"));
-    }
-
   protected:
     void showEvent(QShowEvent *event) override
     {
@@ -157,7 +129,7 @@ class MainWindow
     // Declare Actions
 #define DECL_ACTION(parent, name) QAction *name = new QAction(parent)
     QMenu *tray_RootMenu = new QMenu(this);
-    QMenu *tray_BypassCNMenu = new QMenu(this);
+    QMenu *tray_RoutingMenu = new QMenu(this);
     QMenu *tray_SystemProxyMenu = new QMenu(this);
     QMenu *tray_RecentConnectionsMenu = new QMenu(this);
     QMenu *sortMenu = new QMenu(this);
@@ -173,8 +145,6 @@ class MainWindow
     DECL_ACTION(tray_RootMenu, tray_action_Start);
     DECL_ACTION(tray_RootMenu, tray_action_Restart);
     DECL_ACTION(tray_RootMenu, tray_action_Stop);
-    DECL_ACTION(tray_RootMenu, tray_action_SetBypassCN);
-    DECL_ACTION(tray_RootMenu, tray_action_ClearBypassCN);
     DECL_ACTION(tray_RootMenu, tray_action_SetSystemProxy);
     DECL_ACTION(tray_RootMenu, tray_action_ClearSystemProxy);
 #ifdef Q_OS_WIN
@@ -208,9 +178,6 @@ class MainWindow
     DECL_ACTION(logRCM_Menu, action_RCM_CopyRecentLogs);
     DECL_ACTION(logRCM_Menu, action_RCM_CopySelected);
 #undef DECL_ACTION
-    QMetaObject::Connection trayBypassCNSyncConnection =
-        connect(tray_RootMenu, &QMenu::aboutToShow, this, [this] { EnsureBypassCNTrayToggle(); });
-
     QTextDocument *vCoreLogDocument = new QTextDocument(this);
     QTextDocument *qvLogDocument = new QTextDocument(this);
     //
@@ -218,6 +185,7 @@ class MainWindow
     bool qvLogAutoScoll = true;
     //
     ConnectionGroupPair lastConnected;
+    void SaveEditedConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name = {});
     void MWSetSystemProxy();
     void MWClearSystemProxy();
     void MWShowWindow();

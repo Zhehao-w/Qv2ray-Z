@@ -1,17 +1,14 @@
 #include "w_ImportConfig.hpp"
 
-#include <utility>
-
-#include "ui/common/QvMessageBus.hpp"
+#include <QMessageBox>
 
 #include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
-#include "ui/widgets/editors/w_OutboundEditor.hpp"
-#include "ui/widgets/windows/w_GroupManager.hpp"
+#include "utils/QvHelpers.hpp"
 
 #include <QFileDialog>
-#define QV_MODULE_NAME "ImportWindow"
+#include <QTextBlock>
 
 namespace
 {
@@ -22,7 +19,8 @@ namespace
 ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
 {
     setupUi(this);
-    connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ImportConfigWindow::updateColorScheme);
+    setWindowTitle(tr("Import Connections"));
+    connect(vmessConnectionStringTxt, &QPlainTextEdit::textChanged, errorsList, &QListWidget::clear);
     //
     auto defaultItemIndex = 0;
     for (const auto &gid : ConnectionManager->AllGroups())
@@ -34,22 +32,13 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
     groupCombo->setCurrentIndex(defaultItemIndex);
 }
 
-void ImportConfigWindow::updateColorScheme()
-{
-    // Stub
-}
-
-ImportConfigWindow::~ImportConfigWindow()
-{
-}
-
 QMultiMap<QString, CONFIGROOT> ImportConfigWindow::SelectConnection(bool outboundsOnly)
 {
-    // partial import means only import as an outbound, will set outboundsOnly to
-    // false and disable the checkbox
+    importing = false;
     keepImportedInboundCheckBox->setEnabled(!outboundsOnly);
     groupCombo->setEnabled(false);
-    this->exec();
+    if (exec() != Accepted)
+        return {};
     QMultiMap<QString, CONFIGROOT> conn;
     for (const auto &connEntry : connectionsToNewGroup.values())
     {
@@ -59,126 +48,102 @@ QMultiMap<QString, CONFIGROOT> ImportConfigWindow::SelectConnection(bool outboun
     {
         conn += connEntry;
     }
-    return result() == Accepted ? conn : QMultiMap<QString, CONFIGROOT>{};
+    return conn;
 }
 
 int ImportConfigWindow::PerformImportConnection()
 {
-    this->exec();
-    int count = 0;
-    for (const auto &groupObject : connectionsToNewGroup)
+    importing = true;
+    return exec() == Accepted ? imported : 0;
+}
+
+void ImportConfigWindow::accept()
+{
+    if (importing)
     {
-        const auto groupName = connectionsToNewGroup.key(groupObject);
-        const auto groupId = ConnectionManager->CreateGroup(groupName, false);
-        if (groupId == NullGroupId)
-        {
-            LOG("Failed to create group while importing: " + groupName);
-            continue;
-        }
-
-        for (const auto &connConf : groupObject)
-        {
-            auto connName = groupObject.key(connConf);
-
-            auto [protocol, host, port] = GetConnectionInfo(connConf);
-            if (connName.isEmpty())
+        QList<QvConfigHandler::NewConnection> batch;
+        const auto append = [&](const auto &entries, const GroupId &group, const QString &newGroup) {
+            for (const auto &[alias, root] : entries.asKeyValueRange())
             {
-                connName = protocol + "/" + host + ":" + QSTRN(port) + "-" + GenerateRandomString(5);
+                auto name = alias;
+                if (name.isEmpty())
+                {
+                    const auto [protocol, host, port] = GetConnectionInfo(root);
+                    name = protocol + "/" + host + ":" + QString::number(port) + "-" + GenerateRandomString(5);
+                }
+                batch.append({ root, name, group, newGroup });
             }
-            if (!ConnectionManager->CreateConnection(connConf, connName, groupId).isEmpty())
-                count++;
+        };
+        for (const auto &[name, entries] : connectionsToNewGroup.asKeyValueRange())
+            append(entries, NullGroupId, name);
+        for (const auto &[group, entries] : connectionsToExistingGroup.asKeyValueRange())
+            append(entries, group, {});
+        imported = ConnectionManager->CreateConnections(batch).size();
+        if (!imported)
+        {
+            QvMessageBoxWarn(this, tr("Import Connections"), tr("Nothing was imported. Check the configuration and directory permissions."));
+            return;
         }
     }
-
-    for (const auto &groupObject : connectionsToExistingGroup)
-    {
-        const auto groupId = connectionsToExistingGroup.key(groupObject);
-        for (const auto &connConf : groupObject)
-        {
-            auto connName = groupObject.key(connConf);
-            auto [protocol, host, port] = GetConnectionInfo(connConf);
-            if (connName.isEmpty())
-            {
-                connName = protocol + "/" + host + ":" + QSTRN(port) + "-" + GenerateRandomString(5);
-            }
-            if (!ConnectionManager->CreateConnection(connConf, connName, groupId).isEmpty())
-                count++;
-        }
-    }
-
-    return count;
+    QDialog::accept();
 }
 
 void ImportConfigWindow::on_beginImportBtn_clicked()
 {
+    connectionsToExistingGroup.clear();
+    connectionsToNewGroup.clear();
     QString aliasPrefix = nameTxt->text();
 
     switch (tabWidget->currentIndex())
     {
         case LINK_PAGE:
         {
-            QStringList linkList = SplitLines(vmessConnectionStringTxt->toPlainText());
-            //
-            // Clear UI and error lists
-            linkErrors.clear();
-            vmessConnectionStringTxt->clear();
             errorsList->clear();
-            //
-            LOG(linkList.count(), "entries found.");
-
-            while (!linkList.isEmpty())
+            int valid = 0, invalid = 0, line = 0;
+            const auto lines = vmessConnectionStringTxt->toPlainText().split('\n');
+            for (const auto &text : lines)
             {
-                aliasPrefix = nameTxt->text();
-                const auto link = linkList.takeFirst().trimmed();
+                ++line;
+                const auto link = text.trimmed();
                 if (link.isEmpty() || link.startsWith("#") || link.startsWith("//"))
                     continue;
-
-                // warn if someone tries to import a https:// link
-                if (link.startsWith("https://"))
+                auto alias = aliasPrefix;
+                QString error, group;
+                const auto entries = ConvertConfigFromString(link, &alias, &error, &group);
+                if (entries.isEmpty() || !error.isEmpty())
                 {
-                    errorsList->addItem(tr("WARNING: You may have mistaken 'subscription link' with 'share link'"));
-                }
-
-                QString errMessage;
-                QString newGroupName;
-                const auto config = ConvertConfigFromString(link, &aliasPrefix, &errMessage, &newGroupName);
-
-                // If the config is empty or we have any err messages.
-                if (config.isEmpty() || !errMessage.isEmpty())
-                {
-                    // To prevent duplicated values.
-                    linkErrors[link] = QSTRN(linkErrors.count() + 1) + ": " + errMessage;
+                    ++invalid;
+                    const auto reason = link.startsWith("https://") ? tr("Use Groups for subscriptions") : tr("Invalid or unsupported link");
+                    auto item = new QListWidgetItem(tr("Line %1 · %2").arg(line).arg(reason), errorsList);
+                    item->setData(Qt::UserRole, line);
                     continue;
                 }
-                else if (newGroupName.isEmpty())
+                for (const auto &[name, root] : entries)
                 {
-                    for (const auto &conf : config)
-                    {
-                        connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }].insert(conf.first, conf.second);
-                    }
-                }
-                else
-                {
-                    for (const auto &conf : config)
-                    {
-                        connectionsToNewGroup[newGroupName].insert(conf.first, conf.second);
-                    }
+                    ++valid;
+                    auto &dest = group.isEmpty() ? connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }]
+                                                 : connectionsToNewGroup[group];
+                    dest.insert(name, root);
+                    auto item = new QListWidgetItem(tr("%1 · %2").arg(name, GetConnectionInfo(root).protocol), errorsList);
+                    item->setData(Qt::UserRole, line);
                 }
             }
-
-            if (!linkErrors.isEmpty())
+            if (!valid)
             {
-                for (const auto &item : std::as_const(linkErrors))
-                {
-                    vmessConnectionStringTxt->appendPlainText(linkErrors.key(item));
-                    errorsList->addItem(item);
-                }
-
-                vmessConnectionStringTxt->setLineWidth(errorsList->lineWidth());
-                errorsList->sortItems();
+                if (!invalid)
+                    errorsList->addItem(tr("Paste a share link to continue."));
                 return;
             }
-
+            if (invalid || valid > 1)
+            {
+                QMessageBox preview(QMessageBox::Question, tr("Review Import"),
+                                    tr("%1 valid connections · %2 invalid lines\nOnly valid connections will be imported.").arg(valid).arg(invalid),
+                                    QMessageBox::Cancel, this);
+                auto proceed = preview.addButton(tr("Import %1").arg(valid), QMessageBox::AcceptRole);
+                preview.exec();
+                if (preview.clickedButton() != proceed)
+                    return;
+            }
             break;
         }
         case ADVANCED_PAGE:
@@ -210,19 +175,11 @@ void ImportConfigWindow::on_errorsList_currentItemChanged(QListWidgetItem *curre
     if (!current)
         return;
 
-    const auto currentErrorText = current->text();
-    const auto vmessEntry = linkErrors.key(currentErrorText);
-    //
-    const auto startPos = vmessConnectionStringTxt->toPlainText().indexOf(vmessEntry);
-    const auto endPos = startPos + vmessEntry.length();
-
-    if (startPos < 0)
+    const int line = current->data(Qt::UserRole).toInt();
+    if (line <= 0)
         return;
-
-    // Select vmess string that is invalid.
-    auto c = vmessConnectionStringTxt->textCursor();
-    c.setPosition(startPos);
-    c.setPosition(endPos, QTextCursor::KeepAnchor);
+    QTextCursor c(vmessConnectionStringTxt->document()->findBlockByNumber(line - 1));
+    c.select(QTextCursor::BlockUnderCursor);
     vmessConnectionStringTxt->setTextCursor(c);
 }
 
@@ -233,6 +190,8 @@ void ImportConfigWindow::on_cancelImportBtn_clicked()
 
 void ImportConfigWindow::on_jsonEditBtn_clicked()
 {
+    connectionsToNewGroup.clear();
+    connectionsToExistingGroup.clear();
     JsonEditor w(QJsonObject(), this);
     const auto result = w.OpenEditor();
     const auto alias = nameTxt->text();

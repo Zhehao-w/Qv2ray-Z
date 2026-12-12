@@ -46,6 +46,18 @@ void InboundOutboundWidget::changeEvent(QEvent *e)
     }
 }
 
+void InboundOutboundWidget::saveExternalOutbound(const ConnectionId &id, CONFIGROOT root, const OUTBOUND &outbound)
+{
+    auto entries = root.value("outbounds").toArray();
+    if (entries.isEmpty())
+        return;
+    entries[0] = outbound;
+    root["outbounds"] = entries;
+    while (!ConnectionManager->UpdateConnection(id, root))
+        if (QvMessageBoxAsk(parentWidget(), tr("Edit Outbound"), tr("Could not save the external connection. Retry?")) != Yes)
+            return;
+}
+
 void InboundOutboundWidget::on_editBtn_clicked()
 {
     if (workingMode == NODE_INBOUND)
@@ -67,18 +79,11 @@ void InboundOutboundWidget::on_editBtn_clicked()
             }
             const auto externalId = outboundObject->connectionId;
             const auto root = ConnectionManager->GetConnectionRoot(externalId);
-            if (IsComplexConfig(root))
-            {
-                if (QvMessageBoxAsk(parentWidget(), tr("Trying to edit an Complex Config"), editExternalComplexMsg) != Yes)
-                {
-                    return;
-                }
-            }
             OUTBOUND outbound{ QJsonIO::GetValue(root, "outbounds", 0).toObject() };
             OutboundEditor editor{ outbound, parentWidget() };
             outbound = editor.OpenEditor();
             if (editor.result() == QDialog::Accepted)
-                ConnectionManager->UpdateConnection(externalId, CONFIGROOT{ QJsonObject{ { "outbounds", QJsonArray{ outbound } } } });
+                saveExternalOutbound(externalId, root, outbound);
         }
         else
         {
@@ -116,7 +121,7 @@ void InboundOutboundWidget::on_editJsonBtn_clicked()
             JsonEditor editor{ outbound, parentWidget() };
             outbound = OUTBOUND{ editor.OpenEditor() };
             if (editor.result() == QDialog::Accepted)
-                ConnectionManager->UpdateConnection(externalId, CONFIGROOT{ QJsonObject{ { "outbounds", QJsonArray{ outbound } } } });
+                saveExternalOutbound(externalId, root, outbound);
         }
         else
         {

@@ -21,10 +21,6 @@ namespace Qv2ray::core::handler
         {
             return currentId;
         }
-        const QMap<QString, ProtocolSettingsInfoObject> GetCurrentConnectionInboundInfo() const
-        {
-            return inboundInfo;
-        }
         bool IsKernelRunning() const;
         const QUrl &CurrentHttpProxyUrl() const { return httpProxyUrl; }
         const QUrl &CurrentSocksProxyUrl() const { return socksProxyUrl; }
@@ -46,7 +42,6 @@ namespace Qv2ray::core::handler
 
         CONFIGROOT activeConfig;
         KernelPaths activePaths;
-        QMap<QString, ProtocolSettingsInfoObject> inboundInfo;
         QUrl httpProxyUrl;
         QUrl socksProxyUrl;
         V2RayKernelInstance *vCoreInstance = nullptr;

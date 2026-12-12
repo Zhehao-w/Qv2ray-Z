@@ -76,17 +76,17 @@ namespace Qv2ray::core::kernel
     }
 #endif
 
-    std::pair<bool, std::optional<QString>> V2RayKernelInstance::ValidateKernel(const QString &corePath, const QString &assetsPath)
+    std::pair<bool, std::optional<QString>> V2RayKernelInstance::ValidateKernel(const QString &corePath, const QString &assetsPath, bool needsPrivateGeo)
     {
         QFile coreFile(corePath);
 
         if (!coreFile.exists())
-            return { false, tr("V2Ray core executable not found.") };
+            return { false, tr("Xray core executable not found.") };
 
         // Use open() here to prevent `executing` a folder, which may have the
         // same name as the V2Ray core.
         if (!coreFile.open(QFile::ReadOnly))
-            return { false, tr("V2Ray core file cannot be opened, please ensure there's a file instead of a folder.") };
+            return { false, tr("Xray core file cannot be opened, please ensure there's a file instead of a folder.") };
 
         coreFile.close();
 
@@ -103,13 +103,16 @@ namespace Qv2ray::core::kernel
         bool hasGeoSite = FileExistsIn(QDir(assetsPath), "geosite.dat");
 
         if (!hasGeoIP && !hasGeoSite)
-            return { false, tr("V2Ray assets path is not valid.") };
+            return { false, tr("Xray assets path is not valid.") };
 
         if (!hasGeoIP)
             return { false, tr("No geoip.dat in assets path.") };
 
         if (!hasGeoSite)
             return { false, tr("No geosite.dat in assets path.") };
+
+        if (needsPrivateGeo && !QFileInfo(QDir(assetsPath), "geoip-only-cn-private.dat").isFile())
+            return { false, tr("Missing geoip-only-cn-private.dat. Update Geo Rules in Preferences → Connection Settings.") };
 
         // Check if V2Ray core returns a version number correctly.
         QProcess proc;
@@ -118,32 +121,32 @@ namespace Qv2ray::core::kernel
 
         QString startError;
         if (!StartProcessBounded(proc, PROCESS_START_TIMEOUT_MS, &startError))
-            return { false, tr("Failed to start V2Ray core version check: %1").arg(startError) };
+            return { false, tr("Failed to start Xray core version check: %1").arg(startError) };
 
         QString finishError;
         if (!WaitForProcessFinishedBounded(proc, VERSION_FINISH_TIMEOUT_MS, PROCESS_KILL_TIMEOUT_MS, &finishError))
-            return { false, tr("V2Ray core version check timed out: %1").arg(finishError) };
+            return { false, tr("Xray core version check timed out: %1").arg(finishError) };
 
         const auto output = proc.readAll();
         const auto outputText = QString::fromLocal8Bit(output).trimmed();
 
         if (proc.exitStatus() == QProcess::CrashExit)
         {
-            return { false, outputText.isEmpty() ? tr("V2Ray core version check process crashed.")
-                                                 : tr("V2Ray core version check process crashed: %1").arg(outputText) };
+            return { false, outputText.isEmpty() ? tr("Xray core version check process crashed.")
+                                                 : tr("Xray core version check process crashed: %1").arg(outputText) };
         }
 
         const auto exitCode = proc.exitCode();
         if (exitCode != 0)
         {
-            return { false, outputText.isEmpty() ? tr("V2Ray core failed with an exit code: ") + QSTRN(exitCode)
-                                                 : tr("V2Ray core failed with exit code %1: %2").arg(exitCode).arg(outputText) };
+            return { false, outputText.isEmpty() ? tr("Xray core failed with an exit code: ") + QSTRN(exitCode)
+                                                 : tr("Xray core failed with exit code %1: %2").arg(exitCode).arg(outputText) };
         }
 
         LOG("V2Ray output: " + SplitLines(output).join(";"));
 
         if (SplitLines(output).isEmpty())
-            return { false, tr("V2Ray core returns empty string.") };
+            return { false, tr("Xray core returns empty string.") };
 
         return { true, SplitLines(output).at(0) };
     }
@@ -224,9 +227,9 @@ namespace Qv2ray::core::kernel
             {
                 QString message;
                 if (vProcess->exitStatus() == QProcess::CrashExit)
-                    message = tr("V2Ray kernel process crashed.");
+                    message = tr("Xray kernel process crashed.");
                 else
-                    message = tr("V2Ray kernel process exited unexpectedly with code %1.").arg(vProcess->exitCode());
+                    message = tr("Xray kernel process exited unexpectedly with code %1.").arg(vProcess->exitCode());
 
                 const auto diagnostics = TakeProcessDiagnostics(*vProcess);
                 if (!diagnostics.isEmpty())
@@ -264,7 +267,7 @@ namespace Qv2ray::core::kernel
             return tr("Could not stage the Xray configuration.");
         candidate.close();
         if (const auto error = ValidateConfig(candidate.fileName(), paths))
-            return tr("V2Ray kernel failed to start: ") + *error;
+            return tr("Xray kernel failed to start: ") + *error;
         return std::nullopt;
     }
 
@@ -295,14 +298,14 @@ namespace Qv2ray::core::kernel
                     startError += QStringLiteral("; cleanup failed: ") + cleanupError;
             }
             kernelStarted = vProcess->state() != QProcess::NotRunning;
-            return tr("V2Ray kernel failed to start: %1").arg(startError);
+            return tr("Xray kernel failed to start: %1").arg(startError);
         }
 
         QString stabilityError;
         if (!ConfirmProcessStable(*vProcess, PROCESS_STABILITY_GRACE_MS, &stabilityError))
         {
             kernelStarted = false;
-            return tr("V2Ray kernel exited during startup: %1").arg(stabilityError);
+            return tr("Xray kernel exited during startup: %1").arg(stabilityError);
         }
 
         kernelStarted = true;

@@ -128,6 +128,19 @@ TEST_CASE("Strict JSON object reads distinguish missing invalid and valid metada
     REQUIRE(validResult.object.value("connection").toObject().value("name").toString() == "kept");
 }
 
+TEST_CASE("Subscription filters combine inclusion and exclusion without treating blanks as matches")
+{
+    const auto relation = GENERATE(RELATION_AND, RELATION_OR);
+    SubscriptionConfigObject options;
+    options.IncludeKeywords = { " A ", "B", " " };
+    options.ExcludeKeywords = { "X", "Y" };
+    options.IncludeRelation = options.ExcludeRelation = relation;
+    const QList<std::pair<QString, int>> entries{ { "ABX", 1 }, { "ABXY", 2 }, { "B", 3 } };
+    const auto selected = FilterSubscription(entries, options);
+    REQUIRE(selected.size() == 1);
+    REQUIRE(selected.first().second == (relation == RELATION_AND ? 1 : 3));
+}
+
 TEST_CASE("Subscription membership removes unmatched nodes only after confirmation")
 {
     const auto confirmed = GENERATE(false, true);
@@ -171,7 +184,7 @@ TEST_CASE("Persistence transaction commits writes and deletes as one unit")
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
 }
 
-TEST_CASE("Prepared persistence journal rolls back a partially applied multi-file transaction")
+TEST_CASE("Crash recovery rolls prepared transactions back and committed transactions forward")
 {
     QTemporaryDir root;
     REQUIRE(root.isValid());
@@ -180,17 +193,27 @@ TEST_CASE("Prepared persistence journal rolls back a partially applied multi-fil
     const QList<std::optional<QByteArray>> oldPayloads{ QByteArray("old-root"), QByteArray("old-connections"), QByteArray("old-groups"),
                                                        QByteArray("old-removed") };
     const QList<std::optional<QByteArray>> newPayloads{ QByteArray("new-root"), QByteArray("new-connections"), QByteArray("new-groups"), std::nullopt };
-    stageJournal(root.path(), "prepared", targets, oldPayloads, newPayloads);
+    const bool committed = GENERATE(false, true);
+    stageJournal(root.path(), committed ? "committed" : "prepared", targets, oldPayloads, newPayloads);
 
     writeBytes(QDir(root.path()).filePath(targets[0]), "new-root");
-    writeBytes(QDir(root.path()).filePath(targets[1]), "new-connections");
-    REQUIRE_FALSE(QFile::exists(QDir(root.path()).filePath(targets[2])));
-    REQUIRE_FALSE(QFile::exists(QDir(root.path()).filePath(targets[3])));
-
+    writeBytes(QDir(root.path()).filePath(targets[1]), committed ? "old-connections" : "new-connections");
+    if (committed)
+    {
+        writeBytes(QDir(root.path()).filePath(targets[2]), "old-groups");
+        writeBytes(QDir(root.path()).filePath(targets[3]), "old-removed");
+    }
     const auto recovery = RecoverPersistenceTransaction(root.path());
-    REQUIRE(recovery.action == PersistenceRecoveryAction::RolledBack);
+    REQUIRE(recovery.action == (committed ? PersistenceRecoveryAction::RolledForward : PersistenceRecoveryAction::RolledBack));
+    const auto &expected = committed ? newPayloads : oldPayloads;
     for (int i = 0; i < targets.size(); ++i)
-        REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[i])).toUtf8() == *oldPayloads[i]);
+    {
+        const auto path = QDir(root.path()).filePath(targets[i]);
+        if (expected[i])
+            REQUIRE(StringFromFile(path).toUtf8() == *expected[i]);
+        else
+            REQUIRE_FALSE(QFile::exists(path));
+    }
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
 }
 
@@ -266,31 +289,6 @@ TEST_CASE("Interrupted Geo rules updates recover without touching the configurat
     REQUIRE(StringFromFile(path) == "original");
     REQUIRE(QDir(configurationJournal).exists());
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path(), PersistenceScope::GeoRules)).exists());
-}
-
-TEST_CASE("Committed persistence journal rolls forward all targets after a crash before cleanup")
-{
-    QTemporaryDir root;
-    REQUIRE(root.isValid());
-
-    const QStringList targets{ "connections/a.json", "connections.json", "groups.json", "connections/removed.json" };
-    const QList<std::optional<QByteArray>> oldPayloads{ QByteArray("old-root"), QByteArray("old-connections"), QByteArray("old-groups"),
-                                                       QByteArray("old-removed") };
-    const QList<std::optional<QByteArray>> newPayloads{ QByteArray("new-root"), QByteArray("new-connections"), QByteArray("new-groups"), std::nullopt };
-    stageJournal(root.path(), "committed", targets, oldPayloads, newPayloads);
-
-    writeBytes(QDir(root.path()).filePath(targets[0]), "new-root");
-    writeBytes(QDir(root.path()).filePath(targets[1]), "old-connections");
-    writeBytes(QDir(root.path()).filePath(targets[2]), "old-groups");
-    writeBytes(QDir(root.path()).filePath(targets[3]), "old-removed");
-
-    const auto recovery = RecoverPersistenceTransaction(root.path());
-    REQUIRE(recovery.action == PersistenceRecoveryAction::RolledForward);
-    REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[0])) == "new-root");
-    REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[1])) == "new-connections");
-    REQUIRE(StringFromFile(QDir(root.path()).filePath(targets[2])) == "new-groups");
-    REQUIRE_FALSE(QFile::exists(QDir(root.path()).filePath(targets[3])));
-    REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
 }
 
 TEST_CASE("Recovery fails closed before applying a corrupt staged payload")

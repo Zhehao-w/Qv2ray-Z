@@ -22,26 +22,26 @@
 
 using namespace Qv2ray::ui::group_manager_safety;
 
-#define SELECTED_ROWS_INDEX                                                                                                                          \
-    ([&]() {                                                                                                                                         \
-        const auto &__selection = connectionsTable->selectedItems();                                                                                 \
-        QSet<int> rows;                                                                                                                              \
-        for (const auto &selection : __selection)                                                                                                    \
-        {                                                                                                                                            \
-            rows.insert(connectionsTable->row(selection));                                                                                           \
-        }                                                                                                                                            \
-        return rows;                                                                                                                                 \
-    }())
+QList<ConnectionId> GroupManager::selectedConnections() const
+{
+    QList<ConnectionId> ids;
+    for (const auto &index : connectionsTable->selectionModel()->selectedRows())
+        if (!connectionsTable->isRowHidden(index.row()))
+            ids.append(ConnectionId{ index.data(Qt::UserRole).toString() });
+    return ids;
+}
 
-#define GET_SELECTED_CONNECTION_IDS(connectionIdList)                                                                                                \
-    ([&]() {                                                                                                                                         \
-        QList<ConnectionId> _list;                                                                                                                   \
-        for (const auto &i : connectionIdList)                                                                                                       \
-        {                                                                                                                                            \
-            _list.push_back(ConnectionId(connectionsTable->item(i, 0)->data(Qt::UserRole).toString()));                                              \
-        }                                                                                                                                            \
-        return _list;                                                                                                                                \
-    }())
+void GroupManager::filterConnections()
+{
+    const auto query = connectionSearch->text().trimmed();
+    for (int row = 0; row < connectionsTable->rowCount(); ++row)
+    {
+        bool match = query.isEmpty();
+        for (int column = 0; !match && column < connectionsTable->columnCount(); ++column)
+            match = connectionsTable->item(row, column)->text().contains(query, Qt::CaseInsensitive);
+        connectionsTable->setRowHidden(row, !match);
+    }
+}
 
 GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
 {
@@ -90,10 +90,58 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     //
     connect(exportConnectionAction, &QAction::triggered, this, &GroupManager::onRCMExportConnectionTriggered);
     connect(deleteConnectionAction, &QAction::triggered, this, &GroupManager::onRCMDeleteConnectionTriggered);
-    // Bind the functor to this dialog as its context object. Qt will disconnect it
-    // automatically when the Group Manager is destroyed, so reopening cannot leave
-    // a ConnectionManager signal targeting stale UI state.
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionLinkedWithGroup, this, [this] { reloadConnectionsList(currentGroupId); });
+    buttonBox->button(QDialogButtonBox::Ok)->setText(tr("Save"));
+    auto groupSearch = new QLineEdit(this);
+    groupSearch->setPlaceholderText(tr("Search groups"));
+    groupSearch->setClearButtonEnabled(true);
+    verticalLayout_3->insertWidget(0, groupSearch);
+    connect(groupSearch, &QLineEdit::textChanged, this, [this](const QString &query) {
+        for (int i = 0; i < groupList->count(); ++i)
+        {
+            auto item = groupList->item(i);
+            item->setHidden(!item->text().contains(query.trimmed(), Qt::CaseInsensitive));
+        }
+        removeGroupButton->setEnabled(currentGroupId != DefaultGroupId && groupList->currentItem() && !groupList->currentItem()->isHidden());
+    });
+    connect(addGroupButton, &QToolButton::pressed, groupSearch, &QLineEdit::clear);
+    connectionSearch = new QLineEdit(this);
+    connectionSearch->setClearButtonEnabled(true);
+    connect(connectionSearch, &QLineEdit::textChanged, this, &GroupManager::filterConnections);
+    gridLayout_2->addWidget(connectionSearch, 0, 0, 1, 3);
+    auto actions = new QHBoxLayout;
+    for (auto menu : { connectionListRCMenu_CopyToMenu, connectionListRCMenu_MoveToMenu, connectionListRCMenu_LinkToMenu })
+    {
+        auto button = new QPushButton(menu->title(), this);
+        button->setMenu(menu);
+        actions->addWidget(button);
+        button->setEnabled(false);
+        connect(connectionsTable, &QTableWidget::itemSelectionChanged, button, [this, button] {
+            button->setEnabled(!connectionsTable->selectedRanges().isEmpty());
+        });
+    }
+    actions->addStretch();
+    gridLayout_2->addLayout(actions, 2, 0);
+    gridLayout_2->setColumnStretch(0, 1);
+    updateButton->setEnabled(groupIsSubscriptionGroup->isChecked());
+    connect(groupIsSubscriptionGroup, &QGroupBox::toggled, this, [this](bool active) {
+        updateButton->setEnabled(active && updatingGroup == NullGroupId);
+    });
+    updateStatus = new QLabel(this);
+    verticalLayout->insertWidget(verticalLayout->count() - 1, updateStatus);
+    connect(ConnectionManager, &QvConfigHandler::SubscriptionFinished, this, [this](const GroupId &id, bool applied) {
+        if (updatingGroup != id)
+            return;
+        updatingGroup = NullGroupId;
+        updateButton->setEnabled(groupIsSubscriptionGroup->isChecked());
+        if (id != currentGroupId)
+            return;
+        updateStatus->setText(applied ? tr("Subscription updated.") : tr("Update not applied. Existing connections were kept."));
+        if (applied)
+        {
+            lastUpdatedLabel->setText(timeToString(ConnectionManager->GetGroupMetaObject(id).lastUpdatedDate));
+            reloadConnectionsList(id);
+        }
+    });
     //
     connect(ConnectionManager, &QvConfigHandler::OnGroupCreated, this, &GroupManager::reloadGroupRCMActions);
     connect(ConnectionManager, &QvConfigHandler::OnGroupDeleted, this, &GroupManager::reloadGroupRCMActions);
@@ -115,12 +163,11 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
         tabWidget->setEnabled(false);
     }
 
-    reloadGroupRCMActions();
 }
 
 void GroupManager::onRCMDeleteConnectionTriggered()
 {
-    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
+    const auto list = selectedConnections();
     if (list.isEmpty())
         return;
 
@@ -164,7 +211,7 @@ void GroupManager::onRCMDeleteConnectionTriggered()
 
 void GroupManager::onRCMExportConnectionTriggered()
 {
-    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
+    const auto list = selectedConnections();
     if (list.isEmpty())
         return;
 
@@ -225,21 +272,29 @@ void GroupManager::reloadGroupRCMActions()
     connectionListRCMenu_LinkToMenu->clear();
     for (const auto &group : ConnectionManager->AllGroups())
     {
-        auto cpAction = new QAction(GetDisplayName(group), connectionListRCMenu_CopyToMenu);
-        auto mvAction = new QAction(GetDisplayName(group), connectionListRCMenu_MoveToMenu);
-        auto lnAction = new QAction(GetDisplayName(group), connectionListRCMenu_LinkToMenu);
-        //
-        cpAction->setData(group.toString());
-        mvAction->setData(group.toString());
-        lnAction->setData(group.toString());
-        //
-        connectionListRCMenu_CopyToMenu->addAction(cpAction);
-        connectionListRCMenu_MoveToMenu->addAction(mvAction);
-        connectionListRCMenu_LinkToMenu->addAction(lnAction);
-        //
-        connect(cpAction, &QAction::triggered, this, &GroupManager::onRCMActionTriggered_Copy);
-        connect(mvAction, &QAction::triggered, this, &GroupManager::onRCMActionTriggered_Move);
-        connect(lnAction, &QAction::triggered, this, &GroupManager::onRCMActionTriggered_Link);
+        for (auto menu : { connectionListRCMenu_CopyToMenu, connectionListRCMenu_MoveToMenu, connectionListRCMenu_LinkToMenu })
+        {
+            auto action = menu->addAction(GetDisplayName(group));
+            action->setEnabled(group != currentGroupId || menu == connectionListRCMenu_CopyToMenu);
+            connect(action, &QAction::triggered, this, [this, group, menu] {
+                const auto ids = selectedConnections();
+                if (ids.isEmpty())
+                    return;
+                bool saved;
+                if (menu == connectionListRCMenu_CopyToMenu)
+                {
+                    QList<QvConfigHandler::NewConnection> copies;
+                    for (const auto &id : ids)
+                        copies.append({ ConnectionManager->GetConnectionRoot(id), GetDisplayName(id), group, {} });
+                    saved = !ConnectionManager->CreateConnections(copies).isEmpty();
+                }
+                else
+                    saved = ConnectionManager->TransferConnections(ids, currentGroupId, group, menu == connectionListRCMenu_MoveToMenu);
+                if (!saved)
+                    QvMessageBoxWarn(this, tr("Groups"), tr("The batch could not be saved. No connections were changed."));
+                reloadConnectionsList(currentGroupId);
+            });
+        }
     }
 }
 
@@ -250,6 +305,7 @@ void GroupManager::reloadConnectionsList(const GroupId &group)
     connectionsTable->clearContents();
     connectionsTable->model()->removeRows(0, connectionsTable->rowCount());
     const auto &connections = ConnectionManager->GetConnections(group);
+    tabWidget->setTabText(0, tr("Connections (%1)").arg(connections.size()));
     for (auto i = 0; i < connections.count(); i++)
     {
         const auto &conn = connections.at(i);
@@ -274,46 +330,8 @@ void GroupManager::reloadConnectionsList(const GroupId &group)
         connectionsTable->setItem(i, 3, groupsItem);
     }
     connectionsTable->resizeColumnsToContents();
-}
-
-void GroupManager::onRCMActionTriggered_Copy()
-{
-    const auto _sender = qobject_cast<QAction *>(sender());
-    const GroupId groupId{ _sender->data().toString() };
-    //
-    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
-    for (const auto &connId : list)
-    {
-        const auto &connectionId = ConnectionId(connId);
-        ConnectionManager->CreateConnection(ConnectionManager->GetConnectionRoot(connectionId), GetDisplayName(connectionId), groupId, true);
-    }
-    reloadConnectionsList(currentGroupId);
-}
-
-void GroupManager::onRCMActionTriggered_Link()
-{
-    const auto _sender = qobject_cast<QAction *>(sender());
-    const GroupId groupId{ _sender->data().toString() };
-    //
-    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
-    for (const auto &connId : list)
-    {
-        ConnectionManager->LinkConnectionWithGroup(ConnectionId(connId), groupId);
-    }
-    reloadConnectionsList(currentGroupId);
-}
-
-void GroupManager::onRCMActionTriggered_Move()
-{
-    const auto _sender = qobject_cast<QAction *>(sender());
-    const GroupId groupId{ _sender->data().toString() };
-    //
-    const auto list = GET_SELECTED_CONNECTION_IDS(SELECTED_ROWS_INDEX);
-    for (const auto &connId : list)
-    {
-        ConnectionManager->MoveConnectionFromToGroup(ConnectionId(connId), currentGroupId, groupId);
-    }
-    reloadConnectionsList(currentGroupId);
+    connectionSearch->setPlaceholderText(tr("Search name, protocol, host or group"));
+    filterConnections();
 }
 
 void GroupManager::updateColorScheme()
@@ -322,7 +340,27 @@ void GroupManager::updateColorScheme()
     removeGroupButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
 }
 
-GroupManager::~GroupManager(){};
+bool GroupManager::saveGroupDetails()
+{
+    auto draft = ConnectionManager->GetGroupMetaObject(currentGroupId);
+    draft.displayName = groupNameTxt->text().trimmed();
+    draft.isSubscription = groupIsSubscriptionGroup->isChecked();
+    auto &options = draft.subscriptionOption;
+    options.address = subAddrTxt->text().trimmed();
+    options.updateInterval = updateIntervalSB->value();
+    if (subscriptionTypeCB->currentIndex() >= 0)
+        options.type = subscriptionTypeCB->currentData().toString();
+    options.IncludeKeywords = SplitLines(IncludeKeywords->toPlainText());
+    options.ExcludeKeywords = SplitLines(ExcludeKeywords->toPlainText());
+    options.IncludeRelation = static_cast<SubscriptionFilterRelation>(IncludeRelation->currentIndex());
+    options.ExcludeRelation = static_cast<SubscriptionFilterRelation>(ExcludeRelation->currentIndex());
+    if (draft.displayName.isEmpty() || !ConnectionManager->SaveGroupDetails(currentGroupId, draft))
+        return false;
+    for (int i = 0; i < groupList->count(); ++i)
+        if (groupList->item(i)->data(Qt::UserRole).toString() == currentGroupId.toString())
+            groupList->item(i)->setText(draft.displayName);
+    return true;
+}
 
 bool GroupManager::saveCurrentRouteSettings(QString *error)
 {
@@ -340,16 +378,19 @@ bool GroupManager::saveCurrentRouteSettings(QString *error)
         settings.dnsConfig = dns;
         settings.fakeDNSConfig = fakedns;
         settings.routeConfig = routeSettingsWidget->GetRouteConfig();
-        if (RouteManager->SaveGroupSettings(routeId, settings))
+        if (!saveGroupDetails())
+            reason = tr("Check the group name and configuration directory permissions.");
+        else if (!RouteManager->SaveGroupSettings(routeId, settings))
+            reason = RouteManager->GetRouteStorageError();
+        else
             return true;
-        reason = RouteManager->GetRouteStorageError();
     }
 
-    const auto message = tr("Routing settings could not be saved. The Group Editor will remain open on the current group.\n\n%1").arg(reason);
+    const auto message = tr("Group settings could not be saved. The Group Editor will remain open on the current group.\n\n%1").arg(reason);
     if (error)
         *error = message;
     else
-        QvMessageBoxWarn(this, tr("Could not save routing settings"), message);
+        QvMessageBoxWarn(this, tr("Could not save group settings"), message);
     return false;
 }
 
@@ -377,19 +418,21 @@ void GroupManager::on_updateButton_clicked()
         QvMessageBoxWarn(this, tr("Update Subscription"), tr("The subscription link is empty."));
         return;
     }
-    if (!QUrl(address).isValid())
+    const QUrl url(address);
+    if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "https" && url.scheme() != "http"))
     {
-        QvMessageBoxWarn(this, tr("Update Subscription"), tr("The subscription link is invalid."));
+        QvMessageBoxWarn(this, tr("Update Subscription"), tr("Enter an HTTP or HTTPS subscription URL."));
         return;
     }
-    if (QvMessageBoxAsk(this, tr("Update Subscription"), tr("Would you like to update the subscription?")) == Yes)
+    if (!groupIsSubscriptionGroup->isChecked() || !saveGroupDetails())
     {
-        this->setEnabled(false);
-        qApp->processEvents();
-        ConnectionManager->UpdateSubscription(currentGroupId);
-        this->setEnabled(true);
-        loadCurrentGroup(groupList->currentItem());
+        QvMessageBoxWarn(this, tr("Update Subscription"), tr("Enable the subscription and check that the group can be saved."));
+        return;
     }
+    updatingGroup = currentGroupId;
+    updateButton->setEnabled(false);
+    updateStatus->setText(tr("Updating subscription…"));
+    ConnectionManager->UpdateSubscriptionAsync(currentGroupId);
 }
 
 void GroupManager::on_removeGroupButton_clicked()
@@ -444,7 +487,11 @@ void GroupManager::loadCurrentGroup(QListWidgetItem *item)
         return;
     }
     groupInfoGroupBox->setEnabled(true);
+    tabWidget->setEnabled(true);
     currentGroupId = GroupId(item->data(Qt::UserRole).toString());
+    reloadGroupRCMActions();
+    updateStatus->setText(updatingGroup == currentGroupId ? tr("Updating subscription…") : QString());
+    removeGroupButton->setEnabled(currentGroupId != DefaultGroupId);
     groupNameTxt->setText(GetDisplayName(currentGroupId));
     //
     const auto _group = ConnectionManager->GetGroupMetaObject(currentGroupId);
@@ -456,36 +503,19 @@ void GroupManager::loadCurrentGroup(QListWidgetItem *item)
     {
         const auto &type = _group.subscriptionOption.type;
         const auto index = subscriptionTypeCB->findData(type);
+        subscriptionTypeCB->setCurrentIndex(index);
         if (index < 0)
             QvMessageBoxWarn(this, tr("Unknown Subscription Type"), tr("Unknown subscription type \"%1\", a plugin may be missing.").arg(type));
-        else
-            subscriptionTypeCB->setCurrentIndex(index);
+
     }
     //
     // Import filters
     {
         IncludeRelation->setCurrentIndex(_group.subscriptionOption.IncludeRelation);
-        IncludeKeywords->clear();
-        for (const auto &key : _group.subscriptionOption.IncludeKeywords)
-        {
-            auto str = key.trimmed();
-            if (!str.isEmpty())
-            {
-                IncludeKeywords->appendPlainText(str);
-            }
-        }
         ExcludeRelation->setCurrentIndex(_group.subscriptionOption.ExcludeRelation);
-        ExcludeKeywords->clear();
-        for (const auto &key : _group.subscriptionOption.ExcludeKeywords)
-        {
-            auto str = key.trimmed();
-            if (!str.isEmpty())
-            {
-                ExcludeKeywords->appendPlainText(str);
-            }
-        }
+        IncludeKeywords->setPlainText(_group.subscriptionOption.IncludeKeywords.join('\n'));
+        ExcludeKeywords->setPlainText(_group.subscriptionOption.ExcludeKeywords.join('\n'));
     }
-    //
     // Load DNS / Route config
     const auto routeId = ConnectionManager->GetGroupRoutingId(currentGroupId);
     {
@@ -500,27 +530,6 @@ void GroupManager::loadCurrentGroup(QListWidgetItem *item)
     reloadConnectionsList(currentGroupId);
 }
 
-void GroupManager::on_IncludeRelation_currentTextChanged(const QString &)
-{
-    ConnectionManager->SetSubscriptionIncludeRelation(currentGroupId, (SubscriptionFilterRelation) IncludeRelation->currentIndex());
-}
-
-void GroupManager::on_ExcludeRelation_currentTextChanged(const QString &)
-{
-    ConnectionManager->SetSubscriptionExcludeRelation(currentGroupId, (SubscriptionFilterRelation) ExcludeRelation->currentIndex());
-}
-
-void GroupManager::on_IncludeKeywords_textChanged()
-{
-    QStringList keywords = IncludeKeywords->toPlainText().replace("\r", "").split("\n");
-    ConnectionManager->SetSubscriptionIncludeKeywords(currentGroupId, keywords);
-}
-
-void GroupManager::on_ExcludeKeywords_textChanged()
-{
-    QStringList keywords = ExcludeKeywords->toPlainText().replace("\r", "").split("\n");
-    ConnectionManager->SetSubscriptionExcludeKeywords(currentGroupId, keywords);
-}
 
 void GroupManager::on_groupList_currentItemChanged(QListWidgetItem *current, QListWidgetItem *priv)
 {
@@ -548,7 +557,7 @@ void GroupManager::on_groupList_currentItemChanged(QListWidgetItem *current, QLi
                                }
                                routeSaveErrorPending = false;
                                on_groupList_itemSelectionChanged();
-                               QvMessageBoxWarn(this, tr("Could not save routing settings"), error);
+                               QvMessageBoxWarn(this, tr("Could not save group settings"), error);
                            });
         return;
     }
@@ -558,26 +567,6 @@ void GroupManager::on_groupList_currentItemChanged(QListWidgetItem *current, QLi
     }
 }
 
-void GroupManager::on_subAddrTxt_textEdited(const QString &arg1)
-{
-    ConnectionManager->SetSubscriptionData(currentGroupId, std::nullopt, arg1);
-}
-
-void GroupManager::on_updateIntervalSB_valueChanged(double arg1)
-{
-    ConnectionManager->SetSubscriptionData(currentGroupId, std::nullopt, std::nullopt, arg1);
-}
-
-void GroupManager::on_groupIsSubscriptionGroup_clicked(bool checked)
-{
-    ConnectionManager->SetSubscriptionData(currentGroupId, checked);
-}
-
-void GroupManager::on_groupNameTxt_textEdited(const QString &arg1)
-{
-    groupList->selectedItems().first()->setText(arg1);
-    ConnectionManager->RenameGroup(currentGroupId, arg1.trimmed());
-}
 
 void GroupManager::on_deleteSelectedConnBtn_clicked()
 {
@@ -586,22 +575,17 @@ void GroupManager::on_deleteSelectedConnBtn_clicked()
 
 void GroupManager::on_exportSelectedConnBtn_clicked()
 {
-    if (connectionsTable->selectedItems().isEmpty())
+    if (selectedConnections().isEmpty())
     {
         connectionsTable->selectAll();
     }
     onRCMExportConnectionTriggered();
 }
 
-#undef GET_SELECTED_CONNECTION_IDS
+
 
 void GroupManager::on_connectionsTable_customContextMenuRequested(const QPoint &pos)
 {
     Q_UNUSED(pos)
     connectionListRCMenu->popup(QCursor::pos());
-}
-
-void GroupManager::on_subscriptionTypeCB_currentIndexChanged(int)
-{
-    ConnectionManager->SetSubscriptionType(currentGroupId, subscriptionTypeCB->currentData().toString());
 }

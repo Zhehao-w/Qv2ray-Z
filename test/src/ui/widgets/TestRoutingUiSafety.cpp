@@ -15,6 +15,9 @@
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
+#include "ui/widgets/windows/w_ImportConfig.hpp"
+#include "base/Hysteria2Config.hpp"
+#include <QProcess>
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
 
@@ -349,6 +352,10 @@ TEST_CASE("Advanced routing preserves the automatic strategy separately from exp
 
     auto *blockAds = Child<QToolButton>(editor, "builtInSchemeBtn")->menu()->actions().at(1);
     REQUIRE(blockAds->text() == "Block Ads");
+    application->answer = No;
+    blockAds->trigger();
+    REQUIRE(editor.GetRouteConfig() == edited);
+    application->answer = Yes;
     blockAds->trigger();
     const auto ads = editor.GetRouteConfig();
     REQUIRE(strategy->currentText() == "Automatic");
@@ -586,6 +593,8 @@ TEST_CASE("Replacing DNS models clears stale rows and does not rewrite server de
     Fixture fixture;
     DnsSettingsWidget widget;
     auto model = DNSObject::fromJson(ComplexRoot().value("dns").toObject());
+    // The typed settings model only accepts single destinations. SetDNSJson covers arrays.
+    model.hosts.remove("array.example");
     model.servers[0].QV2RAY_DNS_IS_COMPLEX_DNS = true;
     model.servers[0].port = 5353;
     widget.SetDNSObject(model, {});
@@ -708,7 +717,8 @@ TEST_CASE("A failed group save keeps the draft out of the runtime configuration"
     if (damagedStorage)
     {
         EditLine(Child<QLineEdit>(manager, "groupNameTxt"), "correct-group");
-        REQUIRE(GetDisplayName(previousId) == "correct-group");
+        REQUIRE(GetDisplayName(previousId) != "correct-group");
+        REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == "correct-group");
         REQUIRE(GetDisplayName(GroupId{ target->data(Qt::UserRole).toString() }) != "correct-group");
         REQUIRE(StringFromFile(path) == "{broken");
     }
@@ -883,4 +893,129 @@ TEST_CASE("Declining group deletion and canceling the dialog do not persist pend
     REQUIRE(StringFromFile(application->ConfigPath + "routes.json") == before);
     const auto routeId = ConnectionManager->GetGroupRoutingId(second);
     REQUIRE(std::get<1>(RouteManager->GetDNSSettings(routeId)).tag != "uncommitted-tag");
+}
+
+TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
+{
+    Fixture fixture;
+    ImportConfigWindow dialog;
+    auto input = Child<QPlainTextEdit>(dialog, "vmessConnectionStringTxt");
+    const QString text = "hy2://test@server.example:443/#Valid\nhy2://server.example:65536";
+    input->setPlainText(text);
+    bool reviewed = false;
+    QTimer::singleShot(0, &dialog, [&] {
+        QTimer::singleShot(0, &dialog, [&] {
+            if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                reviewed = true;
+                box->reject();
+            }
+        });
+        dialog.findChild<QPushButton *>("beginImportBtn")->click();
+        dialog.reject();
+    });
+    REQUIRE(dialog.PerformImportConnection() == 0);
+    REQUIRE(reviewed);
+    REQUIRE(input->toPlainText() == text);
+    REQUIRE(ConnectionManager->GetConnections().isEmpty());
+}
+
+TEST_CASE("Batch writes keep identical roots distinct and roll back failed edits")
+{
+    Fixture fixture;
+    const auto root = ComplexRoot();
+    int changes = 0;
+    QObject::connect(ConnectionManager, &QvConfigHandler::MembershipChanged, ConnectionManager, [&] { ++changes; });
+    const auto pairs = ConnectionManager->CreateConnections({ { root, "one", DefaultGroupId, {} }, { root, "two", DefaultGroupId, {} } });
+    REQUIRE(pairs.size() == 2);
+    REQUIRE(changes == 1);
+    QList<ConnectionId> ids{ pairs[0].connectionId, pairs[1].connectionId };
+    REQUIRE(GetDisplayName(ids[0]) == "one");
+    REQUIRE(GetDisplayName(ids[1]) == "two");
+    const auto group = ConnectionManager->CreateGroup("target", false);
+    REQUIRE(ConnectionManager->TransferConnections(ids, DefaultGroupId, group, false));
+    REQUIRE(ConnectionManager->TransferConnections(ids, DefaultGroupId, group, true));
+    REQUIRE(ConnectionManager->GetConnections(DefaultGroupId).isEmpty());
+    REQUIRE(ConnectionManager->GetConnections(group) == ids);
+
+    const auto path = application->ConfigPath + "groups.json";
+    REQUIRE(QFile::rename(path, path + ".saved"));
+    REQUIRE(QDir().mkdir(path));
+    REQUIRE(ConnectionManager->CreateConnections({ { root, "copy", group, {} }, { root, "extra", NullGroupId, "new" } }).isEmpty());
+    auto edited = root;
+    edited["futureRoot"] = false;
+    REQUIRE_FALSE(ConnectionManager->UpdateConnection(ids[0], edited, "changed"));
+    REQUIRE(GetDisplayName(ids[0]) == "one");
+    REQUIRE(ConnectionManager->GetConnectionRoot(ids[0]) == root);
+    REQUIRE(ConnectionManager->GetConnections(group) == ids);
+    REQUIRE(ConnectionManager->AllGroups().size() == 2);
+    REQUIRE(QDir().rmdir(path));
+    REQUIRE(QFile::rename(path + ".saved", path));
+}
+
+TEST_CASE("Subscription refresh does not reset pending group DNS settings")
+{
+    Fixture fixture;
+    const auto group = ConnectionManager->CreateGroup("subscription", true);
+    GroupManager manager;
+    auto list = Child<QListWidget>(manager, "groupList");
+    list->setCurrentItem(list->findItems("subscription", Qt::MatchExactly).first());
+    EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "pending");
+    EditLine(Child<QLineEdit>(manager, "subAddrTxt"), "http://127.0.0.1:1/fixture");
+    REQUIRE(ConnectionManager->GetGroupMetaObject(group).subscriptionOption.address.isEmpty());
+    Child<QPushButton>(manager, "updateButton")->click();
+    REQUIRE_FALSE(Child<QPushButton>(manager, "updateButton")->isEnabled());
+    ConnectionManager->SubscriptionFinished(group, true);
+    REQUIRE(Child<QLineEdit>(manager, "dnsTagTxt")->text() == "pending");
+}
+
+TEST_CASE("Duplicate static DNS mappings are identified before serialization")
+{
+    Fixture fixture;
+    DnsSettingsWidget widget;
+    widget.SetDNSJson(ComplexRoot().value("dns"));
+    REQUIRE(widget.ValidationError().isEmpty());
+    auto table = Child<QTableWidget>(widget, "staticResolvedDomainsTable");
+    table->item(1, 0)->setText(table->item(0, 0)->text());
+    REQUIRE(widget.ValidationError().contains("repeats"));
+    REQUIRE(table->currentRow() == 1);
+}
+
+TEST_CASE("Statistics listener and port validation honor both API switches")
+{
+    Fixture fixture;
+    const bool enabled = GENERATE(true, false);
+    const bool disabledByFlag = GENERATE(true, false);
+    GlobalConfig.kernelConfig.enableAPI = enabled;
+    GlobalConfig.kernelConfig.statsPort = GlobalConfig.inboundConfig.httpSettings.port;
+    application->StartupArguments.noAPI = disabledByFlag;
+    const auto generated = RouteManager->GenerateFinalConfig(ComplexRoot(), NullRoutingId, true);
+    REQUIRE(generated.contains("api") == (enabled && !disabledByFlag));
+    PreferencesWindow preferences;
+    REQUIRE(QMetaObject::invokeMethod(&preferences, "on_buttonBox_accepted", Qt::DirectConnection));
+    REQUIRE(application->warning.contains("assigned twice") == (enabled && !disabledByFlag));
+}
+
+TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
+{
+    const auto binary = qEnvironmentVariable("XRAY_BIN");
+    if (binary.isEmpty())
+        SKIP("The Windows package job supplies the verified Xray binary");
+    Fixture fixture;
+    QString name, error;
+    const auto outbound = Qv2ray::base::hysteria2::ParseShareLink("hy2://fixture@server.example:443/?sni=server.example", &name, &error);
+    REQUIRE(error.isEmpty());
+    auto &mode = GlobalConfig.defaultRouteConfig.connectionConfig;
+    mode.bypassCN = mode.bypassLAN = false;
+    CONFIGROOT input(QJsonObject{ { "outbounds", QJsonArray{ outbound } } });
+    const auto generated = RouteManager->GenerateFinalConfig(input, NullRoutingId, false);
+    const auto path = fixture.directory.filePath("runtime.json");
+    REQUIRE(StringToFile(JsonToString(generated), path));
+    QProcess check;
+    check.setProcessChannelMode(QProcess::MergedChannels);
+    check.start(binary, { "run", "-test", "-c", path });
+    REQUIRE(check.waitForFinished(10000));
+    INFO(check.readAll().toStdString());
+    REQUIRE(check.exitStatus() == QProcess::NormalExit);
+    REQUIRE(check.exitCode() == 0);
 }
