@@ -47,7 +47,7 @@ The release package includes:
 - `geoip-only-cn-private.dat`
 - `release-manifest.json` with source, Xray, Geo, Qt, and toolchain metadata
 
-Before upgrading, exit the previous Qv2ray-Z instance and extract the new ZIP into a fresh directory. Version 4.1.0 uses an updated protocol for commands between instances. Copy your existing `config/` directory if you use a portable profile. Keep a copy of the profile for rollback. On a machine without the current Visual C++ x64 runtime, install the Visual C++ Redistributable before launching.
+Before upgrading, exit the previous Qv2ray-Z instance and extract the new ZIP into a fresh directory. Versions from 4.1.0 onward use an updated protocol for commands between instances. Copy your existing `config/` directory if you use a portable profile. Keep a copy of the profile for rollback. On a machine without the current Visual C++ x64 runtime, install the Visual C++ Redistributable before launching.
 
 The bundled Xray binary and assets are ready for normal use. Advanced users can still point Qv2ray-Z at custom core or asset paths from Preferences when needed.
 
@@ -120,17 +120,25 @@ Qv2ray-Z keeps the familiar Qv2ray connection workflow while focusing the mainta
 - connect, disconnect, and switch connections from the main window or tray
 - use **System Proxy on Connect** as the persistent automatic proxy preference
 - use the tray **Enable System Proxy** / **Disable System Proxy** actions as immediate manual commands
-- use the synchronized **Bypass CN Mainland** tray toggle or Preferences setting for the same persisted routing preference
+- choose a **Routing Mode** from the tray or Preferences
 - use simplified routing presets or advanced custom routing rules
-- manage subscriptions with the retained subscription workflow
+- manage subscription sources, filters and updates under **Groups → Subscription**
 
 The maintained application UI is English-only.
+
+### Import and groups
+
+In **Import → Share Links**, paste one link per line and select **Import**. For a batch, check the valid count and invalid line numbers before confirming. Cancel keeps the original input available for corrections. Closing the import window without confirming writes nothing.
+
+Open **Groups** to search by group, connection name, protocol or address. **Copy** creates independent connections. **Link** shares a connection across groups, so later edits are visible in both. **Move** transfers membership. These operations save immediately as a batch. Removing the final membership deletes the connection after confirmation.
+
+Switching groups or choosing **Save** saves the current group. **Cancel** discards the current draft. **Save and Update Subscription** saves the group name and subscription settings before downloading. DNS and routing edits stay in the editor until you save or switch groups. Declining a filtered update cancels it. An incomplete response can add valid entries while retaining unmatched nodes.
 
 ### Hysteria2
 
 Paste a `hy2://` or `hysteria2://` link in **Import**, or choose **Hysteria2** from the **Type** list in **New**. The editor includes authentication, the TLS server name, a SHA-256 certificate pin, a Salamander password, and optional hopping ports. Link-list subscriptions use the same importer.
 
-TLS verification is enabled by default. A share link that asks to skip it must supply a valid SHA-256 certificate pin. Use **Import → Advanced → Import as Complex Config** for full Xray JSON with additional settings such as Gecko or ECH. To measure latency through a Hysteria2 connection, connect first and use **Test Real Latency**.
+TLS verification is enabled by default. A share link that asks to skip it must supply a valid SHA-256 certificate pin. Use **Import → File or JSON → Import as Complex Config** for full Xray JSON with additional settings such as Gecko or ECH. To measure latency through a Hysteria2 connection, connect first and use **Test Real Latency**.
 
 ### DNS settings
 
@@ -186,13 +194,15 @@ For example, **Bypass Mainland China** sends:
 - `geosite:cn` → Direct
 - other traffic → Proxy
 
-The tray **Bypass CN Mainland** action and the Preferences checkbox use the same persisted `bypassCN` state. Changing the tray toggle while connected reuses the existing connection restart path so the routing change takes effect.
+The tray **Routing Mode** menu shows the current default. **Global Proxy**, **Bypass Mainland China** and **Direct** save and reconnect immediately when connected. **Custom…** opens Connection Settings. Group overrides and connections with their own routing still take precedence.
+
+**Preferences → Kernel Settings → Check Core** checks the executable and required Geo files. The statistics port is reserved only when the Statistics API is enabled and the app was started without `--noAPI`. **Launch at Login** is applied when you confirm Preferences. For Windows system proxy, enable a plain HTTP inbound without authentication. With several HTTP inbounds, the app prefers `http_IN` and otherwise uses the first supported HTTP endpoint.
 
 To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once after the files change to load the data into Xray. If the files already match the latest release, Qv2ray-Z records their verified versions without replacing them.
 
 ## Release integrity
 
-Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
+Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpkg build. The dependency step compiles and caches Release binaries. Both workflows run the regression suites, check an application-generated Hysteria2 configuration with the pinned Xray binary, validate Xray and Geo assets, and check that the staged app starts with its packaged Qt and OpenSSL DLLs. A tagged build publishes the ZIP and SHA-256 checksum.
 
 The Xray compatibility workflow checks Vision, XHTTP, FinalMask and Hysteria2 with the pinned Xray version. To check the latest stable upstream release, run **Xray compatibility** manually with **Test the latest stable upstream release** selected.
 
