@@ -16,12 +16,14 @@
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
 #include "ui/widgets/windows/w_ImportConfig.hpp"
-#include "base/Hysteria2Config.hpp"
+#include "ui/widgets/editors/w_OutboundEditor.hpp"
+#include "core/connection/Serialization.hpp"
 #include <QProcess>
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGraphicsProxyWidget>
@@ -895,6 +897,23 @@ TEST_CASE("Declining group deletion and canceling the dialog do not persist pend
     REQUIRE(std::get<1>(RouteManager->GetDNSSettings(routeId)).tag != "uncommitted-tag");
 }
 
+TEST_CASE("Pasting a Hy2 QR image appends the link without saving a connection")
+{
+    if (QGuiApplication::platformName() != "offscreen")
+        SKIP("Use the isolated offscreen clipboard");
+    Fixture fixture;
+    ImportConfigWindow dialog;
+    const QImage image(QFINDTESTDATA("hy2.png"));
+    REQUIRE_FALSE(image.isNull());
+    auto input = Child<QPlainTextEdit>(dialog, "vmessConnectionStringTxt");
+    input->setPlainText("hy2://existing.example");
+    QGuiApplication::clipboard()->setImage(image);
+    Child<QPushButton>(dialog, "pasteQrBtn")->click();
+    QGuiApplication::clipboard()->clear();
+    REQUIRE(input->toPlainText() == "hy2://existing.example\nhy2://fixture@server.example:443?peer=server.example&mport=30000-40000&upmbps=50&downmbps=100");
+    REQUIRE(ConnectionManager->GetConnections(DefaultGroupId).isEmpty());
+}
+
 TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
 {
     Fixture fixture;
@@ -1003,11 +1022,32 @@ TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
         SKIP("The Windows package job supplies the verified Xray binary");
     Fixture fixture;
     QString name, error;
-    const auto outbound = Qv2ray::base::hysteria2::ParseShareLink("hy2://fixture@server.example:443/?sni=server.example", &name, &error);
+    const QByteArray link = "hy2://fixture@server.example:443/?sni=server.example&peer=server.example&mport=30000-40000"
+                            "&upmbps=50&downmbps=100&obfs=gecko&obfs-password=fixture&hop_interval=10&hop_interval_max=30";
+    const auto plugin = PluginHost->GetPlugin("builtin_subscription_support");
+    REQUIRE(plugin);
+    const auto decoder = plugin->pluginInterface->GetSubscriptionAdapter()->GetSubscriptionDecoder("simple_base64");
+    REQUIRE(decoder);
+    const auto subscription = decoder->DecodeData(link.toBase64());
+    REQUIRE(subscription.links.size() == 1);
+    const auto imported = ConvertConfigFromString(subscription.links.first(), &name, &error);
     REQUIRE(error.isEmpty());
+    REQUIRE(imported.size() == 1);
+    const auto outbound = imported.first().second.value("outbounds").toArray().first().toObject();
+    OutboundEditor editor{ OUTBOUND(outbound) };
+    REQUIRE(Child<QComboBox>(editor, "hy2Obfs")->currentText() == "Gecko");
+    REQUIRE_FALSE(Child<QToolButton>(editor, "hy2Advanced")->isChecked());
+    QTimer::singleShot(0, &editor, [&editor] {
+        editor.accept();
+        if (editor.isVisible())
+            editor.reject();
+    });
+    const auto edited = editor.OpenEditor();
+    REQUIRE(edited.value("streamSettings") == outbound.value("streamSettings"));
+    REQUIRE(ConvertConfigToString("fixture", {}, imported.first().second).startsWith("hysteria2://"));
     auto &mode = GlobalConfig.defaultRouteConfig.connectionConfig;
     mode.bypassCN = mode.bypassLAN = false;
-    CONFIGROOT input(QJsonObject{ { "outbounds", QJsonArray{ outbound } } });
+    CONFIGROOT input(QJsonObject{ { "outbounds", QJsonArray{ edited } } });
     const auto generated = RouteManager->GenerateFinalConfig(input, NullRoutingId, false);
     const auto path = fixture.directory.filePath("runtime.json");
     REQUIRE(StringToFile(JsonToString(generated), path));

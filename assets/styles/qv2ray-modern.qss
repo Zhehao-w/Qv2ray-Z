@@ -40,6 +40,7 @@ QFrame#effectiveRoutingCard {
     border-radius: 8px;
 }
 
+QLabel#hy2Heading,
 QLabel#effectiveRoutingHeading,
 QLabel#geoRulesHeading,
 QLabel#dnsScopeHeading,
@@ -540,6 +541,8 @@ QScrollArea#scrollArea,
 QWidget#scrollAreaWidgetContents,
 QScrollArea#inboundScrollArea,
 QWidget#inboundScrollContents,
+QScrollArea#hy2Scroll,
+QWidget#hy2Page,
 QScrollArea#dnsScrollArea,
 QWidget#dnsScrollContents,
 QScrollArea#routeScrollArea,

@@ -216,8 +216,16 @@ list(APPEND QV2RAY_QRC_RESOURCES
     ${CMAKE_SOURCE_DIR}/resources.new.qrc
     )
 
+add_library(quirc STATIC
+    3rdparty/quirc/lib/quirc.c
+    3rdparty/quirc/lib/decode.c
+    3rdparty/quirc/lib/identify.c
+    3rdparty/quirc/lib/version_db.c)
+set_target_properties(quirc PROPERTIES C_STANDARD 11 AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+install(FILES 3rdparty/quirc/LICENSE DESTINATION licenses RENAME quirc.txt)
+
 add_library(qv2ray_ui OBJECT ${QV2RAY_UI_SOURCES} ${QV2RAY_PLATFORM_SOURCES} ${QV2RAY_QRC_RESOURCES})
-target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib QtNodes::QtNodes ${QV2RAY_PLATFORM_LIBS})
+target_link_libraries(qv2ray_ui PUBLIC qv2ray_baselib quirc QtNodes::QtNodes ${QV2RAY_PLATFORM_LIBS})
 
 if(MSVC)
     target_precompile_headers(qv2ray_baselib PRIVATE <QtCore>)

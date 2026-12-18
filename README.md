@@ -136,9 +136,18 @@ Switching groups or choosing **Save** saves the current group. **Cancel** discar
 
 ### Hysteria2
 
-Paste a `hy2://` or `hysteria2://` link in **Import**, or choose **Hysteria2** from the **Type** list in **New**. The editor includes authentication, the TLS server name, a SHA-256 certificate pin, a Salamander password, and optional hopping ports. Link-list subscriptions use the same importer.
+Paste a `hy2://` or `hysteria2://` link in **Import**, or choose **New → Hysteria2**. For a QR code, copy the image and choose **Import → Share Links → Paste QR Code**. Qv2ray-Z decodes it locally and adds the link to the text box for review. Plain and Base64 link-list subscriptions use the same importer. A Mack-a link can look like this example.
 
-TLS verification is enabled by default. A share link that asks to skip it must supply a valid SHA-256 certificate pin. Use **Import → File or JSON → Import as Complex Config** for full Xray JSON with additional settings such as Gecko or ECH. To measure latency through a Hysteria2 connection, connect first and use **Test Real Latency**.
+```text
+hysteria2://password@server.example:443?mport=30000-40000&upmbps=50&downmbps=100&peer=server.example&insecure=0&sni=server.example&alpn=h3#Example
+```
+
+- **Security** supports a TLS server name (`sni` or `peer`), a SHA-256 certificate pin and optional Salamander or Gecko obfuscation. Gecko defaults to 512–1200 bytes. A link requesting insecure TLS must supply a valid certificate pin.
+- **Transport** accepts upload and download estimates in Mbps. Blank fields use automatic control. Check imported estimates against your own connection. Xray may use BBR when the server cannot negotiate Brutal.
+- **Port hopping** accepts ranges such as `30000-40000,45000`. The base port stays separate when importing `mport` or `mports`. Enter a fixed interval such as `30` or a random range such as `30-60` in seconds (minimum 5). Mack-a links can omit the interval. Xray defaults to 30 seconds.
+- **Advanced settings** supports static Base64 ECH, BBR profiles, congestion control, QUIC idle timeout and keep-alive, path MTU discovery and GSO. Force Brutal requires an upload speed.
+
+Sharing uses the [Hysteria URI format](https://v2.hysteria.network/docs/developers/URI-Scheme/) with extensions when needed. Other clients may ignore bandwidth, hopping or packet-size extensions. Use JSON export for settings that cannot round-trip through a link. To import a full Xray configuration, choose **Import → File or JSON → Import as Complex Config**. To measure latency, connect first and use **Test Real Latency**.
 
 ### DNS settings
 
@@ -206,7 +215,7 @@ Windows PR checks and tagged releases use the same MSVC 2022 x64, Qt 6, and vcpk
 
 The Xray compatibility workflow checks Vision, XHTTP, FinalMask and Hysteria2 with the pinned Xray version. To check the latest stable upstream release, run **Xray compatibility** manually with **Test the latest stable upstream release** selected.
 
-The SDK and toolset pins are in `.github/release-dependencies.json`. Windows packages use OpenSSL 3.5 LTS from the SHA-512-pinned port in `.github/vcpkg-ports/openssl`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
+The SDK and toolset pins are in `.github/release-dependencies.json`. Windows packages use OpenSSL 3.5 LTS from the SHA-512-pinned port in `.github/vcpkg-ports/openssl`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The [quirc](https://github.com/dlbeer/quirc) submodule is linked statically for QR import (ISC license). The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 
 Dependency changes on `dev` warm the shared Windows cache for future PRs and release tags. A tag can use the cache once that build has saved it.
 
