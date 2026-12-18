@@ -16,7 +16,7 @@ class DnsSettingsWidget
 
   public:
     explicit DnsSettingsWidget(QWidget *parent = nullptr);
-    void SetDNSObject(const DNSObject &dns, const FakeDNSObject &fakeDNS);
+    void SetDNSObject(const DNSObject &dns, const FakeDNSObject &fakeDNS, const QJsonObject &hosts = {});
     std::pair<DNSObject, FakeDNSObject> GetDNSObject();
     QString ValidationError();
     void SetDNSJson(const QJsonValue &value);

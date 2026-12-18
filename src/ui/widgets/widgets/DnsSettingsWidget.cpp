@@ -94,7 +94,7 @@ DnsSettingsWidget::DnsSettingsWidget(QWidget *parent) : QWidget(parent)
     SetDNSObject({}, {});
 }
 
-void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject &fakeModel)
+void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject &fakeModel, const QJsonObject &hosts)
 {
     const QScopedValueRollback<bool> loading(isLoading, true);
     preserveJson = false;
@@ -134,7 +134,18 @@ void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject
         const auto row = staticResolvedDomainsTable->rowCount();
         staticResolvedDomainsTable->insertRow(row);
         staticResolvedDomainsTable->setItem(row, 0, new QTableWidgetItem(it.key()));
-        staticResolvedDomainsTable->setItem(row, 1, new QTableWidgetItem(it.value()));
+        auto item = new QTableWidgetItem(it.value());
+        staticResolvedDomainsTable->setItem(row, 1, item);
+        const auto raw = hosts.value(it.key());
+        if (!raw.isUndefined() && !raw.isString())
+        {
+            const auto bytes = QJsonDocument(QJsonArray{ raw }).toJson(QJsonDocument::Compact);
+            item->setText(QString::fromUtf8(bytes.mid(1, bytes.size() - 2)));
+            item->setData(Qt::UserRole, QVariant::fromValue(raw));
+            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+            staticResolvedDomainsTable->item(row, 0)->setFlags(item->flags());
+            item->setToolTip(tr("This DNS host value is preserved. Use the JSON editor to change it."));
+        }
     }
     staticResolvedDomainsTable->setVisible(!dns.hosts.isEmpty());
     removeStaticHostBtn->setEnabled(false);
@@ -274,7 +285,7 @@ std::pair<DNSObject, FakeDNSObject> DnsSettingsWidget::GetDNSObject()
         const auto *domain = staticResolvedDomainsTable->item(row, 0);
         const auto *address = staticResolvedDomainsTable->item(row, 1);
         if (domain && address)
-            dns.hosts[domain->text()] = address->text();
+            dns.hosts[domain->text()] = address->data(Qt::UserRole).isValid() ? QString() : address->text();
     }
     return { dns, fakeDNS };
 }
@@ -414,7 +425,7 @@ void DnsSettingsWidget::SetDNSJson(const QJsonValue &value)
     const auto servers = value.toObject().value("servers").toArray();
     for (int i = 0; i < servers.size(); ++i)
         model.servers[i].QV2RAY_DNS_IS_COMPLEX_DNS = servers[i].isObject();
-    SetDNSObject(model, fakeDNS);
+    SetDNSObject(model, fakeDNS, value.toObject().value("hosts").toObject());
     const QScopedValueRollback<bool> loading(isLoading, true);
     originalJson = value;
     baselineDns = dns;
@@ -422,21 +433,6 @@ void DnsSettingsWidget::SetDNSJson(const QJsonValue &value)
     for (int i = 0; i < servers.size(); ++i)
         serverJsonStates.push_back({ servers[i], dns.servers[i] });
 
-    const auto hosts = value.toObject().value("hosts").toObject();
-    for (int row = 0; row < staticResolvedDomainsTable->rowCount(); ++row)
-    {
-        const auto key = staticResolvedDomainsTable->item(row, 0)->text();
-        auto item = staticResolvedDomainsTable->item(row, 1);
-        const auto raw = hosts.value(key);
-        if (!raw.isString())
-        {
-            const auto bytes = QJsonDocument(QJsonArray{ raw }).toJson(QJsonDocument::Compact);
-            item->setText(QString::fromUtf8(bytes.mid(1, bytes.size() - 2)));
-            item->setData(Qt::UserRole, QVariant::fromValue(raw));
-            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
-            item->setToolTip(tr("This DNS host value is preserved. Use the JSON editor to change it."));
-        }
-    }
     ShowCurrentDnsServerDetails();
 }
 

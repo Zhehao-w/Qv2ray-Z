@@ -138,12 +138,6 @@ namespace Qv2ray::core
             {
                 if (status != nullptr)
                     *status = true;
-                // These lines will mess up the detection of protocols in subscription update.
-                // if (IsComplexConfig(out))
-                //{
-                //    outboundType += " " + QObject::tr("(Guessed)");
-                //    host += " " + QObject::tr("(Guessed)");
-                //}
                 return ProtocolSettingsInfoObject{ outboundType, host, port };
             }
             else

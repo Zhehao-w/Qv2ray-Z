@@ -35,6 +35,9 @@ namespace Qv2ray::ui::widgets::models
             return model->indexFromItem(groups.value(id, nullptr));
         }
 
+      signals:
+        void Filtered(int count);
+
       private:
         QStandardItem *addConnectionItem(const ConnectionGroupPair &id);
         QStandardItem *addGroupItem(const GroupId &groupId);

@@ -18,41 +18,20 @@ ConnectionListHelper::ConnectionListHelper(QTreeView *view, QObject *parent) : Q
             addConnectionItem({ connection, group });
         }
     }
-    const auto renamedLambda = [&](const ConnectionId &id, const QString &, const QString &newName) {
-        for (const auto &gid : ConnectionManager->AllGroups())
-        {
-            if (!ConnectionManager->GetConnections(gid).contains(id))
-                continue;
-            ConnectionGroupPair pair{ id, gid };
-            if (pairs.contains(pair))
-                pairs[pair]->setData(newName, ROLE_DISPLAYNAME);
-        }
-    };
-
-    const auto latencyLambda = [&](const ConnectionId &id, const int avg) {
-        for (const auto &gid : ConnectionManager->AllGroups())
-        {
-            if (!ConnectionManager->GetConnections(gid).contains(id))
-                continue;
-            ConnectionGroupPair pair{ id, gid };
-            if (pairs.contains(pair))
-                pairs[pair]->setData(NumericString(avg), ROLE_LATENCY);
-        }
-    };
-
-    const auto statsLambda = [&](const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data) {
-        Q_UNUSED(data)
-        if (connections.contains(id.connectionId))
-        {
-            for (const auto &index : connections[id.connectionId])
-                index->setData(NumericString(GetConnectionTotalData(id.connectionId)), ROLE_DATA_USAGE);
-        }
-    };
-
     connect(ConnectionManager, &QvConfigHandler::MembershipChanged, this, [this] { rebuild(); });
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, renamedLambda);
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, latencyLambda);
-    connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, statsLambda);
+    connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, this, [this](const ConnectionId &id, const QString &, const QString &name) {
+        for (auto *item : connections.value(id))
+            item->setData(name, ROLE_DISPLAYNAME);
+    });
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, int avg) {
+        for (auto *item : connections.value(id))
+            item->setData(NumericString(avg), ROLE_LATENCY);
+    });
+    connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, [this](const ConnectionGroupPair &id) {
+        const auto total = NumericString(GetConnectionTotalData(id.connectionId));
+        for (auto *item : connections.value(id.connectionId))
+            item->setData(total, ROLE_DATA_USAGE);
+    });
     sanitizeStoredContexts();
 }
 
@@ -200,28 +179,25 @@ void ConnectionListHelper::Sort(ConnectionInfoRole role, Qt::SortOrder order)
 void ConnectionListHelper::Filter(const QString &key)
 {
     filterText = key;
+    int visible = 0;
     if (!groupedView)
     {
-        const auto normalized = key.toLower();
+        QSet<ConnectionId> matchingGroups;
+        if (!key.isEmpty())
+            for (const auto &group : ConnectionManager->AllGroups())
+                if (GetDisplayName(group).contains(key, Qt::CaseInsensitive))
+                    for (const auto &id : ConnectionManager->GetConnections(group))
+                        matchingGroups.insert(id);
         for (auto it = connections.cbegin(); it != connections.cend(); ++it)
         {
             if (it.value().isEmpty())
                 continue;
-            bool matches = GetDisplayName(it.key()).toLower().contains(normalized);
-            if (!matches)
-            {
-                for (const auto &group : ConnectionManager->AllGroups())
-                {
-                    if (ConnectionManager->GetConnections(group).contains(it.key()) && GetDisplayName(group).toLower().contains(normalized))
-                    {
-                        matches = true;
-                        break;
-                    }
-                }
-            }
+            const bool matches = key.isEmpty() || matchingGroups.contains(it.key()) || GetDisplayName(it.key()).contains(key, Qt::CaseInsensitive);
+            visible += matches;
             const auto index = model->indexFromItem(it.value().first());
             parentView->setRowHidden(index.row(), index.parent(), !matches);
         }
+        emit Filtered(visible);
         return;
     }
     for (const auto &groupId : ConnectionManager->AllGroups())
@@ -237,12 +213,14 @@ void ConnectionListHelper::Filter(const QString &key)
             const auto connectionItem = model->indexFromItem(pairs[{ connectionId, groupId }]);
             const auto matches = static_cast<ConnectionItemWidget *>(parentView->indexWidget(connectionItem))->NameMatched(key);
             parentView->setRowHidden(connectionItem.row(), connectionItem.parent(), !matches);
+            visible += matches;
             anyVisible |= matches;
         }
         parentView->setRowHidden(groupItem.row(), groupItem.parent(), !anyVisible);
         if (anyVisible && !key.isEmpty())
             parentView->expand(groupItem);
     }
+    emit Filtered(visible);
 }
 
 QStandardItem *ConnectionListHelper::addConnectionItem(const ConnectionGroupPair &id)

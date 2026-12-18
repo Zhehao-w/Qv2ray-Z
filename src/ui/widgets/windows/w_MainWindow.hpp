@@ -160,6 +160,10 @@ class MainWindow
     DECL_ACTION(connectionListRCM_Menu, action_RCM_EditComplex);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_RenameConnection);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_DuplicateConnection);
+    DECL_ACTION(connectionListRCM_Menu, copyShareLink);
+    DECL_ACTION(connectionListRCM_Menu, exportNode);
+    void ShareConnection(bool copy);
+    void CreateConnection(const CONFIGROOT &root, const QString &name);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_TestLatency);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_RealLatencyTest);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_ResetStats);

@@ -148,6 +148,8 @@ namespace Qv2ray::core::connection
 
             if (type == "vmess")
             {
+                if (settings["vnext"].toArray().size() != 1 || settings["vnext"].toArray().first().toObject()["users"].toArray().size() != 1)
+                    return {};
                 const auto vmessServer = VMessServerObject::fromJson(settings["vnext"].toArray().first().toObject());
                 const auto transport = StreamSettingsObject::fromJson(streamSettings);
                 if (GlobalConfig.uiConfig.useOldShareLinkFormat)
@@ -157,6 +159,8 @@ namespace Qv2ray::core::connection
             }
             else if (type == "shadowsocks")
             {
+                if (settings["servers"].toArray().size() != 1)
+                    return {};
                 auto ssServer = ShadowSocksServerObject::fromJson(settings["servers"].toArray().first().toObject());
                 sharelink = ss::Serialize(ssServer, alias, isSip002);
             }

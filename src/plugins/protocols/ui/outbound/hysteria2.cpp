@@ -8,7 +8,7 @@
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QSpinBox>
-#include <QTimer>
+#include "ui/widgets/common/Disclosure.hpp"
 #include <QToolButton>
 
 namespace Hysteria2 = Qv2ray::base::hysteria2;
@@ -29,7 +29,7 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     grid->setVerticalSpacing(9);
     grid->setColumnStretch(0, 1);
     grid->setColumnStretch(1, 1);
-    grid->setRowStretch(3, 1);
+    grid->setRowStretch(4, 1);
     scroll->setWidget(page);
     layout->addWidget(scroll);
 
@@ -55,7 +55,25 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     };
     auto tls = section(0, tr("Security"));
     auth = field(tls, tr("Password"), tr("Password or username:password"));
-    auth->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    const auto mask = [](QLineEdit *input) {
+        input->setEchoMode(QLineEdit::Password);
+        input->setClearButtonEnabled(false);
+        auto reveal = new QToolButton(input);
+        reveal->setObjectName("revealPassword");
+        reveal->setText(tr("Show"));
+        reveal->setCheckable(true);
+        reveal->setAutoRaise(true);
+        auto row = new QHBoxLayout(input);
+        row->setContentsMargins(0, 0, 4, 0);
+        row->addStretch();
+        row->addWidget(reveal);
+        input->setTextMargins(0, 0, reveal->sizeHint().width() + 6, 0);
+        connect(reveal, &QToolButton::toggled, input, [input, reveal](bool visible) {
+            input->setEchoMode(visible ? QLineEdit::Normal : QLineEdit::Password);
+            reveal->setText(visible ? tr("Hide") : tr("Show"));
+        });
+    };
+    mask(auth);
     serverName = field(tls, tr("Server name"), tr("Defaults to the server address"));
     certificatePin = field(tls, tr("Certificate pin"), tr("Optional SHA-256 fingerprint"));
 
@@ -64,12 +82,26 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     obfs->addItems({ tr("None"), "Salamander", "Gecko" });
     tls->addRow(tr("Obfuscation"), obfs);
     salamanderPassword = field(tls, tr("Obfs password"), tr("Required for obfuscation"));
-    salamanderPassword->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    mask(salamanderPassword);
     packetSize = field(tls, tr("Packet size"), tr("512-1200 bytes"));
 
     auto transport = section(1, tr("Transport"));
-    up = field(transport, tr("Upload (Mbps)"), tr("Auto"));
-    down = field(transport, tr("Download (Mbps)"), tr("Auto"));
+    auto speed = new QHBoxLayout;
+    speed->setSpacing(6);
+    up = new QLineEdit;
+    down = new QLineEdit;
+    for (auto input : { up, down })
+    {
+        const auto label = input == up ? tr("Upload") : tr("Download");
+        speed->addWidget(new QLabel(label));
+        input->setPlaceholderText(tr("Auto"));
+        input->setAccessibleName(label);
+        input->setToolTip(tr("%1 in Mbps. Leave blank for automatic.").arg(label));
+        input->setMinimumWidth(60);
+        speed->addWidget(input);
+    }
+    speed->addWidget(new QLabel(tr("Mbps")));
+    transport->addRow(speed);
     hopping = new QCheckBox(tr("Enabled"));
     hopping->setMinimumHeight(34);
     transport->addRow(tr("Port hopping"), hopping);
@@ -92,7 +124,7 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     advanced->setText(tr("Advanced settings"));
     advanced->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     advanced->setArrowType(Qt::RightArrow);
-    transport->addRow(advanced);
+    grid->addWidget(advanced, 2, 0, 1, 2, Qt::AlignLeft);
     auto details = new QWidget;
     auto columns = new QHBoxLayout(details);
     columns->setContentsMargins(0, 0, 0, 0);
@@ -134,17 +166,9 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     disableGso = new QCheckBox(tr("Disable GSO"));
     timing->addRow(disableMtu);
     timing->addRow(disableGso);
-    grid->addWidget(details, 2, 0, 1, 2);
+    grid->addWidget(details, 3, 0, 1, 2);
     control->setFormAlignment(Qt::AlignTop);
-    details->hide();
-    connect(advanced, &QToolButton::toggled, this,
-            [this, details, scroll](bool open)
-            {
-                advanced->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-                details->setVisible(open);
-                if (open && isVisible())
-                    QTimer::singleShot(0, this, [scroll, details] { scroll->ensureWidgetVisible(details, 0, 8); });
-            });
+    Qv2ray::ui::widgets::BindDisclosure(advanced, details, scroll);
 }
 
 void Hysteria2OutboundEditor::SetHostAddress(const QString &address, int port)

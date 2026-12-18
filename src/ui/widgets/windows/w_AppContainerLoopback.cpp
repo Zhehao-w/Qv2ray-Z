@@ -190,6 +190,11 @@ void AppContainerLoopbackDialog::run(const QString &message, std::function<Opera
                             .arg(Loopback::ErrorMessage(result->exemptions.error));
         if (result->changeError == UserCancelled)
             messages << tr("Administrator approval was cancelled.");
+        else if (result->changeError == 1460) // ERROR_TIMEOUT
+        {
+            stateKnown = false;
+            messages << tr("The Windows helper is still pending. Refresh to verify the result before making further changes.");
+        }
         else if (result->changeError)
             messages << tr("Windows could not update the exemptions. %1").arg(Loopback::ErrorMessage(result->changeError));
         else if (result->unverified)

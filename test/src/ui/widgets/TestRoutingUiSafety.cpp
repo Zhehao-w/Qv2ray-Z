@@ -40,6 +40,9 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include "ui/widgets/models/ConnectionModelHelper.hpp"
 #include <QToolButton>
 #include <QtTest/QTest>
 
@@ -695,7 +698,10 @@ TEST_CASE("A failed group save keeps the draft out of the runtime configuration"
     const auto path = application->ConfigPath + "routes.json";
     EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "pending-tag");
     if (writeFailure)
+    {
+        EditLine(Child<QLineEdit>(manager, "groupNameTxt"), "pending-name");
         REQUIRE(QDir().mkpath(path));
+    }
     if (failure == InvalidDNS)
     {
         Child<QGroupBox>(manager, "dnsSettingsGB")->setChecked(true);
@@ -712,7 +718,13 @@ TEST_CASE("A failed group save keeps the draft out of the runtime configuration"
     REQUIRE(application->warnings == 1);
     REQUIRE(list->currentItem() == previous);
     REQUIRE(list->selectedItems() == QList<QListWidgetItem *>{ previous });
-    REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == GetDisplayName(previousId));
+    if (writeFailure)
+    {
+        REQUIRE(GetDisplayName(previousId) != "pending-name");
+        REQUIRE_FALSE(StringFromFile(application->ConfigPath + "groups.json").contains("pending-name"));
+    }
+    else
+        REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == GetDisplayName(previousId));
     REQUIRE(Child<QLineEdit>(manager, "dnsTagTxt")->text() == "pending-tag");
     REQUIRE(RouteManager->GetGroupSettings(routeId).dnsConfig.tag.isEmpty());
 
@@ -732,7 +744,10 @@ TEST_CASE("A failed group save keeps the draft out of the runtime configuration"
             list->setCurrentItem(target);
             REQUIRE(list->currentItem() == target);
             REQUIRE(application->warnings == 1);
-            REQUIRE(RouteManager->GetGroupSettings(routeId).dnsConfig.tag == "pending-tag");
+            const auto savedId = ConnectionManager->GetGroupRoutingId(previousId);
+            REQUIRE(savedId != NullRoutingId);
+            REQUIRE(RouteManager->GetGroupSettings(savedId).dnsConfig.tag == "pending-tag");
+            REQUIRE(StringFromFile(application->ConfigPath + "groups.json").contains(savedId.toString()));
             REQUIRE(QFile::exists(path));
         }
         else
@@ -839,23 +854,6 @@ TEST_CASE("A script-only route survives runtime generation with the statistics o
     REQUIRE_FALSE(effective.contains("api"));
 }
 
-TEST_CASE("Removing a selected group does not save or reload the deleted identifier")
-{
-    Fixture fixture;
-    const auto second = ConnectionManager->CreateGroup("second", false);
-    REQUIRE(second != NullGroupId);
-    GroupManager manager;
-    auto *list = Child<QListWidget>(manager, "groupList");
-    for (int i = 0; i < list->count(); ++i)
-        if (list->item(i)->data(Qt::UserRole).toString() == second.toString())
-            list->setCurrentItem(list->item(i));
-    REQUIRE(QMetaObject::invokeMethod(&manager, "on_removeGroupButton_clicked", Qt::DirectConnection));
-    REQUIRE(application->warnings == 0);
-    REQUIRE_FALSE(ConnectionManager->AllGroups().contains(second));
-    REQUIRE(list->currentItem());
-    REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == list->currentItem()->text());
-}
-
 TEST_CASE("Group export rejects damaged route dependencies before any file dialog or file write")
 {
     const auto count = GENERATE(1, 2);
@@ -874,27 +872,42 @@ TEST_CASE("Group export rejects damaged route dependencies before any file dialo
     REQUIRE(StringFromFile(application->ConfigPath + "routes.json") == "{broken");
 }
 
-TEST_CASE("Declining group deletion and canceling the dialog do not persist pending route edits")
+TEST_CASE("Group deletion honors cancel, keep and permanent removal without saving pending drafts")
 {
+    const auto role = GENERATE(QMessageBox::RejectRole, QMessageBox::AcceptRole, QMessageBox::DestructiveRole);
     Fixture fixture("{}");
     const auto second = ConnectionManager->CreateGroup("second", false);
-    REQUIRE(second != NullGroupId);
+    const auto pair = ConnectionManager->CreateConnection(ComplexRoot(), "node", second);
+    REQUIRE_FALSE(pair.isEmpty());
     GroupManager manager;
-    auto *list = Child<QListWidget>(manager, "groupList");
-    for (int i = 0; i < list->count(); ++i)
-        if (list->item(i)->data(Qt::UserRole).toString() == second.toString())
-            list->setCurrentItem(list->item(i));
+    auto list = Child<QListWidget>(manager, "groupList");
+    list->setCurrentItem(list->findItems("second", Qt::MatchExactly).first());
     const auto before = StringFromFile(application->ConfigPath + "routes.json");
     EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "uncommitted-tag");
-    application->answer = No;
+    bool clicked = false;
+    QTimer::singleShot(0, &manager, [&] {
+        if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            for (auto button : box->buttons())
+                if (box->buttonRole(button) == role)
+                {
+                    clicked = true;
+                    button->click();
+                    return;
+                }
+            box->reject();
+        }
+    });
     REQUIRE(QMetaObject::invokeMethod(&manager, "on_removeGroupButton_clicked", Qt::DirectConnection));
+    REQUIRE(clicked);
     REQUIRE(application->warnings == 0);
-    REQUIRE(ConnectionManager->AllGroups().contains(second));
-    REQUIRE(StringFromFile(application->ConfigPath + "routes.json") == before);
+    REQUIRE(ConnectionManager->IsValidId(second) == (role == QMessageBox::RejectRole));
+    REQUIRE(ConnectionManager->IsValidId(pair.connectionId) == (role != QMessageBox::DestructiveRole));
+    REQUIRE(ConnectionManager->GetConnections(DefaultGroupId).contains(pair.connectionId) == (role == QMessageBox::AcceptRole));
+    REQUIRE(list->currentItem());
+    REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->text() == list->currentItem()->text());
     manager.reject();
     REQUIRE(StringFromFile(application->ConfigPath + "routes.json") == before);
-    const auto routeId = ConnectionManager->GetGroupRoutingId(second);
-    REQUIRE(std::get<1>(RouteManager->GetDNSSettings(routeId)).tag != "uncommitted-tag");
 }
 
 TEST_CASE("Pasting a Hy2 QR image appends the link without saving a connection")
@@ -920,7 +933,12 @@ TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
     ImportConfigWindow dialog;
     auto input = Child<QPlainTextEdit>(dialog, "vmessConnectionStringTxt");
     const QString text = "hy2://test@server.example:443/#Valid\nhy2://server.example:65536";
+    auto button = Child<QPushButton>(dialog, "beginImportBtn");
+    REQUIRE_FALSE(button->isEnabled());
     input->setPlainText(text);
+    REQUIRE(QTest::qWaitFor([button] { return button->isEnabled(); }));
+    REQUIRE(button->text() == "Import 1");
+    REQUIRE(Child<QListWidget>(dialog, "errorsList")->count() == 2);
     bool reviewed = false;
     QTimer::singleShot(0, &dialog, [&] {
         QTimer::singleShot(0, &dialog, [&] {
@@ -968,8 +986,17 @@ TEST_CASE("Batch writes keep identical roots distinct and roll back failed edits
     REQUIRE(ConnectionManager->GetConnectionRoot(ids[0]) == root);
     REQUIRE(ConnectionManager->GetConnections(group) == ids);
     REQUIRE(ConnectionManager->AllGroups().size() == 2);
+    const QList<ConnectionGroupPair> removal{ { ids[0], group }, { ids[1], group }, { ids[0], group } };
+    REQUIRE_FALSE(ConnectionManager->RemoveMemberships(removal, group));
+    REQUIRE(ConnectionManager->GetConnections(group) == ids);
+    REQUIRE(ConnectionManager->GetConnectionRoot(ids[0]) == root);
     REQUIRE(QDir().rmdir(path));
     REQUIRE(QFile::rename(path + ".saved", path));
+    const int before = changes;
+    REQUIRE(ConnectionManager->RemoveMemberships(removal, group));
+    REQUIRE(changes == before + 1);
+    REQUIRE_FALSE(ConnectionManager->IsValidId(group));
+    REQUIRE(ConnectionManager->GetConnections().isEmpty());
 }
 
 TEST_CASE("Subscription refresh does not reset pending group DNS settings")
@@ -1044,7 +1071,12 @@ TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
     });
     const auto edited = editor.OpenEditor();
     REQUIRE(edited.value("streamSettings") == outbound.value("streamSettings"));
-    REQUIRE(ConvertConfigToString("fixture", {}, imported.first().second).startsWith("hysteria2://"));
+    const auto pair = ConnectionManager->CreateConnection(imported.first().second, "fixture", DefaultGroupId);
+    const auto shared = ConvertConfigToString(pair);
+    REQUIRE(shared.startsWith("hysteria2://"));
+    const auto roundTrip = ConvertConfigFromString(shared, &name, &error);
+    REQUIRE(roundTrip.size() == 1);
+    REQUIRE(roundTrip.first().second.value("outbounds") == imported.first().second.value("outbounds"));
     auto &mode = GlobalConfig.defaultRouteConfig.connectionConfig;
     mode.bypassCN = mode.bypassLAN = false;
     CONFIGROOT input(QJsonObject{ { "outbounds", QJsonArray{ edited } } });
@@ -1058,4 +1090,140 @@ TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
     INFO(check.readAll().toStdString());
     REQUIRE(check.exitStatus() == QProcess::NormalExit);
     REQUIRE(check.exitCode() == 0);
+}
+
+TEST_CASE("Group DNS saves the route reference immediately and preserves array hosts in the editor")
+{
+    Fixture fixture;
+    REQUIRE(ConnectionManager->SaveConnectionConfig());
+    {
+        GroupManager manager;
+        Child<QGroupBox>(manager, "dnsSettingsGB")->setChecked(true);
+        EditLine(Child<QLineEdit>(manager, "dnsTagTxt"), "new-dns");
+        REQUIRE(QMetaObject::invokeMethod(&manager, "on_buttonBox_accepted", Qt::DirectConnection));
+        REQUIRE(manager.result() == QDialog::Accepted);
+    }
+    const auto route = ConnectionManager->GetGroupRoutingId(DefaultGroupId).toString();
+    REQUIRE_FALSE(route.isEmpty());
+    const auto groups = JsonFromString(StringFromFile(application->ConfigPath + "groups.json"));
+    REQUIRE(groups[DefaultGroupId.toString()].toObject()["routeConfigId"].toString() == route);
+    const auto path = application->ConfigPath + "routes.json";
+    auto routes = JsonFromString(StringFromFile(path));
+    auto entry = routes.value(route).toObject();
+    auto dns = entry.value("dnsConfig").toObject();
+    REQUIRE(dns.value("tag") == "new-dns");
+    const QJsonArray ips{ "1.1.1.1", "8.8.8.8" };
+    dns["hosts"] = QJsonObject{ { "array.example", ips } };
+    entry["dnsConfig"] = dns;
+    routes[route] = entry;
+    REQUIRE(StringToFile(JsonToString(routes), path));
+    delete RouteManager;
+    RouteManager = new RouteHandler;
+    GroupManager editor;
+    EditLine(Child<QLineEdit>(editor, "dnsTagTxt"), "edited");
+    REQUIRE(QMetaObject::invokeMethod(&editor, "on_buttonBox_accepted", Qt::DirectConnection));
+    REQUIRE(editor.result() == QDialog::Accepted);
+    const auto saved = JsonFromString(StringFromFile(path)).value(route).toObject().value("dnsConfig").toObject();
+    REQUIRE(saved.value("tag") == "edited");
+    REQUIRE(saved.value("hosts").toObject().value("array.example") == ips);
+}
+
+TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to their endpoints")
+{
+    Fixture fixture;
+    QTcpServer server;
+    REQUIRE(server.listen(QHostAddress::LocalHost));
+    QByteArray response;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &response] {
+            if (!socket->peek(8192).contains("\r\n\r\n"))
+                return;
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(response.size()) + "\r\nConnection: close\r\n\r\n" + response);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto group = ConnectionManager->CreateGroup("repeat", true);
+    auto draft = ConnectionManager->GetGroupMetaObject(group);
+    draft.subscriptionOption.address = QString("http://127.0.0.1:%1/sub").arg(server.serverPort());
+    draft.subscriptionOption.type = "simple_base64";
+    REQUIRE(ConnectionManager->SaveGroupDetails(group, draft));
+    const QByteArray a = "hy2://pass@a.example:443#Same";
+    const QByteArray b = "hy2://pass@b.example:443#Same";
+    QHash<ConnectionId, QString> expected;
+    for (const auto &body : { a + "\n" + b, a + "\n" + b, b + "\n" + a, b + "\nhy2://pass@a.example:443#Renamed" })
+    {
+        response = body;
+        QEventLoop loop;
+        bool success = false;
+        QObject::connect(ConnectionManager, &QvConfigHandler::SubscriptionFinished, &loop, [&](const GroupId &, bool ok) {
+            success = ok;
+            loop.quit();
+        });
+        QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+        ConnectionManager->UpdateSubscriptionAsync(group);
+        loop.exec();
+        REQUIRE(success);
+        const auto ids = ConnectionManager->GetConnections(group);
+        REQUIRE(ids.size() == 2);
+        for (const auto &id : ids)
+        {
+            const auto address = GetConnectionInfo(id).address;
+            if (expected.size() < 2)
+                expected.insert(id, address);
+            REQUIRE(expected.value(id) == address);
+        }
+    }
+}
+
+TEST_CASE("Linked connections update every indexed row and disconnect when the view closes")
+{
+    Fixture fixture;
+    const auto group = ConnectionManager->CreateGroup("linked", false);
+    const auto pair = ConnectionManager->CreateConnection(ComplexRoot(), "node", DefaultGroupId);
+    REQUIRE(ConnectionManager->TransferConnections({ pair.connectionId }, DefaultGroupId, group, false));
+    {
+        QTreeView tree;
+        ConnectionListHelper helper(&tree);
+        ConnectionManager->OnConnectionRenamed(pair.connectionId, "node", "next");
+        for (const auto &id : { DefaultGroupId, group })
+            REQUIRE(helper.GetConnectionPairIndex({ pair.connectionId, id }).data(ROLE_DISPLAYNAME) == "next");
+    }
+    ConnectionManager->OnLatencyTestFinished(pair.connectionId, 42);
+}
+
+TEST_CASE("A cancelled validation cannot replace a newer request or show a stale error")
+{
+    Fixture fixture;
+    GlobalConfig.kernelConfig.KernelPath(fixture.directory.filePath("absent-xray"));
+    const auto pair = ConnectionManager->CreateConnection(ComplexRoot(), "check", DefaultGroupId);
+    REQUIRE(ConnectionManager->StartConnection(pair));
+    REQUIRE(ConnectionManager->PendingValidation() == pair);
+    ConnectionManager->StopConnection();
+    REQUIRE(ConnectionManager->PendingValidation().isEmpty());
+    REQUIRE(ConnectionManager->StartConnection(pair));
+    REQUIRE(application->warnings == 0);
+    REQUIRE(QTest::qWaitFor([] { return ConnectionManager->PendingValidation().isEmpty(); }));
+    REQUIRE(application->warnings == 1);
+    REQUIRE(ConnectionManager->CurrentConnection().isEmpty());
+    REQUIRE(GlobalConfig.lastConnectedId.isEmpty());
+}
+
+TEST_CASE("Filtered groups and connections cannot be modified through hidden selections")
+{
+    Fixture fixture;
+    REQUIRE_FALSE(ConnectionManager->CreateConnection(ComplexRoot(), "example", DefaultGroupId).isEmpty());
+    GroupManager manager;
+    const auto table = Child<QTableWidget>(manager, "connectionsTable");
+    table->selectRow(0);
+    auto remove = Child<QPushButton>(manager, "deleteSelectedConnBtn");
+    REQUIRE(remove->isEnabled());
+    Child<QLineEdit>(manager, "connectionSearch")->setText("no-results");
+    REQUIRE_FALSE(remove->isEnabled());
+    auto search = Child<QLineEdit>(manager, "groupSearch");
+    search->setText("no-results");
+    REQUIRE_FALSE(Child<QLineEdit>(manager, "groupNameTxt")->isEnabled());
+    search->clear();
+    REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->isEnabled());
 }

@@ -41,7 +41,8 @@ namespace Qv2ray::core::handler
         }
     }
 
-    bool RouteHandler::SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings)
+    bool RouteHandler::SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings,
+                                         const std::function<bool(const QJsonObject &)> &commit)
     {
         if (!route_storage::IsRouteStorageWritable(routeStorageState))
         {
@@ -64,9 +65,9 @@ namespace Qv2ray::core::handler
         routingObject[key] = original.isUndefined() ? current : connection::routing_json::MergeEditedRouteSettings(original, baseline, current);
 
         QString error;
-        if (!route_storage::SaveRouteStorage(QV2RAY_CONFIG_DIR + "routes.json", routeStorageState, routingObject, &error))
+        if (!(commit ? commit(routingObject) : route_storage::SaveRouteStorage(QV2RAY_CONFIG_DIR + "routes.json", routeStorageState, routingObject, &error)))
         {
-            routeStorageError = error;
+            routeStorageError = commit ? tr("Could not save group and routing files. Check directory permissions.") : error;
             LOG("Failed to save routes.json: " + routeStorageError);
             return false;
         }

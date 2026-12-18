@@ -293,7 +293,10 @@ namespace Qv2ray::platform::windows::loopback
                 return launchError;
             if (!process)
                 return ERROR_INVALID_HANDLE;
-            if (WaitForSingleObject(process.get(), INFINITE) != WAIT_OBJECT_0)
+            const auto wait = WaitForSingleObject(process.get(), 60000);
+            if (wait == WAIT_TIMEOUT)
+                return ERROR_TIMEOUT;
+            if (wait != WAIT_OBJECT_0)
                 return GetLastError();
             DWORD exitCode = 0;
             return GetExitCodeProcess(process.get(), &exitCode) ? exitCode : GetLastError();

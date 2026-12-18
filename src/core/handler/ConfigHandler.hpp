@@ -1,4 +1,5 @@
 #pragma once
+#include <QThreadPool>
 
 #include "components/latency/LatencyTest.hpp"
 #include "core/CoreUtils.hpp"
@@ -33,8 +34,9 @@ namespace Qv2ray::core::handler
             QString newGroupName;
         };
         QList<ConnectionGroupPair> CreateConnections(const QList<NewConnection> &entries);
+        bool RemoveMemberships(const QList<ConnectionGroupPair> &items, const GroupId &deleteGroup = NullGroupId);
         bool TransferConnections(const QList<ConnectionId> &ids, const GroupId &source, const GroupId &target, bool move);
-        bool SaveGroupDetails(const GroupId &id, const GroupObject &draft);
+        bool SaveGroupDetails(const GroupId &id, const GroupObject &draft, const GroupRoutingConfig *settings = nullptr);
 
       public slots:
         inline const QList<ConnectionId> GetConnections() const
@@ -111,8 +113,11 @@ namespace Qv2ray::core::handler
         const QList<GroupId> Subscriptions() const;
         const QList<GroupId> GetConnectionContainedIn(const ConnectionId &connId) const;
         //
-        // Connectivity Operationss
+        // Connectivity Operations
+        // Success means validation was queued. OnConnected reports the completed switch.
         bool StartConnection(const ConnectionGroupPair &identifier);
+        ConnectionGroupPair PendingValidation() const { return pendingValidation; }
+        void CancelValidation();
         void StopConnection();
         void RestartConnection();
         //
@@ -126,7 +131,6 @@ namespace Qv2ray::core::handler
         //
         // Connection - Group binding
         bool RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid);
-        // Get Conncetion Property
         const CONFIGROOT GetConnectionRoot(const ConnectionId &id) const;
         //
         // Misc Connection Operations
@@ -139,7 +143,6 @@ namespace Qv2ray::core::handler
         const std::optional<QString> DeleteGroup(const GroupId &id);
         const std::optional<QString> RenameGroup(const GroupId &id, const QString &newName);
         const GroupRoutingId GetGroupRoutingId(const GroupId &id);
-        // const optional<QString> DuplicateGroup(const GroupId &id);
         //
         // Subscriptions
         void UpdateSubscriptionAsync(const GroupId &id);
@@ -165,6 +168,7 @@ namespace Qv2ray::core::handler
         //
         void SubscriptionFinished(const GroupId &id, bool applied);
         void OnSubscriptionAsyncUpdateFinished(const GroupId &id);
+        void ValidationChanged(const ConnectionGroupPair &pending);
         void OnConnected(const ConnectionGroupPair &id);
         void OnDisconnected(const ConnectionGroupPair &id);
         void OnKernelCrashed(const ConnectionGroupPair &id, const QString &errMessage);
@@ -208,6 +212,9 @@ namespace Qv2ray::core::handler
         }
 
       private:
+        QThreadPool validationPool;
+        quint64 startRequest = 0;
+        ConnectionGroupPair pendingValidation;
         int saveTimerId;
         int pingConnectionTimerId;
         bool metadataPersistenceEnabled = true;

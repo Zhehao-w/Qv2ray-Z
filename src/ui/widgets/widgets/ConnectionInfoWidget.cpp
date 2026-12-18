@@ -1,4 +1,5 @@
 #include "ConnectionInfoWidget.hpp"
+#include "ui/widgets/windows/w_GroupManager.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
 
@@ -28,6 +29,8 @@ void ConnectionInfoWidget::updateConnectionAction()
     const auto isCurrentItem = hasConnection && KernelInstance->CurrentConnection() == ConnectionGroupPair{ connectionId, groupId };
     connectBtn->setEnabled(hasConnection);
     setConnectionAction(isCurrentItem);
+    if (hasConnection && ConnectionManager->PendingValidation() == ConnectionGroupPair{ connectionId, groupId })
+        connectBtn->setText(tr("Cancel"));
 }
 
 void ConnectionInfoWidget::updateColorScheme()
@@ -44,7 +47,13 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
     setupUi(this);
     connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ConnectionInfoWidget::updateColorScheme);
     updateColorScheme();
+    ShowDetails({});
+    connect(ConnectionManager, &QvConfigHandler::MembershipChanged, this, [this] {
+        if (!ConnectionManager->IsValidId(groupId) || (connectionId != NullConnectionId && !ConnectionManager->IsValidId({ connectionId, groupId })))
+            ShowDetails({});
+    });
 
+    connect(ConnectionManager, &QvConfigHandler::ValidationChanged, this, &ConnectionInfoWidget::updateConnectionAction);
     connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &ConnectionInfoWidget::OnConnected);
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &ConnectionInfoWidget::OnDisConnected);
     connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, &ConnectionInfoWidget::OnGroupRenamed);
@@ -58,14 +67,23 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
 {
     groupId = _identifier.groupId;
     connectionId = _identifier.connectionId;
-    const auto isConnection = connectionId != NullConnectionId;
-
+    const bool selected = groupId != NullGroupId;
+    const bool isConnection = connectionId != NullConnectionId;
+    stackedWidget->setVisible(selected);
+    deleteBtn->setVisible(selected);
+    latencyBtn->setVisible(selected);
+    deleteBtn->setEnabled(isConnection || groupId != DefaultGroupId);
     editBtn->setEnabled(isConnection);
     editJsonBtn->setEnabled(isConnection);
     editBtn->setVisible(isConnection);
     editJsonBtn->setVisible(isConnection);
-    connectBtn->setVisible(true);
+    connectBtn->setVisible(isConnection);
     updateConnectionAction();
+    if (!selected)
+    {
+        connNameLabel->setText(tr("Select a connection"));
+        return;
+    }
     stackedWidget->setCurrentIndex(isConnection ? INDEX_CONNECTION : INDEX_GROUP);
 
     if (isConnection)
@@ -84,7 +102,7 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         connNameLabel->setText(GetDisplayName(groupId));
         groupNameLabel->setText(GetDisplayName(groupId));
         const auto &groupMetaData = ConnectionManager->GetGroupMetaObject(groupId);
-        groupSubsLinkTxt->setText(groupMetaData.isSubscription ? groupMetaData.subscriptionOption.address : tr("Not a subscription"));
+        groupSubsLinkTxt->setText(groupMetaData.isSubscription ? QUrl(groupMetaData.subscriptionOption.address).host() : tr("Not a subscription"));
     }
 }
 
@@ -100,7 +118,7 @@ void ConnectionInfoWidget::OnConnectionModified(const ConnectionId &id)
 
 void ConnectionInfoWidget::OnConnectionModified_Pair(const ConnectionGroupPair &id)
 {
-    if (id.connectionId == connectionId && id.groupId == groupId)
+    if (id.connectionId == connectionId && id.groupId == groupId && ConnectionManager->IsValidId(id))
         ShowDetails(id);
 }
 
@@ -127,7 +145,9 @@ void ConnectionInfoWidget::on_connectBtn_clicked()
 {
     if (connectionId == NullConnectionId || groupId == NullGroupId)
         return;
-    if (ConnectionManager->IsConnected({ connectionId, groupId }))
+    if (ConnectionManager->PendingValidation() == ConnectionGroupPair{ connectionId, groupId })
+        ConnectionManager->CancelValidation();
+    else if (ConnectionManager->IsConnected({ connectionId, groupId }))
         ConnectionManager->StopConnection();
     else
         ConnectionManager->StartConnection({ connectionId, groupId });
@@ -145,13 +165,11 @@ void ConnectionInfoWidget::on_editJsonBtn_clicked()
 
 void ConnectionInfoWidget::on_deleteBtn_clicked()
 {
-    if (QvMessageBoxAsk(this, tr("Delete an item"), tr("Are you sure to delete the current item?")) == Yes)
-    {
-        if (connectionId != NullConnectionId)
-            ConnectionManager->RemoveConnectionFromGroup(connectionId, groupId);
-        else
-            ConnectionManager->DeleteGroup(groupId);
-    }
+    using Qv2ray::ui::group_manager_safety::ConfirmRemoval;
+    if (connectionId == NullConnectionId)
+        ConfirmRemoval(this, {}, groupId);
+    else
+        ConfirmRemoval(this, { { connectionId, groupId } });
 }
 
 void ConnectionInfoWidget::OnConnected(const ConnectionGroupPair &id)
