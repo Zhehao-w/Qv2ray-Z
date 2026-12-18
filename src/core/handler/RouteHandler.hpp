@@ -14,7 +14,12 @@ namespace Qv2ray::core::handler
         {
             return configs.value(id);
         }
-        bool SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings);
+        QJsonObject RawDnsHosts(const GroupRoutingId &id) const
+        {
+            return routeStorageObject.value(id.toString()).toObject().value("dnsConfig").toObject().value("hosts").toObject();
+        }
+        bool SaveGroupSettings(const GroupRoutingId &id, const GroupRoutingConfig &settings,
+                               const std::function<bool(const QJsonObject &)> &commit = {});
         route_storage::RouteStorageState GetRouteStorageState() const
         {
             return routeStorageState;

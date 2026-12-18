@@ -6,6 +6,11 @@
 
 #include <QMenu>
 
+namespace Qv2ray::ui::group_manager_safety
+{
+    bool ConfirmRemoval(QWidget *parent, QList<ConnectionGroupPair> items, const GroupId &group = NullGroupId);
+}
+
 class DnsSettingsWidget;
 class RouteSettingsMatrixWidget;
 
@@ -48,8 +53,12 @@ class GroupManager
   private:
     QList<ConnectionId> selectedConnections() const;
     void filterConnections();
-    bool saveGroupDetails();
+    void updateSelection();
+    QLabel *selectionCount;
+    QList<QPushButton *> transferButtons;
+    bool saveGroupDetails(const GroupRoutingConfig &settings);
     GroupId updatingGroup = NullGroupId;
+    QLineEdit *groupSearch;
     QLineEdit *connectionSearch;
     QLabel *updateStatus;
     void updateColorScheme();

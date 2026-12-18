@@ -118,6 +118,20 @@ QToolButton:hover {
     border-color: #c9c9ce;
 }
 
+QToolButton#revealPassword,
+QToolButton#hy2Advanced {
+    background: transparent;
+    border: 0;
+    padding: 0 5px;
+    min-height: 22px;
+    color: #276da9;
+}
+
+QToolButton#revealPassword:hover,
+QToolButton#hy2Advanced:hover {
+    background: #e6f0fa;
+}
+
 QToolButton#addServerBtn,
 QToolButton#builtInSchemeBtn {
     padding-right: 18px;

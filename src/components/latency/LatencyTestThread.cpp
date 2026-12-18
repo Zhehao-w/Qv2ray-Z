@@ -3,6 +3,7 @@
 #include "RealPing.hpp"
 #include "TCPing.hpp"
 #include "core/CoreUtils.hpp"
+#include "core/handler/KernelInstanceHandler.hpp"
 
 #ifdef Q_OS_UNIX
 #include "unix/ICMPPing.hpp"
@@ -20,15 +21,7 @@ namespace Qv2ray::components::latency
 
     void LatencyTestThread::pushRequest(const ConnectionId &id, int totalTestCount, Qv2rayLatencyTestingMethod method)
     {
-        if (shouldStop())
-            return;
-
-        std::unique_lock<std::mutex> lockGuard{ m };
-        if (shouldStop())
-            return;
-
-        const auto &[protocol, host, port] = GetConnectionInfo(id);
-        requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
+        pushRequest(QList<ConnectionId>{ id }, totalTestCount, method);
     }
 
     void LatencyTestThread::run()
@@ -122,7 +115,16 @@ namespace Qv2ray::components::latency
         for (const auto &id : ids)
         {
             const auto &[protocol, host, port] = GetConnectionInfo(id);
-            requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
+            LatencyTestRequest request{ id, host, port, totalTestCount, method, {}, {} };
+            using Qv2ray::core::handler::KernelInstance;
+            if (method == REALPING && KernelInstance && KernelInstance->IsKernelRunning())
+            {
+                request.proxy = KernelInstance->CurrentHttpProxyUrl();
+                if (request.proxy.isEmpty())
+                    request.proxy = KernelInstance->CurrentSocksProxyUrl();
+                request.testUrl = GlobalConfig.networkConfig.latencyRealPingTestURL;
+            }
+            requests.push_back(std::move(request));
         }
     }
 } // namespace Qv2ray::components::latency

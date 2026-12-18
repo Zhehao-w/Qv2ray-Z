@@ -15,6 +15,7 @@
 
 #include <QFileDialog>
 #include <QTextBlock>
+#include <QTimer>
 
 namespace
 {
@@ -64,7 +65,24 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
         else
             vmessConnectionStringTxt->appendPlainText(links.join('\n'));
     });
-    connect(vmessConnectionStringTxt, &QPlainTextEdit::textChanged, errorsList, &QListWidget::clear);
+    auto timer = new QTimer(this);
+    timer->setSingleShot(true);
+    timer->setInterval(180);
+    const auto schedule = [this, timer] {
+        valid = invalid = 0;
+        errorsList->clear();
+        beginImportBtn->setEnabled(false);
+        timer->start();
+    };
+    connect(timer, &QTimer::timeout, this, &ImportConfigWindow::refreshPreview);
+    connect(vmessConnectionStringTxt, &QPlainTextEdit::textChanged, this, schedule);
+    connect(nameTxt, &QLineEdit::textChanged, this, schedule);
+    connect(groupCombo, &QComboBox::currentIndexChanged, this, schedule);
+    connect(tabWidget, &QTabWidget::currentChanged, this, [this, timer] { timer->stop(); refreshPreview(); });
+    connect(fileLineTxt, &QLineEdit::textChanged, this, &ImportConfigWindow::refreshPreview);
+    errorsList->setWordWrap(true);
+    errorsList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    errorsList->setResizeMode(QListView::Adjust);
     //
     auto defaultItemIndex = 0;
     for (const auto &gid : ConnectionManager->AllGroups())
@@ -74,6 +92,8 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
             defaultItemIndex = groupCombo->count() - 1;
     }
     groupCombo->setCurrentIndex(defaultItemIndex);
+    timer->stop();
+    refreshPreview();
 }
 
 QMultiMap<QString, CONFIGROOT> ImportConfigWindow::SelectConnection(bool outboundsOnly)
@@ -132,54 +152,68 @@ void ImportConfigWindow::accept()
     QDialog::accept();
 }
 
-void ImportConfigWindow::on_beginImportBtn_clicked()
+void ImportConfigWindow::refreshPreview()
 {
     connectionsToExistingGroup.clear();
     connectionsToNewGroup.clear();
-    QString aliasPrefix = nameTxt->text();
+    if (tabWidget->currentIndex() != LINK_PAGE)
+    {
+        beginImportBtn->setEnabled(!fileLineTxt->text().trimmed().isEmpty());
+        beginImportBtn->setText(tr("Import"));
+        return;
+    }
+    const auto aliasPrefix = nameTxt->text();
+    errorsList->clear();
+    valid = invalid = 0;
+    int line = 0;
+    const auto lines = vmessConnectionStringTxt->toPlainText().split('\n');
+    for (const auto &text : lines)
+    {
+        ++line;
+        const auto link = text.trimmed();
+        if (link.isEmpty() || link.startsWith("#") || link.startsWith("//"))
+            continue;
+        auto alias = aliasPrefix;
+        QString error, group;
+        const auto entries = ConvertConfigFromString(link, &alias, &error, &group);
+        if (entries.isEmpty() || !error.isEmpty())
+        {
+            ++invalid;
+            const auto reason = Qv2ray::base::hysteria2::IsShareLink(link) && !error.isEmpty() ? error :
+                                link.startsWith("https://") ? tr("Use Groups for subscriptions") : tr("Invalid or unsupported link");
+            auto item = new QListWidgetItem(tr("Line %1 · %2").arg(line).arg(reason), errorsList);
+            item->setData(Qt::UserRole, line);
+            continue;
+        }
+        for (const auto &[name, root] : entries)
+        {
+            ++valid;
+            auto &dest = group.isEmpty() ? connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }]
+                                         : connectionsToNewGroup[group];
+            dest.insert(name, root);
+            const auto info = GetConnectionInfo(root);
+            const auto protocol = info.protocol == "hysteria" ? QStringLiteral("Hysteria2") : info.protocol;
+            auto item = new QListWidgetItem(tr("%1 · %2").arg(name.isEmpty() ? info.address : name, protocol), errorsList);
+            item->setData(Qt::UserRole, line);
+        }
+    }
+    if (!valid && !invalid)
+        errorsList->addItem(tr("Paste links or a QR image to preview connections here."));
+    label_7->setText(valid || invalid ? tr("%1 valid · %2 invalid").arg(valid).arg(invalid) : tr("Import preview"));
+    beginImportBtn->setText(valid ? tr("Import %1").arg(valid) : tr("Import"));
+    beginImportBtn->setEnabled(valid > 0);
+}
 
+void ImportConfigWindow::on_beginImportBtn_clicked()
+{
+    QString aliasPrefix = nameTxt->text();
     switch (tabWidget->currentIndex())
     {
         case LINK_PAGE:
         {
-            errorsList->clear();
-            int valid = 0, invalid = 0, line = 0;
-            const auto lines = vmessConnectionStringTxt->toPlainText().split('\n');
-            for (const auto &text : lines)
-            {
-                ++line;
-                const auto link = text.trimmed();
-                if (link.isEmpty() || link.startsWith("#") || link.startsWith("//"))
-                    continue;
-                auto alias = aliasPrefix;
-                QString error, group;
-                const auto entries = ConvertConfigFromString(link, &alias, &error, &group);
-                if (entries.isEmpty() || !error.isEmpty())
-                {
-                    ++invalid;
-                    const auto reason = Qv2ray::base::hysteria2::IsShareLink(link) && !error.isEmpty() ? error :
-                                        link.startsWith("https://") ? tr("Use Groups for subscriptions") : tr("Invalid or unsupported link");
-                    auto item = new QListWidgetItem(tr("Line %1 · %2").arg(line).arg(reason), errorsList);
-                    item->setData(Qt::UserRole, line);
-                    continue;
-                }
-                for (const auto &[name, root] : entries)
-                {
-                    ++valid;
-                    auto &dest = group.isEmpty() ? connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }]
-                                                 : connectionsToNewGroup[group];
-                    dest.insert(name, root);
-                    auto item = new QListWidgetItem(tr("%1 · %2").arg(name, GetConnectionInfo(root).protocol), errorsList);
-                    item->setData(Qt::UserRole, line);
-                }
-            }
             if (!valid)
-            {
-                if (!invalid)
-                    errorsList->addItem(tr("Paste a share link to continue."));
                 return;
-            }
-            if (invalid || valid > 1)
+            if (invalid)
             {
                 QMessageBox preview(QMessageBox::Question, tr("Review Import"),
                                     tr("%1 valid connections · %2 invalid lines\nOnly valid connections will be imported.").arg(valid).arg(invalid),

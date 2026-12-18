@@ -16,7 +16,8 @@ jobs:
   package:
     name: Build and publish Qt 6 / MSVC 2022 package
     runs-on: windows-2025
-    timeout-minutes: 75
+    # A cold vcpkg build alone can take over an hour on hosted runners.
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       _QV2RAY_BUILD_INFO_: Qv2ray-Z official Windows release

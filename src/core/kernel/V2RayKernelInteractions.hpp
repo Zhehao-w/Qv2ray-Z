@@ -6,6 +6,7 @@ class QProcess;
 
 namespace Qv2ray::core::handler
 {
+    class QvConfigHandler;
     class KernelInstanceHandler;
 }
 
@@ -39,6 +40,7 @@ namespace Qv2ray::core::kernel
         void OnNewStatsDataArrived(const QMap<StatisticsType, QvStatsSpeed> &data);
 
       private:
+        friend class Qv2ray::core::handler::QvConfigHandler;
         friend class Qv2ray::core::handler::KernelInstanceHandler;
         static KernelPaths ConfiguredKernelPaths();
         static std::optional<QString> ValidateConfig(const QString &path, const KernelPaths &paths);

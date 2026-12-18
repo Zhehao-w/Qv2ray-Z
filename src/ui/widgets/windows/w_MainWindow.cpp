@@ -24,12 +24,22 @@
 
 #include <QClipboard>
 #include <QDir>
+#include <QFileDialog>
+#include "core/connection/Serialization.hpp"
 #include <QInputDialog>
 #include <QScrollBar>
 
 #define QV_MODULE_NAME "MainWindow"
 namespace
 {
+    void SaveWithRetry(QWidget *parent, const std::function<bool()> &save)
+    {
+        while (!save())
+            if (QvMessageBoxAsk(parent, QObject::tr("Could not save connection"),
+                                QObject::tr("Check the configuration directory permissions. Retry saving your changes?")) != Yes)
+                return;
+    }
+
     QString TrayTooltipPrefix()
     {
         return QStringLiteral("Qv2ray-Z ") + QString::fromUtf8(Qv2ray::base::build::Version());
@@ -105,7 +115,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     speedChart->addWidget(speedChartWidget);
     //
     modelHelper = new ConnectionListHelper(connectionTreeView);
+    auto matches = new QLabel(this);
+    horizontalLayout_6->insertWidget(1, matches);
+    connect(modelHelper, &ConnectionListHelper::Filtered, this, [this, matches](int count) {
+        const bool searching = !connectionFilterTxt->text().isEmpty();
+        matches->setVisible(searching);
+        matches->setText(count == 1 ? tr("1 match") : tr("%1 matches").arg(count));
+        connectionFilterTxt->setPlaceholderText(!searching && !count ? tr("Use New or Import to begin") : tr("Search connections"));
+    });
     modelHelper->SetGrouped(GlobalConfig.uiConfig.groupedConnectionView);
+    modelHelper->Filter({});
     collapseGroupsBtn->setVisible(GlobalConfig.uiConfig.groupedConnectionView);
     sortAction_ViewFlat->setCheckable(true);
     sortAction_ViewGrouped->setCheckable(true);
@@ -117,13 +136,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     UpdateActionTranslations();
     //
     //
-    connect(ConnectionManager, &QvConfigHandler::OnKernelCrashed, [this](const ConnectionGroupPair &, const QString &reason) {
+    connect(ConnectionManager, &QvConfigHandler::OnKernelCrashed, this, [this](const ConnectionGroupPair &, const QString &reason) {
         MWShowWindow();
         QvMessageBoxWarn(this, tr("Kernel terminated."),
                          tr("The kernel terminated unexpectedly:") + NEWLINE + reason + NEWLINE + NEWLINE +
                              tr("To solve the problem, read the kernel log in the log text browser."));
     });
     //
+    connect(ConnectionManager, &QvConfigHandler::ValidationChanged, this, [this](const ConnectionGroupPair &pending) {
+        const auto current = ConnectionManager->CurrentConnection();
+        if (!pending.isEmpty())
+            connetionStatusLabel->setText(tr("Checking %1…").arg(GetDisplayName(pending.connectionId)));
+        else
+            connetionStatusLabel->setText(current.isEmpty() ? tr("Not Connected") : tr("Connected: ") + GetDisplayName(current.connectionId));
+    });
     connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &MainWindow::OnConnected);
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &MainWindow::OnDisconnected);
     connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, &MainWindow::OnStatsAvailable);
@@ -275,6 +301,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connectionListRCM_Menu->addSeparator();
     connectionListRCM_Menu->addAction(action_RCM_RenameConnection);
     connectionListRCM_Menu->addAction(action_RCM_DuplicateConnection);
+    copyShareLink->setText(tr("Copy share link"));
+    exportNode->setText(tr("Export profile JSON…"));
+    connectionListRCM_Menu->addActions({ copyShareLink, exportNode });
+    connect(copyShareLink, &QAction::triggered, this, [this] { ShareConnection(true); });
+    connect(exportNode, &QAction::triggered, this, [this] { ShareConnection(false); });
     connectionListRCM_Menu->addAction(action_RCM_ResetStats);
     connectionListRCM_Menu->addAction(action_RCM_UpdateSubscription);
     connectionListRCM_Menu->addSeparator();
@@ -574,13 +605,17 @@ void MainWindow::on_clearlogButton_clicked()
 }
 void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &pos)
 {
-    Q_UNUSED(pos)
-    auto _pos = QCursor::pos();
-    auto item = connectionTreeView->indexAt(connectionTreeView->mapFromGlobal(_pos));
+    const auto item = connectionTreeView->indexAt(pos);
     if (item.isValid())
     {
+        if (!connectionTreeView->selectionModel()->isSelected(item))
+            connectionTreeView->setCurrentIndex(item);
+        else
+            connectionTreeView->selectionModel()->setCurrentIndex(item, QItemSelectionModel::NoUpdate);
         bool isConnection = GetIndexWidget(item)->IsConnection();
         // Disable connection-specific settings.
+        copyShareLink->setVisible(isConnection);
+        exportNode->setVisible(isConnection);
         action_RCM_Start->setEnabled(isConnection);
         action_RCM_SetAutoConnection->setEnabled(isConnection);
         action_RCM_Edit->setEnabled(isConnection);
@@ -588,64 +623,59 @@ void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &
         action_RCM_EditComplex->setEnabled(isConnection);
         action_RCM_RenameConnection->setEnabled(isConnection);
         action_RCM_DuplicateConnection->setEnabled(isConnection);
+        action_RCM_DeleteConnection->setEnabled(isConnection || GetIndexWidget(item)->Identifier().groupId != DefaultGroupId);
+        action_RCM_DeleteConnection->setText(isConnection ? tr("Remove connections…") : tr("Delete group…"));
         action_RCM_UpdateSubscription->setEnabled(!isConnection);
         action_RCM_RealLatencyTest->setEnabled(isConnection && ConnectionManager->IsConnected(GetIndexWidget(item)->Identifier()));
-        connectionListRCM_Menu->popup(_pos);
+        connectionListRCM_Menu->popup(connectionTreeView->viewport()->mapToGlobal(pos));
     }
+}
+
+void MainWindow::ShareConnection(bool copy)
+{
+    CheckCurrentWidget;
+    const auto pair = widget->Identifier();
+    if (!ConnectionManager->IsValidId(pair))
+        return;
+    const auto root = ConnectionManager->GetConnectionRoot(pair.connectionId);
+    if (copy)
+    {
+        const auto link = ConvertConfigToString(pair);
+        if (link.contains("://") && !QUrl(link).scheme().isEmpty())
+        {
+            qApp->clipboard()->setText(link);
+            QvWidgetApplication->ShowTrayMessage(tr("Share link copied. It contains connection credentials."));
+            return;
+        }
+        if (QvMessageBoxAsk(this, tr("Share connection"), tr("A link cannot preserve this profile. Export the saved profile as JSON instead?")) != Yes)
+            return;
+    }
+    const auto name = RemoveInvalidFileName(GetDisplayName(pair.connectionId)) + ".json";
+    const auto path = QFileDialog::getSaveFileName(this, tr("Export profile including credentials"), name, tr("JSON files (*.json)"));
+    if (!path.isEmpty() && !StringToFile(JsonToString(root), path))
+        QvMessageBoxWarn(this, tr("Export profile"), tr("Could not write %1.").arg(QDir::toNativeSeparators(path)));
 }
 
 void MainWindow::Action_DeleteConnections()
 {
-    QList<ConnectionGroupPair> connlist;
-    QList<GroupId> groupsList;
-
-    for (const auto &item : connectionTreeView->selectionModel()->selectedIndexes())
+    QList<ConnectionGroupPair> items;
+    GroupId group = NullGroupId;
+    for (const auto &index : connectionTreeView->selectionModel()->selectedRows())
     {
-        const auto widget = GetIndexWidget(item);
-        if (!widget)
+        const auto widget = GetIndexWidget(index);
+        if (!widget || connectionTreeView->isRowHidden(index.row(), index.parent()))
             continue;
-
-        const auto identifier = widget->Identifier();
-        if (widget->IsConnection())
+        if (group != NullGroupId || (!widget->IsConnection() && !items.isEmpty()))
         {
-            // Simply add the connection id
-            connlist.append(identifier);
-            continue;
-        }
-
-        for (const auto &conns : ConnectionManager->GetConnections(identifier.groupId))
-        {
-            connlist.append(ConnectionGroupPair{ conns, identifier.groupId });
-        }
-
-        const auto message = tr("Do you want to remove this group as well?") + NEWLINE + tr("Group: ") + GetDisplayName(identifier.groupId);
-        if (QvMessageBoxAsk(this, tr("Removing Connection"), message) == Yes)
-        {
-            groupsList << identifier.groupId;
-        }
-    }
-
-    const auto strRemoveConnTitle = tr("Removing Connection(s)", "", connlist.count());
-    const auto strRemoveConnContent = tr("Are you sure to remove selected connection(s)?", "", connlist.count());
-    if (QvMessageBoxAsk(this, strRemoveConnTitle, strRemoveConnContent) != Yes)
-    {
-        return;
-    }
-
-    for (const auto &conn : connlist)
-    {
-        if (ConnectionManager->IsValidId(conn) && !ConnectionManager->RemoveConnectionFromGroup(conn.connectionId, conn.groupId))
-        {
-            QvMessageBoxWarn(this, strRemoveConnTitle, tr("Could not save the removal. Remaining items were kept."));
+            QvMessageBoxWarn(this, tr("Remove selection"), tr("Select individual connections or one group at a time."));
             return;
         }
+        if (widget->IsConnection())
+            items.append(widget->Identifier());
+        else
+            group = widget->Identifier().groupId;
     }
-
-    for (const auto &group : groupsList)
-    {
-        if (const auto error = ConnectionManager->DeleteGroup(group))
-            QvMessageBoxWarn(this, tr("Remove Group"), *error);
-    }
+    Qv2ray::ui::group_manager_safety::ConfirmRemoval(this, items, group);
 }
 
 void MainWindow::on_importConfigButton_clicked()
@@ -656,12 +686,7 @@ void MainWindow::on_importConfigButton_clicked()
 
 void MainWindow::SaveEditedConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
 {
-    while (!ConnectionManager->UpdateConnection(id, root, name))
-    {
-        if (QvMessageBoxAsk(this, tr("Could not save connection"),
-                            tr("Check the configuration directory permissions. Retry saving your changes?")) != Yes)
-            return;
-    }
+    SaveWithRetry(this, [&] { return ConnectionManager->UpdateConnection(id, root, name); });
 }
 
 void MainWindow::Action_EditComplex()
@@ -977,13 +1002,21 @@ void MainWindow::Action_SetAutoConnection()
     {
         auto widget = GetIndexWidget(current);
         const auto identifier = widget->Identifier();
+        Qv2rayConfigObject draft;
+        draft.loadJson(GlobalConfig.toJson());
+        draft.autoStartId = identifier;
+        draft.autoStartBehavior = AUTO_CONNECTION_FIXED;
+        if (!SaveGlobalSettings(draft))
+        {
+            QvMessageBoxWarn(this, tr("Auto connect"), tr("Could not save the automatic connection."));
+            return;
+        }
         GlobalConfig.autoStartId = identifier;
         GlobalConfig.autoStartBehavior = AUTO_CONNECTION_FIXED;
         if (!GlobalConfig.uiConfig.quietMode)
         {
             QvWidgetApplication->ShowTrayMessage(tr("%1 has been set as auto connect.").arg(GetDisplayName(identifier.connectionId)));
         }
-        SaveGlobalSettings();
     }
 }
 
@@ -1062,35 +1095,23 @@ void MainWindow::on_newConnectionBtn_clicked()
 {
     OutboundEditor w(OUTBOUND{}, this);
     auto outboundEntry = w.OpenEditor();
-    bool isChanged = w.result() == QDialog::Accepted;
-    if (isChanged)
-    {
-        const auto alias = w.GetFriendlyName();
-        OUTBOUNDS outboundsList;
-        outboundsList.push_back(outboundEntry);
-        CONFIGROOT root;
-        root.insert("outbounds", outboundsList);
-        const auto item = connectionTreeView->currentIndex();
-        const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
-        while (ConnectionManager->CreateConnection(root, alias, id).isEmpty())
-            if (QvMessageBoxAsk(this, tr("New connection"), tr("Could not save this connection. Retry?")) != Yes)
-                return;
-    }
+    if (w.result() == QDialog::Accepted)
+        CreateConnection(CONFIGROOT{ QJsonObject{ { "outbounds", QJsonArray{ outboundEntry } } } }, w.GetFriendlyName());
 }
 
 void MainWindow::on_newComplexConnectionBtn_clicked()
 {
     RouteEditor w({}, this);
-    auto root = w.OpenEditor();
-    bool isChanged = w.result() == QDialog::Accepted;
-    if (isChanged)
-    {
-        const auto item = connectionTreeView->currentIndex();
-        const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
-        while (ConnectionManager->CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString(), id).isEmpty())
-            if (QvMessageBoxAsk(this, tr("New connection"), tr("Could not save this connection. Retry?")) != Yes)
-                return;
-    }
+    const auto root = w.OpenEditor();
+    if (w.result() == QDialog::Accepted)
+        CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString());
+}
+
+void MainWindow::CreateConnection(const CONFIGROOT &root, const QString &name)
+{
+    const auto item = connectionTreeView->currentIndex();
+    const auto group = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
+    SaveWithRetry(this, [&] { return !ConnectionManager->CreateConnection(root, name, group).isEmpty(); });
 }
 
 void MainWindow::on_collapseGroupsBtn_clicked()

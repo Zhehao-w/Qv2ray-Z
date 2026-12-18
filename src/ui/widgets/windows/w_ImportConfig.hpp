@@ -35,6 +35,8 @@ class ImportConfigWindow
     void on_selectFileBtn_clicked();
 
   private:
+    void refreshPreview();
+    int valid = 0, invalid = 0;
     bool importing = false;
     int imported = 0;
     QHash<GroupId, QMultiMap<QString, CONFIGROOT>> connectionsToExistingGroup;

@@ -25,6 +25,8 @@ namespace Qv2ray::components::latency
         int port;
         int totalCount;
         Qv2rayLatencyTestingMethod method;
+        QUrl proxy;
+        QString testUrl;
     };
 
     class LatencyTestHost : public QObject

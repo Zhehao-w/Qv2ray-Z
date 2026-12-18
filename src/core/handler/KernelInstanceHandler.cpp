@@ -27,6 +27,11 @@ namespace Qv2ray::core::handler
         if (const auto error = V2RayKernelInstance::PrepareConnection(fullConfig, paths))
             return error;
 
+        return SwitchValidated(id, fullConfig, paths);
+    }
+
+    std::optional<QString> KernelInstanceHandler::SwitchValidated(const ConnectionGroupPair &id, const CONFIGROOT &fullConfig, const KernelPaths &paths)
+    {
         const auto previousId = currentId;
         const auto previousConfig = activeConfig;
         const auto previousPaths = activePaths;

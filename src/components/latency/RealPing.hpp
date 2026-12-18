@@ -21,7 +21,6 @@ namespace Qv2ray::components::latency::realping
         void notifyTestHost();
         void recordHanleTime(CURL *);
         long getHandleTime(CURL *);
-        std::string getProxyAddress();
 
       private:
         int successCount = 0;

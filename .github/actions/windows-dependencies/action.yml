@@ -94,16 +94,17 @@ runs:
         path: build/vcpkg
         persist-credentials: false
 
+    # GitHub caches are immutable. Restore the latest snapshot and let vcpkg
+    # check individual ABIs even when the toolset version has not changed.
     - name: Restore Windows dependency binaries
       id: vcpkg-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        VCPKG_CACHE_PREFIX: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg*.json', '.github/vcpkg-triplets/*.cmake', '.github/vcpkg-ports/**') }}-snapshot-
       with:
         path: ${{ runner.temp }}/qv2ray-vcpkg-cache
-        key: qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg*.json', '.github/vcpkg-triplets/*.cmake', '.github/vcpkg-ports/**') }}
-        # vcpkg checks the ABI of each archive before restoring it.
-        restore-keys: |
-          qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-${{ hashFiles('vcpkg*.json', '.github/vcpkg-triplets/*.cmake', '.github/vcpkg-ports/**') }}-partial-
-          qv2ray-vcpkg-${{ runner.os }}-x64-${{ env.VCToolsVersion }}-
+        key: ${{ env.VCPKG_CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ env.VCPKG_CACHE_PREFIX }}
 
     - name: Bootstrap vcpkg
       shell: pwsh
@@ -120,11 +121,11 @@ runs:
       run: '& ./.github/scripts/install-windows-dependencies.ps1'
 
     - name: Save compiled Windows dependency binaries
-      if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' && (steps.vcpkg-install.outcome == 'success' || steps.vcpkg-install.outcome == 'failure') }}
+      if: ${{ !cancelled() && steps.vcpkg-install.outputs.cache-updated == 'true' && (steps.vcpkg-install.outcome == 'success' || steps.vcpkg-install.outcome == 'failure') }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qv2ray-vcpkg-cache
-        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}${{ steps.vcpkg-install.outcome == 'failure' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     - name: Upload vcpkg build logs on failure
       if: ${{ failure() && steps.vcpkg-install.outcome == 'failure' }}
