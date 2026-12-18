@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/Zhehao-w/Qv2ray-Z/releases/latest"><img src="https://img.shields.io/github/v/release/Zhehao-w/Qv2ray-Z?display_name=tag&label=release" alt="Latest release"></a>
-  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml/badge.svg?branch=dev" alt="Windows package"></a>
-  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml/badge.svg?branch=dev" alt="Xray compatibility"></a>
+  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/windows-vless-vision-package.yml/badge.svg?branch=main" alt="Windows package"></a>
+  <a href="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml"><img src="https://github.com/Zhehao-w/Qv2ray-Z/actions/workflows/xray-compatibility.yml/badge.svg?branch=main" alt="Xray compatibility"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue.svg" alt="GPLv3 license"></a>
 </p>
 
@@ -223,7 +223,7 @@ The Xray compatibility workflow checks Vision, XHTTP, FinalMask and Hysteria2 wi
 
 The SDK and toolset pins are in `.github/release-dependencies.json`. Windows packages use OpenSSL 3.5 LTS from the SHA-512-pinned port in `.github/vcpkg-ports/openssl`. The registry commit and Windows package list are in `vcpkg.json`. Curl, OpenSSL, gRPC, Protobuf, and libuv are resolved from that registry commit. The [quirc](https://github.com/dlbeer/quirc) submodule is linked statically for QR import (ISC license). The generated `release-manifest.json` records the actual Qt, MSVC, and dependency versions along with source and Xray/Geo provenance.
 
-Dependency changes on `dev` warm the shared Windows cache for future PRs and release tags. A tag can use the cache once that build has saved it.
+Dependency changes on `main` warm the shared Windows cache for future PRs and release tags. A tag can use the cache once that build has saved it.
 
 ### Build on Windows
 
@@ -244,7 +244,7 @@ cmake --install build --prefix "$PWD/build/deployment"
 
 The install step stages the Qt and dependency runtimes. The shared Windows packaging action adds and validates the pinned Xray and Geo assets.
 
-For a new release, update `makespec/VERSION` and add the corresponding file in `docs/release-notes/`. After the commit lands on `dev`, push the matching `vX.Y.Z` tag.
+For a new release, update `makespec/VERSION` and add the corresponding file in `docs/release-notes/`. After the commit lands on `main`, push the matching `vX.Y.Z` tag.
 
 ## Compatibility and scope
 

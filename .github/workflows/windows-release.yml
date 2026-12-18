@@ -48,18 +48,18 @@ jobs:
             throw "Release notes file does not exist: $releaseNotes"
           }
 
-          git fetch origin dev --no-tags
+          git fetch origin main --no-tags
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/dev
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
           if ($LASTEXITCODE -ne 0) {
-            throw "Release tag $env:GITHUB_REF_NAME does not point to a commit contained in dev history."
+            throw "Release tag $env:GITHUB_REF_NAME does not point to a commit contained in main history."
           }
 
           "RELEASE_VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE_NOTES=$releaseNotes" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Release version: $version"
           Write-Host "Release notes: $releaseNotes"
-          Write-Host "Release commit is contained in dev history."
+          Write-Host "Release commit is contained in main history."
 
       - name: Prepare Windows SDK and compile Release dependencies
         uses: ./.github/actions/windows-dependencies
