@@ -65,11 +65,28 @@
       </attribute>
       <layout class="QGridLayout" name="gridLayout">
        <item row="0" column="0">
-        <widget class="QLabel" name="label_8">
-         <property name="text">
-          <string>Share Link</string>
-         </property>
-        </widget>
+        <layout class="QHBoxLayout" name="shareLinkHeading">
+         <item>
+          <widget class="QLabel" name="label_8">
+           <property name="text">
+            <string>Share Link</string>
+           </property>
+          </widget>
+         </item>
+         <item alignment="Qt::AlignRight">
+          <widget class="QPushButton" name="pasteQrBtn">
+           <property name="text">
+            <string>Paste QR Code</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+           <property name="toolTip">
+            <string>Read share links from a copied QR image on this device</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item row="0" column="1">
         <widget class="QLabel" name="label_7">

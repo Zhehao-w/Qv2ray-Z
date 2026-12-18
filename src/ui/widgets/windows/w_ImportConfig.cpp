@@ -1,6 +1,12 @@
 #include "w_ImportConfig.hpp"
 
+#include "3rdparty/quirc/lib/quirc.h"
+#include "base/Hysteria2Config.hpp"
+
+#include <QClipboard>
 #include <QMessageBox>
+#include <cstring>
+#include <memory>
 
 #include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
@@ -14,12 +20,50 @@ namespace
 {
     constexpr auto LINK_PAGE = 0;
     constexpr auto ADVANCED_PAGE = 1;
+
+    QStringList ReadQrLinks(QImage image)
+    {
+        if (image.isNull())
+            return {};
+        if (image.width() > 2048 || image.height() > 2048)
+            image = image.scaled(2048, 2048, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        image = image.convertToFormat(QImage::Format_Grayscale8);
+        std::unique_ptr<quirc, decltype(&quirc_destroy)> reader(quirc_new(), quirc_destroy);
+        if (image.isNull() || !reader || quirc_resize(reader.get(), image.width(), image.height()) < 0)
+            return {};
+        auto pixels = quirc_begin(reader.get(), nullptr, nullptr);
+        for (int y = 0; y < image.height(); ++y)
+            std::memcpy(pixels + y * image.width(), image.constScanLine(y), image.width());
+        quirc_end(reader.get());
+
+        QStringList links;
+        for (int i = 0; i < quirc_count(reader.get()); ++i)
+        {
+            quirc_code code{};
+            quirc_data data{};
+            quirc_extract(reader.get(), i, &code);
+            if (quirc_decode(&code, &data) != QUIRC_SUCCESS)
+                continue;
+            const auto link = QString::fromUtf8(reinterpret_cast<const char *>(data.payload), data.payload_len).trimmed();
+            if (link.contains("://") && !link.contains('\n') && !link.contains('\r') && !link.contains(QChar::Null))
+                links.append(link);
+        }
+        return links;
+    }
 } // namespace
 
 ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
 {
     setupUi(this);
     setWindowTitle(tr("Import Connections"));
+    connect(pasteQrBtn, &QPushButton::clicked, this, [this] {
+        const auto links = ReadQrLinks(QGuiApplication::clipboard()->image());
+        errorsList->clear();
+        if (links.isEmpty())
+            errorsList->addItem(tr("Copy an image containing a share link QR code first."));
+        else
+            vmessConnectionStringTxt->appendPlainText(links.join('\n'));
+    });
     connect(vmessConnectionStringTxt, &QPlainTextEdit::textChanged, errorsList, &QListWidget::clear);
     //
     auto defaultItemIndex = 0;
@@ -113,7 +157,8 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
                 if (entries.isEmpty() || !error.isEmpty())
                 {
                     ++invalid;
-                    const auto reason = link.startsWith("https://") ? tr("Use Groups for subscriptions") : tr("Invalid or unsupported link");
+                    const auto reason = Qv2ray::base::hysteria2::IsShareLink(link) && !error.isEmpty() ? error :
+                                        link.startsWith("https://") ? tr("Use Groups for subscriptions") : tr("Invalid or unsupported link");
                     auto item = new QListWidgetItem(tr("Line %1 · %2").arg(line).arg(reason), errorsList);
                     item->setData(Qt::UserRole, line);
                     continue;

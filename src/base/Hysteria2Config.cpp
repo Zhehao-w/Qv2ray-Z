@@ -9,6 +9,8 @@
 #include <QSet>
 #include <QUrl>
 #include <QUrlQuery>
+#include <cmath>
+#include <limits>
 
 namespace Qv2ray::base::hysteria2
 {
@@ -39,55 +41,92 @@ namespace Qv2ray::base::hysteria2
                 object.insert(key, value);
         }
 
-        QString MaskField(const QJsonArray &masks, const QString &type, const QString &field)
+        bool ValidRange(const QString &text, int minimum, int maximum)
         {
-            for (const auto &entry : masks)
-            {
-                const auto mask = entry.toObject();
-                const auto settings = mask.value("settings").toObject();
-                if (mask.value("type") != type)
-                    continue;
-                if (type == "salamander" && settings.contains("packetSize"))
-                    continue;
-                return settings.value(field).toVariant().toString();
-            }
-            return {};
+            static const QRegularExpression range(QStringLiteral("^([0-9]+)(?:-([0-9]+))?$"));
+            const auto match = range.match(text);
+            const int first = match.captured(1).toInt();
+            const int last = match.captured(2).isEmpty() ? first : match.captured(2).toInt();
+            return match.hasMatch() && first >= minimum && last >= first && last <= maximum;
         }
 
-        void EditMask(QJsonArray &masks, const QString &type, const QString &field, const QString &value)
+        // A panel reports Mbps, whereas Xray accepts binary multiples and bare bits per second.
+        QString Mbps(const QString &input, bool fromXray = false)
+        {
+            const auto text = input.trimmed();
+            static const QRegularExpression speed(QStringLiteral("^([0-9]+(?:[.][0-9]+)?) *([kmgt]?)(?:b(?:ps)?)?$"));
+            const auto match = speed.match(text.toLower());
+            if (!match.hasMatch())
+                return text;
+            auto rate = match.captured(1).toDouble();
+            if (!fromXray && match.captured(1).size() != text.size() && !text.endsWith("mbps", Qt::CaseInsensitive))
+                return text;
+            if (rate == 0)
+                return {};
+            if (!fromXray || match.captured(2) == "m")
+                return match.captured(1);
+            const int power = match.captured(2).isEmpty() ? 0 : QStringLiteral("kmgt").indexOf(match.captured(2)) + 1;
+            return QString::number(std::ldexp(rate, 10 * (power - 2)), 'f', 9).remove(QRegularExpression("0+$")).remove(QRegularExpression("[.]$"));
+        }
+
+        // ECHConfigList is a length-prefixed TLS vector of versioned ECHConfig records.
+        bool ValidEch(const QString &value)
+        {
+            const auto bytes = QByteArray::fromBase64(value.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+            const auto length = [&](int i) { return (quint8(bytes[i]) << 8) | quint8(bytes[i + 1]); };
+            if (bytes.size() < 6 || length(0) != bytes.size() - 2)
+                return false;
+            int offset = 2;
+            while (offset < bytes.size())
+            {
+                if (offset + 4 > bytes.size() || !length(offset + 2))
+                    return false;
+                offset += 4 + length(offset + 2);
+            }
+            return offset == bytes.size();
+        }
+
+        int MaskIndex(const QJsonArray &masks, const QString &type)
         {
             for (int i = 0; i < masks.size(); ++i)
+                if (masks.at(i).toObject().value("type") == type)
+                    return i;
+            return -1;
+        }
+
+        QJsonObject MaskSettings(const QJsonArray &masks, const QString &type)
+        {
+            const int i = MaskIndex(masks, type);
+            return i < 0 ? QJsonObject{} : masks.at(i).toObject().value("settings").toObject();
+        }
+
+        void EditMask(QJsonArray &masks, const QString &type, const QJsonObject &settings)
+        {
+            const int i = MaskIndex(masks, type);
+            if (i >= 0)
             {
-                auto mask = masks.at(i).toObject();
-                auto settings = mask.value("settings").toObject();
-                if (mask.value("type") != type || (type == "salamander" && settings.contains("packetSize")))
-                    continue;
-                if (value.isEmpty())
+                if (settings.isEmpty())
                     masks.removeAt(i);
                 else
                 {
-                    settings.insert(field, value);
-                    mask.insert("settings", settings);
+                    auto mask = masks.at(i).toObject();
+                    mask["settings"] = settings;
                     masks[i] = mask;
                 }
                 return;
             }
-            if (value.isEmpty())
-                return;
-            if (type == "udphop")
-                masks.append(QJsonObject{ { "type", type }, { "settings", QJsonObject{ { "mode", "intervalRemote" }, { field, value } } } });
-            else
-                masks.prepend(QJsonObject{ { "type", type }, { "settings", QJsonObject{ { field, value } } } });
+            if (!settings.isEmpty())
+                masks.insert(type == "udphop" ? masks.size() : 0, QJsonObject{ { "type", type }, { "settings", settings } });
         }
 
-        bool HasOnly(const QJsonObject &object, const QSet<QString> &keys)
+        void SetObject(QJsonObject &parent, const QString &key, const QJsonObject &value)
         {
-            for (auto it = object.constBegin(); it != object.constEnd(); ++it)
-                if (!keys.contains(it.key()))
-                    return false;
-            return true;
+            if (value.isEmpty())
+                parent.remove(key);
+            else
+                parent.insert(key, value);
         }
-    }
+    } // namespace
 
     bool IsShareLink(const QString &link)
     {
@@ -97,14 +136,31 @@ namespace Qv2ray::base::hysteria2
     Profile ReadProfile(const QJsonObject &settings, const QJsonObject &stream)
     {
         const auto tls = stream.value("tlsSettings").toObject();
-        const auto masks = stream.value("finalmask").toObject().value("udp").toArray();
-        return { settings.value("address").toString(),
-                 settings.value("port").toInt(443),
-                 stream.value("hysteriaSettings").toObject().value("auth").toString(),
-                 tls.value("serverName").toString(),
-                 tls.value("pinnedPeerCertSha256").toString(),
-                 MaskField(masks, "salamander", "password"),
-                 MaskField(masks, "udphop", "remotePorts") };
+        const auto finalMask = stream.value("finalmask").toObject();
+        const auto masks = finalMask.value("udp").toArray();
+        const auto obfs = MaskSettings(masks, "salamander");
+        const auto hop = MaskSettings(masks, "udphop");
+        const auto quic = finalMask.value("quicParams").toObject();
+        Profile p;
+        p.host = settings.value("address").toString();
+        p.port = settings.value("port").toInt(443);
+        p.auth = stream.value("hysteriaSettings").toObject().value("auth").toString();
+        p.serverName = tls.value("serverName").toString();
+        p.certificatePin = tls.value("pinnedPeerCertSha256").toString();
+        p.ech = tls.value("echConfigList").toString();
+        p.salamanderPassword = obfs.value("password").toString();
+        p.geckoSize = obfs.value("packetSize").toVariant().toString();
+        p.hopPorts = hop.value("remotePorts").toVariant().toString();
+        p.hopInterval = hop.value("interval").toVariant().toString();
+        p.upMbps = Mbps(quic.value("brutalUp").toString(), true);
+        p.downMbps = Mbps(quic.value("brutalDown").toString(), true);
+        p.congestion = quic.value("congestion").toString().toLower();
+        p.bbrProfile = quic.value("bbrProfile").toString().toLower();
+        p.idleTimeout = quic.value("maxIdleTimeout").toInt();
+        p.keepAlive = quic.value("keepAlivePeriod").toInt();
+        p.disableMtuDiscovery = quic.value("disablePathMTUDiscovery").toBool();
+        p.disableGso = quic.value("disableGSO").toBool();
+        return p;
     }
 
     QString ValidationError(const Profile &profile)
@@ -118,6 +174,26 @@ namespace Qv2ray::base::hysteria2
             return QCoreApplication::translate("Hysteria2", "The Hysteria2 port must be between 1 and 65535.");
         if (!profile.hopPorts.isEmpty() && FirstPort(profile.hopPorts) == 0)
             return QCoreApplication::translate("Hysteria2", "Enter valid hopping ports, for example 443,5000-5010.");
+        if (!profile.hopInterval.isEmpty() && !ValidRange(profile.hopInterval, 5, std::numeric_limits<int>::max()))
+            return QCoreApplication::translate("Hysteria2", "Enter a hop interval of at least 5 seconds, for example 30 or 30-60.");
+        if (!profile.geckoSize.isEmpty() && (!ValidRange(profile.geckoSize, 1, 2048) || profile.salamanderPassword.isEmpty()))
+            return QCoreApplication::translate("Hysteria2", "Gecko requires a password and packet sizes from 1 to 2048 bytes.");
+        if (!profile.ech.isEmpty() && !profile.ech.contains("://") && !ValidEch(profile.ech))
+            return QCoreApplication::translate("Hysteria2", "Enter a Base64-encoded ECH configuration list.");
+        for (const auto &rate : { profile.upMbps, profile.downMbps })
+        {
+            if (rate.isEmpty())
+                continue;
+            static const QRegularExpression number(QStringLiteral("^[0-9]+(?:[.][0-9]+)?$"));
+            if (!number.match(rate).hasMatch() || rate.toDouble() < 0.5 || rate.toDouble() >= std::ldexp(1.0, 64 - 20))
+                return QCoreApplication::translate("Hysteria2", "Enter at least 0.5 Mbps or leave the bandwidth blank for automatic control.");
+        }
+        if (profile.congestion == "force-brutal" && profile.upMbps.isEmpty())
+            return QCoreApplication::translate("Hysteria2", "Force Brutal requires an upload speed.");
+        if (profile.idleTimeout && (profile.idleTimeout < 4 || profile.idleTimeout > 120))
+            return QCoreApplication::translate("Hysteria2", "Idle timeout must be 4–120 seconds.");
+        if (profile.keepAlive && (profile.keepAlive < 2 || profile.keepAlive > 60))
+            return QCoreApplication::translate("Hysteria2", "Keep-alive must be 2–60 seconds.");
         if (!profile.certificatePin.isEmpty())
         {
             static const QRegularExpression hash(QStringLiteral("^[0-9a-fA-F]{64}$"));
@@ -153,35 +229,73 @@ namespace Qv2ray::base::hysteria2
             serverName = profile.host;
         SetOptional(tls, "serverName", serverName);
         SetOptional(tls, "pinnedPeerCertSha256", profile.certificatePin);
-        if (!tls.isEmpty())
-            original.insert("tlsSettings", tls);
-        else
-            original.remove("tlsSettings");
+        if (previous.ech != profile.ech)
+            SetOptional(tls, "echConfigList", profile.ech);
+        SetObject(original, "tlsSettings", tls);
 
         auto finalMask = original.value("finalmask").toObject();
-        if (profile.salamanderPassword != previous.salamanderPassword || profile.hopPorts != previous.hopPorts)
+        auto masks = finalMask.value("udp").toArray();
+        if (profile.salamanderPassword != previous.salamanderPassword || profile.geckoSize != previous.geckoSize)
         {
-            auto masks = finalMask.value("udp").toArray();
-            if (profile.salamanderPassword != previous.salamanderPassword)
-                EditMask(masks, "salamander", "password", profile.salamanderPassword);
-            if (profile.hopPorts != previous.hopPorts)
-                EditMask(masks, "udphop", "remotePorts", profile.hopPorts);
+            auto obfs = MaskSettings(masks, "salamander");
+            SetOptional(obfs, "password", profile.salamanderPassword);
+            SetOptional(obfs, "packetSize", profile.geckoSize);
+            EditMask(masks, "salamander", profile.salamanderPassword.isEmpty() ? QJsonObject{} : obfs);
+        }
+        if (profile.hopPorts != previous.hopPorts || profile.hopInterval != previous.hopInterval)
+        {
+            auto hop = MaskSettings(masks, "udphop");
+            if (!hop.contains("mode"))
+                hop["mode"] = "intervalLocal,intervalRemote";
+            SetOptional(hop, "remotePorts", profile.hopPorts);
+            if (profile.hopInterval != previous.hopInterval)
+                SetOptional(hop, "interval", profile.hopInterval);
+            EditMask(masks, "udphop", profile.hopPorts.isEmpty() ? QJsonObject{} : hop);
+        }
+        if (masks != finalMask.value("udp").toArray())
+        {
             if (masks.isEmpty())
                 finalMask.remove("udp");
             else
-                finalMask.insert("udp", masks);
-            if (finalMask.isEmpty())
-                original.remove("finalmask");
-            else
-                original.insert("finalmask", finalMask);
+                finalMask["udp"] = masks;
         }
+
+        auto quic = finalMask.value("quicParams").toObject();
+        const auto update = [&](const QString &key, const auto &before, const auto &after)
+        {
+            if (before != after)
+            {
+                if (after)
+                    quic.insert(key, after);
+                else
+                    quic.remove(key);
+            }
+        };
+        const auto rate = [](const QString &value) { return value.isEmpty() ? QString() : value + " mbps"; };
+        if (profile.upMbps != previous.upMbps)
+            SetOptional(quic, "brutalUp", rate(profile.upMbps));
+        if (profile.downMbps != previous.downMbps)
+            SetOptional(quic, "brutalDown", rate(profile.downMbps));
+        if (profile.congestion != previous.congestion)
+            SetOptional(quic, "congestion", profile.congestion);
+        if (profile.bbrProfile != previous.bbrProfile)
+            SetOptional(quic, "bbrProfile", profile.bbrProfile);
+        update("maxIdleTimeout", previous.idleTimeout, profile.idleTimeout);
+        update("keepAlivePeriod", previous.keepAlive, profile.keepAlive);
+        update("disablePathMTUDiscovery", previous.disableMtuDiscovery, profile.disableMtuDiscovery);
+        update("disableGSO", previous.disableGso, profile.disableGso);
+        if (quic != finalMask.value("quicParams").toObject())
+            SetObject(finalMask, "quicParams", quic);
+        if (finalMask != original.value("finalmask").toObject())
+            SetObject(original, "finalmask", finalMask);
         return original;
     }
 
     QJsonObject ParseShareLink(const QString &link, QString *name, QString *error)
     {
         error->clear();
-        const auto fail = [error](const char *message) {
+        const auto fail = [error](const char *message)
+        {
             *error = QCoreApplication::translate("Hysteria2", message);
             return QJsonObject{};
         };
@@ -217,20 +331,60 @@ namespace Qv2ray::base::hysteria2
         profile.port = uri.port(443);
         profile.auth = QUrl::fromPercentEncoding(uri.userInfo(QUrl::FullyEncoded).toUtf8());
         QMap<QString, QString> parameters;
-        const auto items = QUrlQuery(uri).queryItems(QUrl::FullyDecoded);
-        for (const auto &item : items)
+        static const QSet<QString> supported{
+            "sni",         "peer",          "pinsha256",     "insecure",        "obfs",           "obfs-password", "alpn",
+            "ech",         "mport",         "mports",        "upmbps",          "downmbps",       "hop_interval",  "hop_interval_max",
+            "bbr_profile", "minpacketsize", "maxpacketsize", "min_packet_size", "max_packet_size"
+        };
+        for (const auto &item : QUrlQuery(uri).queryItems(QUrl::FullyDecoded))
         {
-            const auto key = item.first.toLower();
-            static const QSet<QString> supported{ "sni", "pinsha256", "insecure", "obfs", "obfs-password", "alpn" };
+            auto key = item.first.toLower();
             if (!supported.contains(key))
                 return fail("Unsupported Hysteria2 link option. Import an Xray JSON configuration for advanced settings.");
+            if (key == "mports")
+                key = "mport";
+            if (key == "minpacketsize" || key == "maxpacketsize")
+                key = key.left(3) + "_packet_size";
             if (parameters.contains(key))
                 return fail("A Hysteria2 link option appears more than once.");
             parameters.insert(key, item.second);
         }
 
-        profile.serverName = parameters.value("sni").trimmed();
-        profile.certificatePin = parameters.value("pinsha256").trimmed();
+        const auto peer = parameters.value("peer").trimmed();
+        profile.serverName = parameters.value("sni", peer).trimmed();
+        if (!peer.isEmpty() && peer.compare(profile.serverName, Qt::CaseInsensitive) != 0)
+            return fail("Conflicting Hysteria2 peer and SNI values.");
+        profile.ech = parameters.value("ech").trimmed();
+        if (parameters.contains("ech") && !ValidEch(profile.ech))
+            return fail("Invalid static ECH configuration list.");
+        profile.upMbps = Mbps(parameters.value("upmbps"));
+        profile.downMbps = Mbps(parameters.value("downmbps"));
+        profile.bbrProfile = parameters.value("bbr_profile").toLower();
+        if (!profile.bbrProfile.isEmpty() && profile.bbrProfile != "standard" && profile.bbrProfile != "conservative" &&
+            profile.bbrProfile != "aggressive")
+            return fail("Unknown Hysteria2 BBR profile.");
+
+        if (parameters.contains("mport"))
+        {
+            const auto ports = parameters.value("mport").trimmed().replace(':', '-');
+            if (ports.isEmpty() || (!profile.hopPorts.isEmpty() && profile.hopPorts != ports))
+                return fail("Missing or conflicting Hysteria2 hopping ports.");
+            profile.hopPorts = ports;
+        }
+        const auto seconds = [](QString text)
+        {
+            if (text.endsWith('s'))
+                text.chop(1);
+            return text;
+        };
+        profile.hopInterval = seconds(parameters.value("hop_interval"));
+        if (parameters.contains("hop_interval_max"))
+            profile.hopInterval += "-" + seconds(parameters.value("hop_interval_max"));
+        if ((parameters.contains("hop_interval") || parameters.contains("hop_interval_max")) &&
+            (profile.hopInterval.isEmpty() || profile.hopPorts.isEmpty()))
+            return fail("A hop interval requires hopping ports and a duration in seconds.");
+
+        profile.certificatePin = parameters.value("pinsha256").trimmed().remove('-');
         const auto insecure = parameters.value("insecure", "0");
         if (insecure != "0" && insecure != "1")
             return fail("Invalid Hysteria2 TLS verification option.");
@@ -243,13 +397,17 @@ namespace Qv2ray::base::hysteria2
 
         const auto obfs = parameters.value("obfs").toLower();
         profile.salamanderPassword = parameters.value("obfs-password");
-        if (obfs == "salamander")
+        if (obfs == "salamander" || obfs == "gecko")
         {
             if (profile.salamanderPassword.isEmpty())
-                return fail("The Salamander obfuscation password is missing.");
+                return fail("The obfuscation password is missing.");
+            if (obfs == "gecko")
+                profile.geckoSize = parameters.value("min_packet_size", "512") + "-" + parameters.value("max_packet_size", "1200");
         }
         else if ((!obfs.isEmpty() && obfs != "none") || !profile.salamanderPassword.isEmpty())
-            return fail("Unsupported Hysteria2 obfuscation. Use Salamander or import an Xray JSON configuration.");
+            return fail("Unsupported Hysteria2 obfuscation.");
+        if (obfs != "gecko" && (parameters.contains("min_packet_size") || parameters.contains("max_packet_size")))
+            return fail("Packet sizes require Gecko obfuscation.");
 
         *error = ValidationError(profile);
         if (!error->isEmpty())
@@ -265,16 +423,11 @@ namespace Qv2ray::base::hysteria2
     QString SerializeShareLink(const QString &name, const QJsonObject &settings, const QJsonObject &stream)
     {
         const auto profile = ReadProfile(settings, stream);
-        const auto transport = stream.value("hysteriaSettings").toObject();
-        const auto tls = stream.value("tlsSettings").toObject();
-        if (!ValidationError(profile).isEmpty() || settings.value("version").toInt() != 2 || transport.value("version").toInt() != 2 ||
-            stream.value("network") != "hysteria" || stream.value("security") != "tls" ||
-            !HasOnly(settings, { "version", "address", "port" }) || !HasOnly(transport, { "version", "auth" }) ||
-            !HasOnly(stream, { "network", "security", "hysteriaSettings", "tlsSettings", "finalmask" }) ||
-            !HasOnly(tls, { "serverName", "pinnedPeerCertSha256" }) || profile.certificatePin.contains(QLatin1Char(',')) ||
-            stream.value("finalmask") != BuildStream(profile).value("finalmask") ||
-            (!profile.hopPorts.isEmpty() && FirstPort(profile.hopPorts) != profile.port))
-            return QCoreApplication::translate("Hysteria2", "(Hysteria2 settings require JSON export)");
+        const auto jsonOnly = QCoreApplication::translate("Hysteria2", "(Hysteria2 settings require JSON export)");
+        if (!ValidationError(profile).isEmpty() || profile.certificatePin.contains(','))
+            return jsonOnly;
+        const bool inlinePorts = !profile.hopPorts.isEmpty() && FirstPort(profile.hopPorts) == profile.port &&
+                                 (profile.hopPorts.contains(',') || profile.hopPorts.contains('-'));
 
         QUrl uri;
         uri.setScheme("hysteria2");
@@ -285,6 +438,22 @@ namespace Qv2ray::base::hysteria2
         uri.setFragment(name, QUrl::DecodedMode);
 
         QUrlQuery query;
+        if (!profile.hopPorts.isEmpty() && !inlinePorts)
+            query.addQueryItem("mport", profile.hopPorts);
+        if (!profile.hopInterval.isEmpty())
+        {
+            query.addQueryItem("hop_interval", profile.hopInterval.section('-', 0, 0));
+            if (profile.hopInterval.contains('-'))
+                query.addQueryItem("hop_interval_max", profile.hopInterval.section('-', 1));
+        }
+        if (!profile.upMbps.isEmpty())
+            query.addQueryItem("upmbps", profile.upMbps);
+        if (!profile.downMbps.isEmpty())
+            query.addQueryItem("downmbps", profile.downMbps);
+        if (!profile.bbrProfile.isEmpty())
+            query.addQueryItem("bbr_profile", profile.bbrProfile);
+        if (!profile.ech.isEmpty())
+            query.addQueryItem("ech", QString::fromLatin1(QUrl::toPercentEncoding(profile.ech)));
         if (!profile.serverName.isEmpty())
             query.addQueryItem("sni", profile.serverName);
         if (!profile.certificatePin.isEmpty())
@@ -294,19 +463,29 @@ namespace Qv2ray::base::hysteria2
         }
         if (!profile.salamanderPassword.isEmpty())
         {
-            query.addQueryItem("obfs", "salamander");
+            query.addQueryItem("obfs", profile.geckoSize.isEmpty() ? "salamander" : "gecko");
+            if (!profile.geckoSize.isEmpty() && profile.geckoSize != "512-1200")
+            {
+                query.addQueryItem("minPacketSize", profile.geckoSize.section('-', 0, 0));
+                query.addQueryItem("maxPacketSize", profile.geckoSize.section('-', -1));
+            }
             query.addQueryItem("obfs-password", QString::fromLatin1(QUrl::toPercentEncoding(profile.salamanderPassword)));
         }
         if (!query.isEmpty())
             uri.setQuery(query);
 
         auto encoded = uri.toString(QUrl::FullyEncoded);
-        if (!profile.hopPorts.isEmpty())
+        if (inlinePorts)
         {
             const auto port = QString::number(profile.port);
             const auto start = QStringLiteral("hysteria2://").size() + uri.authority(QUrl::FullyEncoded).size() - port.size();
             encoded.replace(start, port.size(), profile.hopPorts);
         }
+        // Never drop unrepresentable Xray fields or change the order of UDP masks.
+        QString alias, error;
+        const auto restored = ParseShareLink(encoded, &alias, &error);
+        if (restored.value("settings") != settings || restored.value("streamSettings") != stream)
+            return jsonOnly;
         return encoded;
     }
 } // namespace Qv2ray::base::hysteria2

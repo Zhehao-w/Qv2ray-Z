@@ -75,11 +75,9 @@ OutboundEditor::~OutboundEditor()
 void OutboundEditor::accept()
 {
     const auto candidate = generateConnectionJson();
-    if (candidate.value("protocol") == "hysteria")
+    if (auto *editor = qobject_cast<Hysteria2OutboundEditor *>(pluginWidgets.value(outboundType)))
     {
-        const auto profile = Qv2ray::base::hysteria2::ReadProfile(candidate.value("settings").toObject(),
-                                                              candidate.value("streamSettings").toObject());
-        if (const auto error = Qv2ray::base::hysteria2::ValidationError(profile); !error.isEmpty())
+        if (const auto error = editor->ValidationError(); !error.isEmpty())
         {
             QvMessageBoxWarn(this, tr("Invalid Hysteria2 settings"), error);
             return;

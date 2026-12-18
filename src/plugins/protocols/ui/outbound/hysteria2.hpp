@@ -4,6 +4,10 @@
 #include "plugin-interface/QvGUIPluginInterface.hpp"
 
 class QLineEdit;
+class QCheckBox;
+class QComboBox;
+class QToolButton;
+class QSpinBox;
 
 class Hysteria2OutboundEditor final : public Qv2rayPlugin::QvPluginEditor
 {
@@ -19,6 +23,7 @@ class Hysteria2OutboundEditor final : public Qv2rayPlugin::QvPluginEditor
 
     void SetStreamSettings(const QJsonObject &settings);
     QJsonObject GetStreamSettings() const;
+    QString ValidationError() const;
 
   private:
     Qv2ray::base::hysteria2::Profile CurrentProfile() const;
@@ -28,4 +33,18 @@ class Hysteria2OutboundEditor final : public Qv2rayPlugin::QvPluginEditor
     QLineEdit *certificatePin;
     QLineEdit *salamanderPassword;
     QLineEdit *hopPorts;
+    QLineEdit *interval;
+    QLineEdit *up;
+    QLineEdit *down;
+    QLineEdit *ech;
+    QLineEdit *packetSize;
+    QComboBox *obfs;
+    QComboBox *congestion;
+    QComboBox *bbr;
+    QToolButton *advanced;
+    QCheckBox *hopping;
+    QCheckBox *disableMtu;
+    QCheckBox *disableGso;
+    QSpinBox *idle;
+    QSpinBox *keepAlive;
 };
