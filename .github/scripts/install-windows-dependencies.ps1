@@ -5,6 +5,9 @@ $triplet = 'x64-windows-release'
 $compiler = (Get-Command cl.exe -CommandType Application).Source.Replace('\', '/')
 $grpcBuildTree = Join-Path $PWD 'build/vcpkg/buildtrees/grpc'
 
+$cache = Join-Path $env:RUNNER_TEMP 'qv2ray-vcpkg-cache'
+$before = @(Get-ChildItem -LiteralPath $cache -Filter '*.zip' -File -Recurse).Count
+
 # vcpkg redirects Ninja's output to files, even while the compiler is active.
 $progress = Start-ThreadJob -StreamingHost $Host -ArgumentList $grpcBuildTree, $triplet -ScriptBlock {
     param($buildTree, $triplet)
@@ -34,6 +37,9 @@ try {
     $exitCode = $LASTEXITCODE
 } finally {
     Remove-Job -Job $progress -Force
+    $after = @(Get-ChildItem -LiteralPath $cache -Filter '*.zip' -File -Recurse).Count
+    Write-Host "vcpkg binary archives: $before before install, $after after install."
+    if ($after -gt $before) { 'cache-updated=true' >> $env:GITHUB_OUTPUT }
 }
 
 if ($exitCode -ne 0) {
