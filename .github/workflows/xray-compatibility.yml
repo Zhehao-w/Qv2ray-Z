@@ -21,7 +21,7 @@ on:
       - "test/src/core/connection/TestHysteria2.cpp"
   push:
     branches:
-      - dev
+      - main
     paths: *xray_paths
   workflow_dispatch:
     inputs:

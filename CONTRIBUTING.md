@@ -4,13 +4,8 @@ Let's make Qv2ray great
 
 ## Branches
 
-- ***Do not*** fix/push the code in/into the `master` branch.
-- When submitting a small bugfix (code change less than 10 lines), please use the `version-v*` branch.
-  - `*` is the target major version.
-- When submitting a larger bugfix, using `dev` is required since the stability of your patch needs to be examined.
-- When submitting a new feature, it's recommended to checkout a new branch, named `dev-**` 
-  - Where the feature should be briefly explained by the branch name, e.g. `dev-plugin-system` or `dev-qr-code`
-  
+Create a topic branch from `main` and open a pull request targeting `main`. Use a descriptive branch name such as `fix/qr-import`.
+
 ## Code style
 
 - Always run `clang-format` before submitting your patch, this is to prevent git changes caused by the code formatter.
