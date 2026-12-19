@@ -48,6 +48,17 @@ namespace Qv2ray::core::kernel
             { "Loyalsoldier/geoip", "geo_cn_private_version", 2, fileCount },
         };
 
+        template<typename Task>
+        auto RunFileTask(Task task)
+        {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+            auto ready = QtFuture::makeReadyVoidFuture();
+#else
+            auto ready = QtFuture::makeReadyFuture();
+#endif
+            return ready.then(QtFuture::Launch::Async, std::move(task));
+        }
+
         QByteArray FileHash(const QString &path)
         {
             QFile file(path);
@@ -126,7 +137,7 @@ namespace Qv2ray::core::kernel
         validator.disconnect(this);
     }
 
-    GeoRulesVersions GeoRulesUpdater::InstalledVersions(const QString &assetsDirectory)
+    static GeoRulesVersions ReadVersions(const QString &assetsDirectory)
     {
         if (assetsDirectory.isEmpty())
             return {};
@@ -157,6 +168,11 @@ namespace Qv2ray::core::kernel
         return {};
     }
 
+    QFuture<GeoRulesVersions> GeoRulesUpdater::InstalledVersions(const QString &assetsDirectory)
+    {
+        return RunFileTask([assetsDirectory] { return ReadVersions(assetsDirectory); });
+    }
+
     void GeoRulesUpdater::Start(const QString &configDirectory)
     {
         paths.assets = QFileInfo(paths.assets).canonicalFilePath();
@@ -183,7 +199,7 @@ namespace Qv2ray::core::kernel
             emit Finished(tr("Could not create the Geo update directory."));
             return;
         }
-        staging = std::make_unique<QTemporaryDir>(QDir(parentDirectory).filePath("download-XXXXXX"));
+        staging = std::make_shared<QTemporaryDir>(QDir(parentDirectory).filePath("download-XXXXXX"));
         if (!staging->isValid())
         {
             emit Finished(tr("Could not create temporary Geo update files."));
@@ -249,68 +265,89 @@ namespace Qv2ray::core::kernel
 
     void GeoRulesUpdater::StageAsset(int index)
     {
-        for (; index < fileCount; ++index)
+        if (index == fileCount)
         {
-            const auto &asset = assets[index];
-            const auto name = QString::fromLatin1(files[index].name);
-            const auto target = QDir(paths.assets).filePath(name);
-            const auto staged = staging->filePath(name);
-            if (!RealFileOrMissing(target))
-            {
-                emit Finished(tr("Cannot replace %1 because it is not a regular file.").arg(name));
-                return;
-            }
-            if (FileHash(target) == asset.sha256)
-                continue;
-
-            changed = true;
-            emit Progress(tr("Downloading %1 (%2 of %3)…").arg(name).arg(index + 1).arg(fileCount));
-            auto options = requestOptions;
-            options.maxResponseBytes = asset.size;
-            NetworkRequestHelper::AsyncHttpGetResult(asset.url.toString(), this, [this, index, name, staged](const NetworkRequestResult &result) {
-                if (!result.ok())
-                {
-                    RequestFailed(tr("Downloading %1").arg(name), result);
-                    return;
-                }
-                const auto &asset = assets[index];
-                if (result.body.size() != asset.size ||
-                    QCryptographicHash::hash(result.body, QCryptographicHash::Sha256).toHex() != asset.sha256)
-                {
-                    emit Finished(tr("SHA-256 verification failed for %1.").arg(name));
-                    return;
-                }
-                if (!WriteFile(staged, result.body))
-                {
-                    emit Finished(tr("Could not stage %1.").arg(name));
-                    return;
-                }
-                StageAsset(index + 1);
-            }, options);
+            if (changed)
+                Validate();
+            else
+                InstalledVersions(paths.assets).then(this, [this](const GeoRulesVersions &installed) {
+                    const auto downloaded = DownloadedVersions();
+                    if (installed.full == downloaded.full && installed.cnPrivate == downloaded.cnPrivate)
+                        emit Finished(tr("Geo rules are up to date."), downloaded);
+                    else
+                        CommitInstall({});
+                });
             return;
         }
+        const auto name = QString::fromLatin1(files[index].name);
+        const auto target = QDir(paths.assets).filePath(name);
+        if (!RealFileOrMissing(target))
+        {
+            emit Finished(tr("Cannot replace %1 because it is not a regular file.").arg(name));
+            return;
+        }
+        RunFileTask([target] { return FileHash(target); })
+            .then(this, [this, index](const QByteArray &hash) {
+                if (hash == assets[index].sha256)
+                    StageAsset(index + 1);
+                else
+                    DownloadAsset(index);
+            });
+    }
 
-        if (changed)
-            Validate();
-        else
-            CommitInstall({});
+    void GeoRulesUpdater::DownloadAsset(int index)
+    {
+        changed = true;
+        const auto name = QString::fromLatin1(files[index].name);
+        emit Progress(tr("Downloading %1 (%2 of %3)…").arg(name).arg(index + 1).arg(fileCount));
+        auto options = requestOptions;
+        options.maxResponseBytes = assets[index].size;
+        NetworkRequestHelper::AsyncHttpGetResult(assets[index].url.toString(), this, [this, index, name](const NetworkRequestResult &result) {
+            if (!result.ok())
+            {
+                RequestFailed(tr("Downloading %1").arg(name), result);
+                return;
+            }
+            // Workers own their input and temporary directory even if Preferences closes.
+            const auto stage = [dir = staging, name, asset = assets[index], bytes = result.body]() -> QString {
+                if (bytes.size() != asset.size || QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() != asset.sha256)
+                    return tr("SHA-256 verification failed for %1.").arg(name);
+                if (!WriteFile(dir->filePath(name), bytes))
+                    return tr("Could not stage %1.").arg(name);
+                return {};
+            };
+            RunFileTask(stage).then(this, [this, index](const QString &error) {
+                if (error.isEmpty())
+                    StageAsset(index + 1);
+                else
+                    emit Finished(error);
+            });
+        }, options);
     }
 
     void GeoRulesUpdater::Validate()
     {
         emit Progress(tr("Validating Geo rules with Xray…"));
-        for (int index = 0; index < fileCount; ++index)
-        {
-            const auto name = QString::fromLatin1(files[index].name);
-            const auto staged = staging->filePath(name);
-            if (!QFile::exists(staged) &&
-                (!QFile::copy(QDir(paths.assets).filePath(name), staged) || FileHash(staged) != assets[index].sha256))
+        const auto copy = [dir = staging, directory = QDir(paths.assets), filesToCheck = assets]() -> QString {
+            for (int index = 0; index < fileCount; ++index)
             {
-                emit Finished(tr("Could not stage %1.").arg(name));
-                return;
+                const auto name = QString::fromLatin1(files[index].name);
+                const auto staged = dir->filePath(name);
+                if (!QFile::exists(staged) && (!QFile::copy(directory.filePath(name), staged) || FileHash(staged) != filesToCheck[index].sha256))
+                    return tr("Could not stage %1.").arg(name);
             }
-        }
+            return {};
+        };
+        RunFileTask(copy).then(this, [this](const QString &error) {
+            if (error.isEmpty())
+                RunValidator();
+            else
+                emit Finished(error);
+        });
+    }
 
+    void GeoRulesUpdater::RunValidator()
+    {
         const auto config = staging->filePath("check.json");
         if (!WriteFile(config, validationConfig))
         {
@@ -347,28 +384,34 @@ namespace Qv2ray::core::kernel
 
     void GeoRulesUpdater::Install()
     {
-        const QDir directory(paths.assets);
-        QList<PersistenceFileMutation> mutations;
-        for (int index = 0; index < fileCount; ++index)
+        struct Prepared
         {
-            const auto name = QString::fromLatin1(files[index].name);
-            const auto target = directory.filePath(name);
-            QFile file(staging->filePath(name));
-            if (!RealFileOrMissing(target) || !file.open(QIODevice::ReadOnly))
+            QString error;
+            QList<PersistenceFileMutation> mutations;
+        };
+        const auto prepare = [directory = QDir(paths.assets), dir = staging, filesToCheck = assets]() -> Prepared {
+            Prepared result;
+            for (int index = 0; index < fileCount; ++index)
             {
-                emit Finished(tr("Could not prepare %1 for installation.").arg(name));
-                return;
+                const auto name = QString::fromLatin1(files[index].name);
+                const auto target = directory.filePath(name);
+                QFile file(dir->filePath(name));
+                if (!RealFileOrMissing(target) || !file.open(QIODevice::ReadOnly))
+                    return { tr("Could not prepare %1 for installation.").arg(name), {} };
+                const auto &asset = filesToCheck[index];
+                const auto bytes = file.read(asset.size + 1);
+                if (bytes.size() != asset.size || QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() != asset.sha256)
+                    return { tr("The staged file %1 failed verification.").arg(name), {} };
+                result.mutations.append(PersistenceFileMutation::Write(target, bytes));
             }
-            const auto bytes = file.read(assets[index].size + 1);
-            if (bytes.size() != assets[index].size ||
-                QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() != assets[index].sha256)
-            {
-                emit Finished(tr("The staged file %1 failed verification.").arg(name));
-                return;
-            }
-            mutations.append(PersistenceFileMutation::Write(target, bytes));
-        }
-        CommitInstall(std::move(mutations));
+            return result;
+        };
+        RunFileTask(prepare).then(this, [this](Prepared result) {
+            if (result.error.isEmpty())
+                CommitInstall(std::move(result.mutations));
+            else
+                emit Finished(result.error);
+        });
     }
 
     void GeoRulesUpdater::CommitInstall(QList<PersistenceFileMutation> mutations)
@@ -379,17 +422,6 @@ namespace Qv2ray::core::kernel
         {
             emit Finished(tr("The Geo rules update metadata is not safe to replace."));
             return;
-        }
-
-        if (!changed)
-        {
-            const auto installed = InstalledVersions(paths.assets);
-            const auto downloaded = DownloadedVersions();
-            if (installed.full == downloaded.full && installed.cnPrivate == downloaded.cnPrivate)
-            {
-                emit Finished(tr("Geo rules are up to date."), downloaded);
-                return;
-            }
         }
 
         mutations.append(PersistenceFileMutation::Write(metadataPath, QJsonDocument(metadata).toJson()));

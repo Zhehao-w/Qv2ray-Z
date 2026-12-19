@@ -13,6 +13,7 @@
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QTextBlock>
 #include <QTimer>
@@ -65,10 +66,14 @@ ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
         else
             vmessConnectionStringTxt->appendPlainText(links.join('\n'));
     });
+    previewTimer = new QTimer(this);
+    previewTimer->setSingleShot(true);
+    connect(previewTimer, &QTimer::timeout, this, &ImportConfigWindow::previewBatch);
     auto timer = new QTimer(this);
     timer->setSingleShot(true);
     timer->setInterval(180);
     const auto schedule = [this, timer] {
+        previewTimer->stop();
         valid = invalid = 0;
         errorsList->clear();
         beginImportBtn->setEnabled(false);
@@ -154,6 +159,7 @@ void ImportConfigWindow::accept()
 
 void ImportConfigWindow::refreshPreview()
 {
+    previewTimer->stop();
     connectionsToExistingGroup.clear();
     connectionsToNewGroup.clear();
     if (tabWidget->currentIndex() != LINK_PAGE)
@@ -162,15 +168,29 @@ void ImportConfigWindow::refreshPreview()
         beginImportBtn->setText(tr("Import"));
         return;
     }
-    const auto aliasPrefix = nameTxt->text();
     errorsList->clear();
-    valid = invalid = 0;
-    int line = 0;
-    const auto lines = vmessConnectionStringTxt->toPlainText().split('\n');
-    for (const auto &text : lines)
+    beginImportBtn->setEnabled(false);
+    line = valid = invalid = duplicates = 0;
+    seenLinks.clear();
+    previewLines = vmessConnectionStringTxt->toPlainText().split('\n');
+    previewBatch();
+}
+
+void ImportConfigWindow::previewBatch()
+{
+    // Parsers can call plugins. Keep them on the UI thread and yield between batches.
+    QElapsedTimer budget;
+    budget.start();
+    const auto aliasPrefix = nameTxt->text();
+    while (line < previewLines.size())
     {
-        ++line;
-        const auto link = text.trimmed();
+        if (budget.elapsed() >= 6)
+        {
+            label_7->setText(tr("Checking links… %1 / %2").arg(line).arg(previewLines.size()));
+            previewTimer->start(1);
+            return;
+        }
+        const auto link = previewLines.at(line++).trimmed();
         if (link.isEmpty() || link.startsWith("#") || link.startsWith("//"))
             continue;
         auto alias = aliasPrefix;
@@ -185,6 +205,9 @@ void ImportConfigWindow::refreshPreview()
             item->setData(Qt::UserRole, line);
             continue;
         }
+        if (seenLinks.contains(link))
+            ++duplicates;
+        seenLinks.insert(link);
         for (const auto &[name, root] : entries)
         {
             ++valid;
@@ -197,9 +220,13 @@ void ImportConfigWindow::refreshPreview()
             item->setData(Qt::UserRole, line);
         }
     }
+    previewLines.clear();
+    seenLinks.clear();
     if (!valid && !invalid)
         errorsList->addItem(tr("Paste links or a QR image to preview connections here."));
     label_7->setText(valid || invalid ? tr("%1 valid · %2 invalid").arg(valid).arg(invalid) : tr("Import preview"));
+    if (duplicates)
+        label_7->setText(label_7->text() + tr(" · %1 repeated links included").arg(duplicates));
     beginImportBtn->setText(valid ? tr("Import %1").arg(valid) : tr("Import"));
     beginImportBtn->setEnabled(valid > 0);
 }
@@ -211,7 +238,7 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
     {
         case LINK_PAGE:
         {
-            if (!valid)
+            if (!valid || previewTimer->isActive())
                 return;
             if (invalid)
             {
@@ -270,6 +297,7 @@ void ImportConfigWindow::on_cancelImportBtn_clicked()
 void ImportConfigWindow::on_jsonEditBtn_clicked()
 {
     connectionsToNewGroup.clear();
+    previewTimer->stop();
     connectionsToExistingGroup.clear();
     JsonEditor w(QJsonObject(), this);
     const auto result = w.OpenEditor();

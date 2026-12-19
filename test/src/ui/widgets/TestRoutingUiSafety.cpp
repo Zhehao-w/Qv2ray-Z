@@ -15,11 +15,13 @@
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
+#include "ui/widgets/windows/w_MainWindow.hpp"
 #include "ui/widgets/windows/w_ImportConfig.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
 #include "core/connection/Serialization.hpp"
 #include <QProcess>
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
+#include "plugins/protocols/ui/outbound/hysteria2.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QCheckBox>
@@ -52,6 +54,7 @@ namespace
     {
       public:
         using Qv2rayWidgetApplication::Qv2rayWidgetApplication;
+        int subscriptionPrompts = 0;
         int warnings = 0;
         QString warning;
         bool modalWarnings = false;
@@ -72,8 +75,10 @@ namespace
                 Qv2rayWidgetApplication::MessageBoxWarn(parent, title, text);
             }
         }
-        MessageOpt MessageBoxAsk(QWidget *, const QString &, const QString &, const QList<MessageOpt> &) override
+        MessageOpt MessageBoxAsk(QWidget *, const QString &title, const QString &, const QList<MessageOpt> &) override
         {
+            if (title == "Update Subscriptions")
+                ++subscriptionPrompts;
             return answer;
         }
     };
@@ -284,9 +289,11 @@ TEST_CASE("Preferences save Custom routing and latency toggles only after writin
     routing.bypassCN = false;
     GlobalConfig.advancedConfig.testLatencyPeriodically = false;
     GlobalConfig.advancedConfig.testLatencyOnConnected = false;
-    const auto saved = GlobalConfig.toJson();
-
+    const auto pair = ConnectionManager->CreateConnection(ComplexRoot(), "Recent", DefaultGroupId);
     PreferencesWindow preferences;
+    GlobalConfig.lastConnectedId = pair;
+    GlobalConfig.uiConfig.recentConnections.push_front(pair);
+    const auto saved = GlobalConfig.toJson();
     auto *mode = Child<QComboBox>(preferences, "routingModeCombo");
     mode->setCurrentIndex(mode->findData(QvConfig_Connection::Direct));
     mode->setCurrentIndex(mode->findData(QvConfig_Connection::Custom));
@@ -312,6 +319,8 @@ TEST_CASE("Preferences save Custom routing and latency toggles only after writin
     else
     {
         REQUIRE(preferences.result() == QDialog::Accepted);
+        REQUIRE(GlobalConfig.lastConnectedId == pair);
+        REQUIRE(GlobalConfig.uiConfig.recentConnections.first() == pair);
         REQUIRE(routing.enableProxy);
         REQUIRE_FALSE(routing.bypassLAN);
         REQUIRE(GlobalConfig.advancedConfig.testLatencyPeriodically);
@@ -935,7 +944,11 @@ TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
     const QString text = "hy2://test@server.example:443/#Valid\nhy2://server.example:65536";
     auto button = Child<QPushButton>(dialog, "beginImportBtn");
     REQUIRE_FALSE(button->isEnabled());
+    input->setPlainText(QString("hy2://test@server.example:443/#Repeated\n").repeated(1500));
+    auto *list = Child<QListWidget>(dialog, "errorsList");
+    REQUIRE(QTest::qWaitFor([list] { return list->count() > 0; }));
     input->setPlainText(text);
+    REQUIRE_FALSE(button->isEnabled());
     REQUIRE(QTest::qWaitFor([button] { return button->isEnabled(); }));
     REQUIRE(button->text() == "Import 1");
     REQUIRE(Child<QListWidget>(dialog, "errorsList")->count() == 2);
@@ -1074,6 +1087,21 @@ TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
     const auto pair = ConnectionManager->CreateConnection(imported.first().second, "fixture", DefaultGroupId);
     const auto shared = ConvertConfigToString(pair);
     REQUIRE(shared.startsWith("hysteria2://"));
+    auto extra = imported.first().second;
+    extra["outbounds"] = QJsonArray{ edited };
+    CHECK(ConvertConfigToString("node", "group", extra, false).startsWith("hysteria2://"));
+    auto forwarded = edited;
+    forwarded[QV2RAY_USE_FPROXY_KEY] = true;
+    extra["outbounds"] = QJsonArray{ forwarded };
+    CHECK(ConvertConfigToString("node", "group", extra, false).isEmpty());
+    extra = imported.first().second;
+    extra["dns"] = QJsonObject{ { "servers", QJsonArray{ "localhost" } } };
+    CHECK(ConvertConfigToString("node", "group", extra, false).isEmpty());
+    extra.remove("dns");
+    auto mux = outbound;
+    mux["mux"] = QJsonObject{ { "enabled", true } };
+    extra["outbounds"] = QJsonArray{ mux };
+    CHECK(ConvertConfigToString("node", "group", extra, false).isEmpty());
     const auto roundTrip = ConvertConfigFromString(shared, &name, &error);
     REQUIRE(roundTrip.size() == 1);
     REQUIRE(roundTrip.first().second.value("outbounds") == imported.first().second.value("outbounds"));
@@ -1150,7 +1178,8 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
     draft.subscriptionOption.type = "simple_base64";
     REQUIRE(ConnectionManager->SaveGroupDetails(group, draft));
     const QByteArray a = "hy2://pass@a.example:443#Same";
-    const QByteArray b = "hy2://pass@b.example:443#Same";
+    const bool sameEndpoint = GENERATE(false, true);
+    const QByteArray b = sameEndpoint ? "hy2://other@a.example:443#Same" : "hy2://pass@b.example:443#Same";
     QHash<ConnectionId, QString> expected;
     for (const auto &body : { a + "\n" + b, a + "\n" + b, b + "\n" + a, b + "\nhy2://pass@a.example:443#Renamed" })
     {
@@ -1169,10 +1198,11 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
         REQUIRE(ids.size() == 2);
         for (const auto &id : ids)
         {
-            const auto address = GetConnectionInfo(id).address;
+            const auto identity = ConvertConfigToString({ id, group }).section('#', 0, 0);
+            REQUIRE(identity.startsWith("hysteria2://"));
             if (expected.size() < 2)
-                expected.insert(id, address);
-            REQUIRE(expected.value(id) == address);
+                expected.insert(id, identity);
+            REQUIRE(expected.value(id) == identity);
         }
     }
 }
@@ -1191,6 +1221,12 @@ TEST_CASE("Linked connections update every indexed row and disconnect when the v
             REQUIRE(helper.GetConnectionPairIndex({ pair.connectionId, id }).data(ROLE_DISPLAYNAME) == "next");
     }
     ConnectionManager->OnLatencyTestFinished(pair.connectionId, 42);
+    const ConnectionGroupPair linked{ pair.connectionId, group };
+    REQUIRE(ConnectionManager->RemoveMemberships({ linked, linked }));
+    REQUIRE(ConnectionManager->IsValidId(pair));
+    REQUIRE_FALSE(ConnectionManager->IsValidId(linked));
+    REQUIRE_FALSE(ConnectionManager->RemoveMemberships({ pair, linked }));
+    REQUIRE(ConnectionManager->IsValidId(pair));
 }
 
 TEST_CASE("A cancelled validation cannot replace a newer request or show a stale error")
@@ -1226,4 +1262,46 @@ TEST_CASE("Filtered groups and connections cannot be modified through hidden sel
     REQUIRE_FALSE(Child<QLineEdit>(manager, "groupNameTxt")->isEnabled());
     search->clear();
     REQUIRE(Child<QLineEdit>(manager, "groupNameTxt")->isEnabled());
+}
+
+TEST_CASE("Hysteria2 preserves legacy Brutal until Automatic is selected")
+{
+    Fixture fixture;
+    Hysteria2OutboundEditor editor;
+    QJsonObject quic{ { "congestion", "brutal" }, { "brutalUp", "50 mbps" } };
+    editor.SetStreamSettings({ { "finalmask", QJsonObject{ { "quicParams", quic } } } });
+    auto *combo = Child<QComboBox>(editor, "hy2Congestion");
+    REQUIRE(combo->currentData().toString() == "brutal");
+    combo->setCurrentIndex(0);
+    const auto mask = editor.GetStreamSettings().value("finalmask").toObject();
+    const auto updated = mask.value("quicParams").toObject();
+    CHECK_FALSE(updated.contains("congestion"));
+    CHECK(updated.contains("brutalUp"));
+}
+
+TEST_CASE("Startup waits for the requested system proxy before checking due subscriptions")
+{
+    const auto proxy = GENERATE(Qv2rayConfig_Network::QVPROXY_SYSTEM, Qv2rayConfig_Network::QVPROXY_NONE, Qv2rayConfig_Network::QVPROXY_CUSTOM);
+    Fixture fixture;
+    const auto group = ConnectionManager->CreateGroup("due", true);
+    auto draft = ConnectionManager->GetGroupMetaObject(group);
+    draft.subscriptionOption.updateInterval = 0.000001f; // positive, rounds down to zero seconds
+    draft.subscriptionOption.address = "http://127.0.0.1/sub";
+    REQUIRE(ConnectionManager->SaveGroupDetails(group, draft));
+    GlobalConfig.autoStartId = ConnectionManager->CreateConnection(ComplexRoot(), "Startup", DefaultGroupId);
+    GlobalConfig.autoStartBehavior = AUTO_CONNECTION_FIXED;
+    GlobalConfig.kernelConfig.KernelPath(fixture.directory.filePath("missing-xray"));
+    GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy = true;
+    GlobalConfig.networkConfig.proxyType = proxy;
+    GlobalConfig.uiConfig.quietMode = false;
+    application->answer = No;
+    application->subscriptionPrompts = 0;
+    QSystemTrayIcon tray;
+    qvAppTrayIcon = &tray;
+    {
+        MainWindow window;
+        CHECK(application->subscriptionPrompts == (proxy == Qv2rayConfig_Network::QVPROXY_SYSTEM ? 0 : 1));
+        ConnectionManager->StopConnection();
+    }
+    qvAppTrayIcon = nullptr;
 }

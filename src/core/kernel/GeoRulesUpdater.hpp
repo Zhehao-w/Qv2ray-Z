@@ -4,6 +4,7 @@
 #include "core/handler/PersistenceTransaction.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 
+#include <QFuture>
 #include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -28,7 +29,7 @@ namespace Qv2ray::core::kernel
       public:
         GeoRulesUpdater(KernelPaths paths, std::optional<QNetworkProxy> proxy, QObject *parent);
         ~GeoRulesUpdater() override;
-        static GeoRulesVersions InstalledVersions(const QString &assetsDirectory);
+        static QFuture<GeoRulesVersions> InstalledVersions(const QString &assetsDirectory);
         void Start(const QString &configDirectory);
 
       signals:
@@ -45,7 +46,9 @@ namespace Qv2ray::core::kernel
 
         void FetchRelease(int index);
         void StageAsset(int index);
+        void DownloadAsset(int index);
         void Validate();
+        void RunValidator();
         void Install();
         void CommitInstall(QList<handler::data_safety::PersistenceFileMutation> mutations);
         void RequestFailed(const QString &action, const NetworkRequestResult &result);
@@ -56,7 +59,7 @@ namespace Qv2ray::core::kernel
         QList<Asset> assets;
         QJsonObject metadata;
         std::unique_ptr<QLockFile> updateLock;
-        std::unique_ptr<QTemporaryDir> staging;
+        std::shared_ptr<QTemporaryDir> staging;
         QProcess validator;
         bool changed = false;
         bool validationTimedOut = false;

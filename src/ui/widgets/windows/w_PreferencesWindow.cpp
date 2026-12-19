@@ -420,11 +420,12 @@ void PreferencesWindow::SetupGeoRulesUpdate()
         geoRuleVersionsLayout->setRowVisible(geoCnPrivateVersion, known);
         geoVersionUnknown->setVisible(!known);
     };
-    showVersions(GeoRulesUpdater::InstalledVersions(assetPaths().assets));
+    showVersions({});
+    auto initialVersions = GeoRulesUpdater::InstalledVersions(assetPaths().assets).then(this, showVersions);
     updateGeoRules->setToolTip(tr("Update Geo rules in %1").arg(QDir::toNativeSeparators(assetPaths().assets)));
     geoRulesStatus->hide();
 
-    connect(updateGeoRules, &QPushButton::clicked, this, [this, assetPaths, showVersions] {
+    connect(updateGeoRules, &QPushButton::clicked, this, [this, assetPaths, showVersions, initialVersions]() mutable {
         auto paths = assetPaths();
         const auto draft = V2RayKernelInstance::EffectiveKernelPaths(CurrentConfig.kernelConfig.KernelPath(), CurrentConfig.kernelConfig.AssetsPath());
         if (draft.assets != paths.assets || draft.executable != paths.executable)
@@ -463,6 +464,7 @@ void PreferencesWindow::SetupGeoRulesUpdate()
             proxy.emplace(useHttp ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy, url.host(),
                           static_cast<quint16>(url.port()), url.userName(), url.password());
         }
+        initialVersions.cancel();
         updateGeoRules->setEnabled(false);
         auto *job = new GeoRulesUpdater(std::move(paths), std::move(proxy), this);
         connect(job, &GeoRulesUpdater::Progress, geoRulesStatus, &QLabel::setText);
@@ -498,6 +500,14 @@ void PreferencesWindow::on_buttonBox_accepted()
     // Note:
     // A signal-slot connection from buttonbox_accpted to QDialog::accepted()
     // has been removed. To prevent closing this Dialog.
+    const QUrl probe(CurrentConfig.networkConfig.latencyRealPingTestURL);
+    if (latencyRealPingTestURLTxt->isModified() && (probe.host().isEmpty() || (probe.scheme() != "http" && probe.scheme() != "https")))
+    {
+        tabWidget->setCurrentIndex(0);
+        latencyRealPingTestURLTxt->setFocus();
+        QvMessageBoxWarn(this, tr("RealPing"), tr("Enter an HTTP or HTTPS test URL."));
+        return;
+    }
     QMap<int, QSpinBox *> ports;
     const auto checkPort = [&](bool enabled, QSpinBox *field) {
         if (!enabled)
@@ -555,6 +565,13 @@ void PreferencesWindow::on_buttonBox_accepted()
             CurrentConfig.defaultRouteConfig.toJson() != GlobalConfig.defaultRouteConfig.toJson() ||
             CurrentConfig.uiConfig.graphConfig.toJson() != GlobalConfig.uiConfig.graphConfig.toJson() ||
             CurrentConfig.advancedConfig.disableSystemRoot != GlobalConfig.advancedConfig.disableSystemRoot;
+        // Background connections can finish while this dialog is open.
+        CurrentConfig.lastConnectedId = GlobalConfig.lastConnectedId;
+        CurrentConfig.uiConfig.recentConnections = GlobalConfig.uiConfig.recentConnections;
+        CurrentConfig.uiConfig.proxyApps = GlobalConfig.uiConfig.proxyApps;
+        CurrentConfig.uiConfig.groupedConnectionView = GlobalConfig.uiConfig.groupedConnectionView;
+        if (!ConnectionManager->IsValidId(CurrentConfig.autoStartId))
+            CurrentConfig.autoStartId = GlobalConfig.autoStartId;
         if (!SaveGlobalSettings(CurrentConfig))
         {
             QvMessageBoxWarn(this, tr("Preferences"), tr("Could not save preferences. Check that the configuration directory is writable."));
@@ -616,7 +633,7 @@ void PreferencesWindow::on_listenIPTxt_textEdited(const QString &arg1)
 
 void PreferencesWindow::on_latencyRealPingTestURLTxt_textEdited(const QString &arg1)
 {
-    CurrentConfig.networkConfig.latencyRealPingTestURL = arg1;
+    CurrentConfig.networkConfig.latencyRealPingTestURL = arg1.trimmed();
 }
 
 void PreferencesWindow::on_selectVAssetBtn_clicked()

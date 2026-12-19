@@ -3,7 +3,6 @@
 
 #include <curl/curl.h>
 #include <memory>
-#include <unordered_map>
 #include <utility>
 namespace uvw
 {
@@ -19,16 +18,13 @@ namespace Qv2ray::components::latency::realping
         ~RealPing();
         void start();
         void notifyTestHost();
-        void recordHanleTime(CURL *);
-        long getHandleTime(CURL *);
 
       private:
         int successCount = 0;
         LatencyTestRequest req;
-        LatencyTestResult data;
+        LatencyTestResult data{};
         LatencyTestHost *testHost;
         std::shared_ptr<uvw::loop> loop;
         std::shared_ptr<uvw::timer_handle> timeout;
-        std::unordered_map<CURL *, std::chrono::system_clock::time_point> reqStartTime;
     };
 } // namespace Qv2ray::components::latency::realping

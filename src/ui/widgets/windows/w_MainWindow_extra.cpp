@@ -64,7 +64,7 @@ void MainWindow::MWHideWindow()
     MWToggleVisibilitySetText();
 }
 
-void MainWindow::MWSetSystemProxy()
+bool MainWindow::MWSetSystemProxy()
 {
     const auto explicitEnable = sender() == tray_action_SetSystemProxy;
 #ifdef Q_OS_WIN
@@ -73,7 +73,7 @@ void MainWindow::MWSetSystemProxy()
         LOG("Windows system proxy cannot be changed by this process because it does not hold verified proxy ownership.");
         if (explicitEnable && !GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("System proxy is managed by another Qv2ray instance or has unresolved recovery state."));
-        return;
+        return false;
     }
 
     if (!Qv2ray::components::proxy::safety::RememberProxyConfigPath(QvCoreApplication->ConfigPath))
@@ -81,7 +81,7 @@ void MainWindow::MWSetSystemProxy()
         LOG("Windows system proxy cannot be acquired because the stable recovery location could not be refreshed.");
         if (explicitEnable && !GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("System proxy cannot be enabled because its recovery state could not be persisted safely."));
-        return;
+        return false;
     }
 #endif
     if (explicitEnable && !AllowSystemProxyReacquire())
@@ -89,7 +89,7 @@ void MainWindow::MWSetSystemProxy()
         LOG("Explicit system proxy enable was refused because remaining ownership could not be resolved safely.");
         if (!GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("System proxy cannot be enabled until the previous proxy state can be resolved safely."));
-        return;
+        return false;
     }
 
     const auto &http = KernelInstance->CurrentHttpProxyUrl();
@@ -99,7 +99,7 @@ void MainWindow::MWSetSystemProxy()
     {
         if (explicitEnable || !GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("Windows system proxy requires a plain HTTP inbound without authentication."));
-        return;
+        return false;
     }
 #endif
     const auto proxyAddress = http.isEmpty() ? socks.host() : http.host();
@@ -130,12 +130,14 @@ void MainWindow::MWSetSystemProxy()
             if (!GlobalConfig.uiConfig.quietMode)
                 QvWidgetApplication->ShowTrayMessage(tr("System proxy was not changed because the current settings could not be updated safely."));
         }
+        return proxySet;
     }
     else
     {
         LOG("Neither of HTTP nor SOCKS is enabled, cannot set system proxy.");
         QvMessageBoxWarn(this, tr("Cannot set system proxy"), tr("Both HTTP and SOCKS inbounds are not enabled"));
     }
+    return false;
 }
 
 void MainWindow::MWClearSystemProxy()

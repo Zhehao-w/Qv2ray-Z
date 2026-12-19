@@ -36,7 +36,11 @@ class ImportConfigWindow
 
   private:
     void refreshPreview();
-    int valid = 0, invalid = 0;
+    void previewBatch();
+    QTimer *previewTimer;
+    QStringList previewLines;
+    QSet<QString> seenLinks;
+    int line = 0, valid = 0, invalid = 0, duplicates = 0;
     bool importing = false;
     int imported = 0;
     QHash<GroupId, QMultiMap<QString, CONFIGROOT>> connectionsToExistingGroup;

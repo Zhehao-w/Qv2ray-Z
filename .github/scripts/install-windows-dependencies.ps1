@@ -7,6 +7,7 @@ $grpcBuildTree = Join-Path $PWD 'build/vcpkg/buildtrees/grpc'
 
 $cache = Join-Path $env:RUNNER_TEMP 'qv2ray-vcpkg-cache'
 $before = @(Get-ChildItem -LiteralPath $cache -Filter '*.zip' -File -Recurse).Count
+$timer = [Diagnostics.Stopwatch]::StartNew()
 
 # vcpkg redirects Ninja's output to files, even while the compiler is active.
 $progress = Start-ThreadJob -StreamingHost $Host -ArgumentList $grpcBuildTree, $triplet -ScriptBlock {
@@ -37,9 +38,27 @@ try {
     $exitCode = $LASTEXITCODE
 } finally {
     Remove-Job -Job $progress -Force
-    $after = @(Get-ChildItem -LiteralPath $cache -Filter '*.zip' -File -Recurse).Count
-    Write-Host "vcpkg binary archives: $before before install, $after after install."
-    if ($after -gt $before) { 'cache-updated=true' >> $env:GITHUB_OUTPUT }
+    $archives = @(Get-ChildItem -LiteralPath $cache -Filter '*.zip' -File -Recurse)
+    $status = Join-Path $PWD 'build/vcpkg_installed/vcpkg/status'
+    $removed = 0
+    # Keep partial builds for retries. Prune only when every installed ABI is cached.
+    if ($exitCode -eq 0 -and (Test-Path -LiteralPath $status)) {
+        $active = @{}
+        foreach ($line in Get-Content -LiteralPath $status) {
+            if ($line -match '^Abi: ([0-9a-f]{64})$') { $active[$Matches[1]] = $true }
+        }
+        $cached = @($archives | Where-Object { $active.ContainsKey($_.BaseName) })
+        if ($active.Count -gt 0 -and $cached.Count -eq $active.Count) {
+            foreach ($archive in $archives) {
+                if ($archive.BaseName -match '^[0-9a-f]{64}$' -and !$active.ContainsKey($archive.BaseName)) {
+                    Remove-Item -LiteralPath $archive.FullName
+                    $removed++
+                }
+            }
+        }
+    }
+    Write-Host "vcpkg install took $([int]$timer.Elapsed.TotalSeconds)s. Archives: $before restored, $($archives.Count) after install, $removed obsolete."
+    if ($archives.Count -gt $before -or $removed) { 'cache-updated=true' >> $env:GITHUB_OUTPUT }
 }
 
 if ($exitCode -ne 0) {

@@ -1,5 +1,5 @@
 #include "ConnectionInfoWidget.hpp"
-#include "ui/widgets/windows/w_GroupManager.hpp"
+#include "ui/widgets/windows/GroupManagerSafety.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
 

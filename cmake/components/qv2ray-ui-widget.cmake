@@ -107,6 +107,7 @@ set(_QV2RAY_UI_SOURCES
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_ProxyAppLauncher.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_GroupManager.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_GroupManager.cpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/GroupManagerSafety.cpp
     )
 
 set(QV2RAY_UI_WIDGET_SOURCES ${_QV2RAY_UI_FORMS} ${_QV2RAY_UI_SOURCES} ${_QV2RAY_UI_NODEEDITOR_SOURCES})

@@ -138,6 +138,7 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     }
     congestion = new QComboBox;
+    congestion->setObjectName("hy2Congestion");
     congestion->addItem(tr("Automatic"), "");
     congestion->addItem("BBR", "bbr");
     congestion->addItem("Reno", "reno");
@@ -209,6 +210,11 @@ void Hysteria2OutboundEditor::SetStreamSettings(const QJsonObject &settings)
     down->setText(profile.downMbps);
     ech->setText(profile.ech);
     ech->setReadOnly(profile.ech.contains("://"));
+    const auto legacy = congestion->findData("brutal");
+    if (profile.congestion == "brutal" && legacy < 0)
+        congestion->addItem(tr("Brutal (legacy)"), "brutal");
+    else if (profile.congestion != "brutal" && legacy >= 0)
+        congestion->removeItem(legacy);
     congestion->setCurrentIndex(qMax(0, congestion->findData(profile.congestion)));
     bbr->setCurrentIndex(qMax(0, bbr->findData(profile.bbrProfile)));
     idle->setValue(profile.idleTimeout);
@@ -254,10 +260,15 @@ Hysteria2::Profile Hysteria2OutboundEditor::CurrentProfile() const
     p.upMbps = up->text().trimmed();
     p.downMbps = down->text().trimmed();
     p.ech = ech->text().trimmed();
-    if (congestion->currentIndex() || p.congestion != "brutal")
-        p.congestion = congestion->currentData().toString();
-    if (bbr->currentIndex() || !p.bbrProfile.isEmpty())
+    const auto selected = congestion->currentData().toString();
+    if (congestion->currentIndex() > 1)
+    {
+        if (selected != p.congestion)
+            p.bbrProfile.clear();
+    }
+    else if (bbr->currentIndex() || !p.bbrProfile.isEmpty())
         p.bbrProfile = bbr->currentData().toString();
+    p.congestion = selected;
     p.idleTimeout = idle->value();
     p.keepAlive = keepAlive->value();
     p.disableMtuDiscovery = disableMtu->isChecked();

@@ -42,7 +42,7 @@ class ConnectionItemWidget
     void OnConnectionStatsArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data);
     void OnLatencyTestStart(const ConnectionId &id);
     void OnConnectionModified(const ConnectionId &id);
-    void OnLatencyTestFinished(const ConnectionId &id, const int average);
+    void OnLatencyTestFinished(const ConnectionId &id, int average, const QString &error);
     void RecalculateConnectionsCount();
     void OnConnectionItemRenamed(const ConnectionId &id, const QString &, const QString &newName);
     void OnGroupItemRenamed(const GroupId &id, const QString &, const QString &newName);
