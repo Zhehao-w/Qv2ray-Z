@@ -160,7 +160,7 @@ namespace Qv2ray::core::handler
         void OnConnectionRemovedFromGroup(const ConnectionGroupPair &pairId);
         //
         void OnLatencyTestStarted(const ConnectionId &id);
-        void OnLatencyTestFinished(const ConnectionId &id, const int average);
+        void OnLatencyTestFinished(const ConnectionId &id, int average, const QString &error = {});
         //
         void OnGroupCreated(const GroupId &id, const QString &displayName);
         void OnGroupRenamed(const GroupId &id, const QString &oldName, const QString &newName);

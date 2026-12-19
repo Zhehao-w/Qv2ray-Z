@@ -6,11 +6,6 @@
 
 #include <QMenu>
 
-namespace Qv2ray::ui::group_manager_safety
-{
-    bool ConfirmRemoval(QWidget *parent, QList<ConnectionGroupPair> items, const GroupId &group = NullGroupId);
-}
-
 class DnsSettingsWidget;
 class RouteSettingsMatrixWidget;
 

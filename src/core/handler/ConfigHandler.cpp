@@ -264,23 +264,32 @@ namespace Qv2ray::core::handler
         return RemoveMemberships({ { id, gid } });
     }
 
+    static bool ContainsMembers(const QList<ConnectionId> &members, const QSet<ConnectionId> &requested)
+    {
+        return QSet<ConnectionId>(members.cbegin(), members.cend()).contains(requested);
+    }
+
     bool QvConfigHandler::RemoveMemberships(const QList<ConnectionGroupPair> &items, const GroupId &deleteGroup)
     {
         if (!metadataPersistenceEnabled || deleteGroup == DefaultGroupId)
             return false;
-        QSet<ConnectionGroupPair> unique;
+        QHash<GroupId, QSet<ConnectionId>> byGroup;
         for (const auto &item : items)
         {
-            if (!IsValidId(item))
+            if (!connections.contains(item.connectionId) || !groups.contains(item.groupId))
                 return false;
-            unique.insert(item);
+            byGroup[item.groupId].insert(item.connectionId);
         }
+        for (auto it = byGroup.cbegin(); it != byGroup.cend(); ++it)
+            if (!ContainsMembers(groups.value(it.key()).connections, it.value()))
+                return false;
         if (deleteGroup != NullGroupId)
         {
             if (!groups.contains(deleteGroup))
                 return false;
+            const auto selected = byGroup.value(deleteGroup);
             for (const auto &id : groups.value(deleteGroup).connections)
-                if (!unique.contains({ id, deleteGroup }))
+                if (!selected.contains(id))
                     return false;
         }
 
@@ -290,22 +299,25 @@ namespace Qv2ray::core::handler
         const auto oldLast = GlobalConfig.lastConnectedId;
         QList<data_safety::PersistenceFileMutation> mutations;
         QList<ConnectionId> removed;
-        for (const auto &item : unique)
+        for (auto it = byGroup.cbegin(); it != byGroup.cend(); ++it)
         {
-            const auto id = item.connectionId;
-            connections[id].__qvConnectionRefCount -= groups[item.groupId].connections.removeAll(id);
-            if (connections[id].__qvConnectionRefCount <= 0)
-            {
-                connections.remove(id);
-                removed.append(id);
-                mutations.append(data_safety::PersistenceFileMutation::Delete(QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
-            }
+            groups[it.key()].connections.removeIf([&](const ConnectionId &id) {
+                if (!it.value().contains(id))
+                    return false;
+                if (--connections[id].__qvConnectionRefCount <= 0)
+                {
+                    connections.remove(id);
+                    removed.append(id);
+                    mutations.append(data_safety::PersistenceFileMutation::Delete(QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
+                }
+                return true;
+            });
         }
         if (deleteGroup != NullGroupId)
             groups.remove(deleteGroup);
-        if (unique.contains(oldAuto))
+        if (byGroup.value(oldAuto.groupId).contains(oldAuto.connectionId))
             GlobalConfig.autoStartId.clear();
-        if (unique.contains(oldLast))
+        if (byGroup.value(oldLast.groupId).contains(oldLast.connectionId))
             GlobalConfig.lastConnectedId = connections.contains(oldLast.connectionId) ? ResolveConnectionContext(oldLast.connectionId) : ConnectionGroupPair{};
         if (!CommitConnectionConfig(mutations))
         {
@@ -317,8 +329,9 @@ namespace Qv2ray::core::handler
         }
         for (const auto &id : removed)
             connectionRootCache.remove(id);
-        for (const auto &item : unique)
-            emit OnConnectionRemovedFromGroup(item);
+        for (auto it = byGroup.cbegin(); it != byGroup.cend(); ++it)
+            for (const auto &id : it.value())
+                emit OnConnectionRemovedFromGroup({ id, it.key() });
         if (deleteGroup != NullGroupId)
         {
             subscriptionRequests.remove(deleteGroup);
@@ -339,8 +352,7 @@ namespace Qv2ray::core::handler
         const auto oldLast = GlobalConfig.lastConnectedId;
         QSet<ConnectionId> members(oldTarget.cbegin(), oldTarget.cend());
         const QSet<ConnectionId> requested(ids.cbegin(), ids.cend());
-        QSet<ConnectionId> available(oldSource.cbegin(), oldSource.cend());
-        if (!available.contains(requested))
+        if (!ContainsMembers(oldSource, requested))
             return false;
         QList<ConnectionId> added;
         for (const auto &id : ids)
@@ -568,7 +580,7 @@ namespace Qv2ray::core::handler
     {
         CheckValidId(id, nothing);
         connections[id].latency = result.avg;
-        emit OnLatencyTestFinished(id, result.avg);
+        emit OnLatencyTestFinished(id, result.avg, result.errorMessage);
     }
 
     bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
@@ -845,37 +857,54 @@ namespace Qv2ray::core::handler
         }
 
         // Reserve exact matches across the whole response before considering renames or endpoint changes.
-        const auto match = [&](auto keyFor, bool allowIdentical = false) {
-            using Key = decltype(keyFor(QString(), Endpoint(), CONFIGROOT()));
+        const auto match = [&](auto keyFor) {
+            using Key = decltype(keyFor(QString(), Endpoint()));
             QMap<Key, QList<ConnectionId>> available;
             QMap<Key, QList<int>> wanted;
             for (const auto &conn : originalGroupConnections)
                 if (unmatchedOriginalConnections.contains(conn))
-                    available[keyFor(GetDisplayName(conn), endpoints.value(conn), connectionRootCache.value(conn))].append(conn);
+                    available[keyFor(GetDisplayName(conn), endpoints.value(conn))].append(conn);
             for (int i = 0; i < plans.size(); ++i)
                 if (plans[i].id == NullConnectionId)
-                    wanted[keyFor(plans[i].alias, incoming[i], plans[i].root)].append(i);
+                    wanted[keyFor(plans[i].alias, incoming[i])].append(i);
             for (auto it = wanted.cbegin(); it != wanted.cend(); ++it)
             {
                 if constexpr (std::is_same_v<Key, Endpoint>)
                     if (std::get<2>(it.key()) <= 0)
                         continue;
-                const auto ids = available.value(it.key());
-                if (!allowIdentical && (ids.size() != 1 || it.value().size() != 1))
+                auto ids = available.value(it.key());
+                if (ids.isEmpty())
                     continue;
-                for (int i = 0; i < std::min(ids.size(), it.value().size()); ++i)
+                const auto assign = [&](int index, const ConnectionId &id) {
+                    plans[index].id = id;
+                    unmatchedOriginalConnections.remove(id);
+                };
+                auto indices = it.value();
+                if constexpr (std::is_same_v<Key, std::pair<QString, Endpoint>>)
                 {
-                    plans[it.value()[i]].id = ids[i];
-                    unmatchedOriginalConnections.remove(ids[i]);
+                    // Only colliding name/endpoint pairs need a full profile comparison.
+                    if (ids.size() > 1 || indices.size() > 1)
+                    {
+                        QHash<QJsonObject, QList<ConnectionId>> exact;
+                        for (const auto &id : ids)
+                            exact[connectionRootCache.value(id)].append(id);
+                        indices.removeIf([&](int index) {
+                            auto found = exact.find(plans[index].root);
+                            if (found == exact.end() || found->isEmpty())
+                                return false;
+                            assign(index, found->takeFirst());
+                            return true;
+                        });
+                        ids.removeIf([&](const ConnectionId &id) { return !unmatchedOriginalConnections.contains(id); });
+                    }
                 }
+                if (ids.size() == 1 && indices.size() == 1)
+                    assign(indices.first(), ids.first());
             }
         };
-        match([](const QString &name, const Endpoint &, const CONFIGROOT &root) {
-            return std::pair{ name, QJsonDocument(root).toJson(QJsonDocument::Compact) };
-        }, true);
-        match([](const QString &name, const Endpoint &endpoint, const CONFIGROOT &) { return std::pair{ name, endpoint }; });
-        match([](const QString &, const Endpoint &endpoint, const CONFIGROOT &) { return endpoint; });
-        match([](const QString &name, const Endpoint &, const CONFIGROOT &) { return name; });
+        match([](const QString &name, const Endpoint &endpoint) { return std::pair{ name, endpoint }; });
+        match([](const QString &, const Endpoint &endpoint) { return endpoint; });
+        match([](const QString &name, const Endpoint &) { return name; });
 
         for (auto &plan : plans)
         {

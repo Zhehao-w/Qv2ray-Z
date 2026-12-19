@@ -128,15 +128,17 @@ The maintained application UI is English-only.
 
 ### Import and groups
 
-In **Import → Share Links**, paste one link per line. Review the live preview and click **Import** when the valid count looks right. If some lines are invalid, confirm whether to import only the valid connections. Cancel keeps the original input available for corrections. Closing the import window without confirming writes nothing.
+In **Import → Share Links**, paste one link per line. Large lists are previewed in batches. The preview counts repeated links and keeps them in the import. Review the preview and click **Import** when the valid count looks right. If some lines are invalid, confirm whether to import only the valid connections. Cancel keeps the original input available for corrections. Closing the import window without confirming writes nothing.
 
 Open **Groups** to search by group, connection name, protocol or address. **Copy** creates independent connections. **Link** shares a connection across groups, so later edits are visible in both. **Move** transfers membership. These operations save immediately as a batch. Removing the final membership deletes the connection after confirmation.
 
 Switching groups or choosing **Save** saves the current group. **Cancel** discards the current draft. **Save and Update Subscription** saves the group, subscription, DNS and routing settings together before downloading. During refresh, exact matches take priority so same-name nodes keep their identity even when reordered. Declining a filtered update cancels it. An incomplete response can add valid entries while retaining unmatched nodes.
 
+When auto-connect, **System Proxy on Connect** and **Qv2ray Proxy → System Proxy** are all enabled, startup subscription checks wait for the proxy to be configured. If startup fails or is cancelled, update manually under **Groups**. Direct and custom proxy downloads keep their existing startup behavior.
+
 When deleting a group, choose **Keep connections** to move its members to the default group. **Delete group and connections** removes the memberships and deletes profiles with no remaining group. Check the permanent deletion count before confirming. The default group is protected.
 
-Right-click a connection to **Copy share link** or **Export profile JSON**. The latter exports the saved profile without adding local runtime settings. **Groups → Export** generates a complete Xray configuration. Links and files can contain credentials. Review them before sharing.
+Right-click a connection to **Copy share link** or **Export profile JSON**. When a link would omit profile settings such as custom DNS, enabled Mux or forward proxy use, the app offers JSON export. This exports the saved profile without adding local runtime settings. **Groups → Export** generates a complete Xray configuration. Links and files can contain credentials. Review them before sharing.
 
 ### Hysteria2
 
@@ -147,11 +149,15 @@ hysteria2://password@server.example:443?mport=30000-40000&upmbps=50&downmbps=100
 ```
 
 - **Security** supports a TLS server name (`sni` or `peer`), a SHA-256 certificate pin and optional Salamander or Gecko obfuscation. Gecko defaults to 512–1200 bytes. A link requesting insecure TLS must supply a valid certificate pin.
-- **Transport** accepts upload and download estimates in Mbps. Blank fields use automatic control. Check imported estimates against your own connection. Xray may use BBR when the server cannot negotiate Brutal.
+- **Transport** accepts upload and download estimates in Mbps. Blank fields use automatic control. Older profiles using Brutal show **Brutal (legacy)**. Choose **Automatic** to remove the explicit congestion setting. Check imported estimates against your own connection. Xray may use BBR when the server cannot negotiate Brutal.
 - **Port hopping** accepts ranges such as `30000-40000,45000`. The base port stays separate when importing `mport` or `mports`. Enter a fixed interval such as `30` or a random range such as `30-60` in seconds (minimum 5). Mack-a links can omit the interval. Xray defaults to 30 seconds.
 - **Advanced settings** supports static Base64 ECH, BBR profiles, congestion control, QUIC idle timeout and keep-alive, path MTU discovery and GSO. Force Brutal requires an upload speed.
 
-Sharing uses the [Hysteria URI format](https://v2.hysteria.network/docs/developers/URI-Scheme/) with extensions when needed. Other clients may ignore bandwidth, hopping or packet-size extensions. Use JSON export for settings that cannot round-trip through a link. To import a full Xray configuration, choose **Import → File or JSON → Import as Complex Config**. To measure latency, connect first and use **Test Real Latency**. It uses the running HTTP or SOCKS inbound, even if you have changed the preferences without restarting Xray.
+Sharing uses the [Hysteria URI format](https://v2.hysteria.network/docs/developers/URI-Scheme/) with extensions when needed. Other clients may ignore bandwidth, hopping or packet-size extensions. Use JSON export for settings that cannot round-trip through a link. To import a full Xray configuration, choose **Import → File or JSON → Import as Complex Config**.
+
+### Real latency
+
+Connect first and choose **Test Real Latency**. The test uses the running HTTP or SOCKS inbound, even if you have changed preferences without restarting Xray. Use an HTTP or HTTPS test URL that returns a 2xx or 3xx status. HTTP errors such as 407 or 502 count as failures. Hover over **Error** for details.
 
 ### DNS settings
 

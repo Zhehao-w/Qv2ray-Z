@@ -13,6 +13,7 @@
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
 #include "ui/widgets/widgets/ConnectionInfoWidget.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
+#include "ui/widgets/windows/GroupManagerSafety.hpp"
 #include "ui/widgets/windows/w_ImportConfig.hpp"
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 
@@ -144,6 +145,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     //
     connect(ConnectionManager, &QvConfigHandler::ValidationChanged, this, [this](const ConnectionGroupPair &pending) {
+        // A later start supersedes the startup request, including a failed or cancelled one.
+        if (!pending.isEmpty())
+            deferredSubscriptionCheck = false;
         const auto current = ConnectionManager->CurrentConnection();
         if (!pending.isEmpty())
             connetionStatusLabel->setText(tr("Checking %1…").arg(GetDisplayName(pending.connectionId)));
@@ -389,7 +393,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     if (GlobalConfig.uiConfig.startMinimized)
         MWToggleVisibilitySetText();
     //
-    CheckSubscriptionsUpdate();
+    const bool needsProxy = GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy &&
+                            GlobalConfig.networkConfig.proxyType == Qv2rayConfig_Network::QVPROXY_SYSTEM;
+    deferredSubscriptionCheck = connectionStarted && needsProxy;
+    if (!needsProxy || GlobalConfig.autoStartBehavior == AUTO_CONNECTION_NONE || QvCoreApplication->StartupArguments.noAutoConnection)
+        CheckSubscriptionsUpdate();
     qvLogTimerId = startTimer(1000);
 }
 
@@ -647,7 +655,7 @@ void MainWindow::ShareConnection(bool copy)
             QvWidgetApplication->ShowTrayMessage(tr("Share link copied. It contains connection credentials."));
             return;
         }
-        if (QvMessageBoxAsk(this, tr("Share connection"), tr("A link cannot preserve this profile. Export the saved profile as JSON instead?")) != Yes)
+        if (QvMessageBoxAsk(this, tr("Share connection"), tr("A share link cannot preserve all settings. Export the full profile as JSON instead?")) != Yes)
             return;
     }
     const auto name = RemoveInvalidFileName(GetDisplayName(pair.connectionId)) + ".json";
@@ -768,10 +776,10 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
             ConnectionManager->StartLatencyTest(id.connectionId);
         }
     });
-    if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
-    {
-        MWSetSystemProxy();
-    }
+    const bool proxyReady = GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy && MWSetSystemProxy();
+    if (deferredSubscriptionCheck && proxyReady)
+        QTimer::singleShot(0, this, &MainWindow::CheckSubscriptionsUpdate);
+    deferredSubscriptionCheck = false;
 }
 
 void MainWindow::on_connectionFilterTxt_textEdited(const QString &arg1)

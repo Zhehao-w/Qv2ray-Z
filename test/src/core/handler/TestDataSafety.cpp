@@ -1,3 +1,4 @@
+#include "Common.hpp"
 #include "core/handler/ConfigDataSafety.hpp"
 #include "core/handler/PersistenceTransaction.hpp"
 #include "core/kernel/GeoRulesUpdater.hpp"
@@ -339,4 +340,26 @@ TEST_CASE("Pre-manifest staging is discarded without touching user files")
     REQUIRE(recovery.action == PersistenceRecoveryAction::Clean);
     REQUIRE(StringFromFile(target) == "authoritative");
     REQUIRE_FALSE(QDir(PersistenceTransactionDirectory(root.path())).exists());
+}
+
+TEST_CASE("Geo version lookup verifies all three installed files before displaying versions")
+{
+    using Qv2ray::core::kernel::GeoRulesUpdater;
+    QvTestApplication app;
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    QJsonObject manifest{ { "geo_rules_version", "202612010000" }, { "geo_cn_private_version", "202612020000" } };
+    const QMap<QString, QString> files{ { "geoip.dat", "geoip_sha256" }, { "geosite.dat", "geosite_sha256" },
+                                        { "geoip-only-cn-private.dat", "geoip_cn_private_sha256" } };
+    for (const auto &[file, key] : files.asKeyValueRange())
+    {
+        writeBytes(root.filePath(file), file.toUtf8());
+        manifest[key] = QString::fromLatin1(sha256(file.toUtf8()));
+    }
+    writeBytes(root.filePath("release-manifest.json"), QJsonDocument(manifest).toJson());
+    const auto versions = GeoRulesUpdater::InstalledVersions(root.path()).result();
+    CHECK(versions.full == "202612010000");
+    CHECK(versions.cnPrivate == "202612020000");
+    writeBytes(root.filePath("geosite.dat"), "different");
+    CHECK(GeoRulesUpdater::InstalledVersions(root.path()).result().full.isEmpty());
 }

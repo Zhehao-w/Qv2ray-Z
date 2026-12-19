@@ -1,6 +1,6 @@
 #include "RealPing.hpp"
 
-#include <chrono>
+#include <QUrl>
 #include <memory>
 #include <uvw.hpp>
 
@@ -23,39 +23,38 @@ struct RealPingGlobalInfo
     LatencyTestResult *latencyResultPtr;
 };
 
-static void check_multi_info(CURLM *curl_handle, int *success_num, LatencyTestResult *latencyTestResultPtr, RealPingGlobalInfo *info)
+static void process_socket(RealPingGlobalInfo *info, curl_socket_t socket, int flags)
 {
-    CURLMsg *message;
-    int pending;
-    CURL *easy_handle;
-
-    while ((message = curl_multi_info_read(curl_handle, &pending)))
+    int running, pending;
+    curl_multi_socket_action(info->multiHandle, socket, flags, &running);
+    auto &result = *info->latencyResultPtr;
+    while (auto message = curl_multi_info_read(info->multiHandle, &pending))
     {
-        switch (message->msg)
+        if (message->msg != CURLMSG_DONE)
+            continue;
+        const auto handle = message->easy_handle;
+        long status = 0;
+        curl_off_t elapsed = 0;
+        curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
+        if (message->data.result == CURLE_OK && status >= 200 && status < 400 &&
+            curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME_T, &elapsed) == CURLE_OK)
         {
-            case CURLMSG_DONE:
-                /* Do not use message data after calling curl_multi_remove_handle() and
-                   curl_easy_cleanup(). As per curl_multi_info_read() docs:
-                   "WARNING: The data the returned pointer points to will not survive
-                   calling curl_multi_cleanup, curl_multi_remove_handle or
-                   curl_easy_cleanup." */
-                easy_handle = message->easy_handle;
-                if (message->data.result == CURLE_OK)
-                {
-                    success_num[0] += 1;
-                    auto ms = info->_preserve_life_time->getHandleTime(easy_handle);
-                    latencyTestResultPtr->avg += ms;
-                    latencyTestResultPtr->best = std::min(latencyTestResultPtr->best, ms);
-                    latencyTestResultPtr->worst = std::max(latencyTestResultPtr->worst, ms);
-                }
-                else
-                    latencyTestResultPtr->failedCount += 1;
-                curl_multi_remove_handle(curl_handle, easy_handle);
-                curl_easy_cleanup(easy_handle);
-                break;
-            default: break;
+            const auto ms = static_cast<long>(elapsed / 1000);
+            ++*info->successCountPtr;
+            result.avg += ms;
+            result.best = std::min(result.best, ms);
+            result.worst = std::max(result.worst, ms);
         }
+        else
+        {
+            ++result.failedCount;
+            result.errorMessage = message->data.result == CURLE_OK ? QObject::tr("HTTP %1").arg(status)
+                                                                    : QString::fromUtf8(curl_easy_strerror(message->data.result));
+        }
+        curl_multi_remove_handle(info->multiHandle, handle);
+        curl_easy_cleanup(handle);
     }
+    info->_preserve_life_time->notifyTestHost();
 }
 
 static int start_timeout(CURLM *, long timeout_ms, void *userp)
@@ -74,7 +73,7 @@ static int start_timeout(CURLM *, long timeout_ms, void *userp)
     }
     return 0;
 }
-static int handle_socket(CURL *easy, curl_socket_t s, int action, void *userp, void *socketp)
+static int handle_socket(CURL *, curl_socket_t s, int action, void *userp, void *socketp)
 {
     auto pRealPingGlobalInfo = static_cast<RealPingGlobalInfo *>(userp);
     RealPingContext *curl_context;
@@ -94,18 +93,15 @@ static int handle_socket(CURL *easy, curl_socket_t s, int action, void *userp, v
                 events = events | uvw::poll_handle::poll_event_flags::READABLE;
             if (action == CURL_POLL_OUT || action == CURL_POLL_INOUT)
                 events = events | uvw::poll_handle::poll_event_flags::WRITABLE;
+            if (socketp)
+            {
+                curl_context->handle->start(events);
+                break;
+            }
             curl_context->handle->on<uvw::error_event>([sockfd = curl_context->sockfd, pRealPingGlobalInfo](uvw::error_event &, uvw::poll_handle &) {
-                pRealPingGlobalInfo->timer->stop();
-                int running_handles;
-                auto flags = CURL_CSELECT_ERR;
-                curl_multi_socket_action(pRealPingGlobalInfo->multiHandle, sockfd, flags, &running_handles);
-                check_multi_info(pRealPingGlobalInfo->multiHandle, pRealPingGlobalInfo->successCountPtr, pRealPingGlobalInfo->latencyResultPtr,
-                                 pRealPingGlobalInfo);
-                pRealPingGlobalInfo->_preserve_life_time->notifyTestHost();
+                process_socket(pRealPingGlobalInfo, sockfd, CURL_CSELECT_ERR);
             });
             curl_context->handle->on<uvw::poll_event>([sockfd = curl_context->sockfd, pRealPingGlobalInfo](uvw::poll_event &e, uvw::poll_handle &) {
-                pRealPingGlobalInfo->timer->stop();
-                int running_handles;
                 int flags = 0;
 
                 if ((e.flags & uvw::poll_handle::poll_event_flags::READABLE) == uvw::poll_handle::poll_event_flags::READABLE)
@@ -113,12 +109,8 @@ static int handle_socket(CURL *easy, curl_socket_t s, int action, void *userp, v
                 if ((e.flags & uvw::poll_handle::poll_event_flags::WRITABLE) == uvw::poll_handle::poll_event_flags::WRITABLE)
                     flags |= CURL_CSELECT_OUT;
 
-                curl_multi_socket_action(pRealPingGlobalInfo->multiHandle, sockfd, flags, &running_handles);
-                check_multi_info(pRealPingGlobalInfo->multiHandle, pRealPingGlobalInfo->successCountPtr, pRealPingGlobalInfo->latencyResultPtr,
-                                 pRealPingGlobalInfo);
-                pRealPingGlobalInfo->_preserve_life_time->notifyTestHost();
+                process_socket(pRealPingGlobalInfo, sockfd, flags);
             });
-            pRealPingGlobalInfo->_preserve_life_time->recordHanleTime(easy);
             curl_context->handle->start(events);
             break;
         case CURL_POLL_REMOVE:
@@ -142,20 +134,23 @@ static size_t noop_cb(void *, size_t size, size_t nmemb, void *)
 namespace Qv2ray::components::latency::realping
 {
     RealPing::RealPing(std::shared_ptr<uvw::loop> loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
-        : req(std::move(req)), testHost(testHost), loop(std::move(loopin)), timeout(loop->resource<uvw::timer_handle>())
+        : req(std::move(req)), testHost(testHost), loop(std::move(loopin))
     {
     }
     void RealPing::start()
     {
-        if (req.proxy.isEmpty() || req.testUrl.isEmpty())
+        data.totalCount = req.totalCount;
+        data.method = req.method;
+        const QUrl url(req.testUrl);
+        if (req.proxy.isEmpty() || url.host().isEmpty() || (url.scheme() != "http" && url.scheme() != "https") || req.totalCount <= 0)
         {
-            data.avg = LATENCY_TEST_VALUE_ERROR;
+            data.failedCount = data.totalCount;
+            data.errorMessage = req.proxy.isEmpty() ? QObject::tr("No active HTTP or SOCKS proxy.") : QObject::tr("Invalid RealPing URL.");
             testHost->OnLatencyTestCompleted(req.id, data);
             return;
         }
-        auto request_name = req.testUrl.toStdString();
-        data.totalCount = req.totalCount;
-        data.failedCount = 0;
+        timeout = loop->resource<uvw::timer_handle>();
+        const auto request_name = url.toEncoded();
         data.worst = 0;
         data.avg = 0;
         if (req.proxy.scheme() == "socks5")
@@ -168,12 +163,7 @@ namespace Qv2ray::components::latency::realping
             curl_multi_cleanup(curlMultiHandle);
             timer.template reset<uvw::timer_event>();
         });
-        timeout->on<uvw::timer_event>([globalInfo, curlMultiHandle, suc_cnt_ptr = &successCount, fail_cnt_ptr = &data, this](auto &, auto &) {
-            int running_handles;
-            curl_multi_socket_action(curlMultiHandle, CURL_SOCKET_TIMEOUT, 0, &running_handles);
-            check_multi_info(curlMultiHandle, suc_cnt_ptr, fail_cnt_ptr, globalInfo.get());
-            notifyTestHost();
-        });
+        timeout->on<uvw::timer_event>([globalInfo](auto &, auto &) { process_socket(globalInfo.get(), CURL_SOCKET_TIMEOUT, 0); });
         curl_multi_setopt(curlMultiHandle, CURLMOPT_SOCKETFUNCTION, handle_socket);
         curl_multi_setopt(curlMultiHandle, CURLMOPT_SOCKETDATA, globalInfo.get());
         curl_multi_setopt(curlMultiHandle, CURLMOPT_TIMERDATA, globalInfo.get());
@@ -181,11 +171,14 @@ namespace Qv2ray::components::latency::realping
         for (int i = 0; i < req.totalCount; ++i)
         {
             auto handle = curl_easy_init();
-            curl_easy_setopt(handle, CURLOPT_URL, request_name.c_str());
+            curl_easy_setopt(handle, CURLOPT_URL, request_name.constData());
             curl_easy_setopt(handle, CURLOPT_PROXY, local_proxy_address.constData());
             curl_easy_setopt(handle, CURLOPT_NOPROXY, "");
-            curl_easy_setopt(handle, CURLOPT_PROXYUSERNAME, req.proxy.userName().toUtf8().constData());
-            curl_easy_setopt(handle, CURLOPT_PROXYPASSWORD, req.proxy.password().toUtf8().constData());
+            if (!req.proxy.userInfo().isEmpty())
+            {
+                curl_easy_setopt(handle, CURLOPT_PROXYUSERNAME, req.proxy.userName().toUtf8().constData());
+                curl_easy_setopt(handle, CURLOPT_PROXYPASSWORD, req.proxy.password().toUtf8().constData());
+            }
             curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, noop_cb);
             /* complete within 5 seconds */
             curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 5L);
@@ -195,12 +188,15 @@ namespace Qv2ray::components::latency::realping
     }
     void RealPing::notifyTestHost()
     {
-        if (data.failedCount + successCount == req.totalCount)
+        if (!timeout->closing() && data.failedCount + successCount == req.totalCount)
         {
             if (data.failedCount == req.totalCount)
                 data.avg = LATENCY_TEST_VALUE_ERROR;
             else
-                data.errorMessage.clear(), data.avg = data.avg / successCount;
+            {
+                data.errorMessage.clear();
+                data.avg /= successCount;
+            }
             testHost->OnLatencyTestCompleted(req.id, data);
             timeout->close();
         }
@@ -208,15 +204,5 @@ namespace Qv2ray::components::latency::realping
     RealPing::~RealPing()
     {
         LOG("Realping done!");
-    }
-    long RealPing::getHandleTime(CURL *h)
-    {
-        if (reqStartTime.find(h) == reqStartTime.end())
-            return 0;
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - reqStartTime[h]).count();
-    }
-    void RealPing::recordHanleTime(CURL *h)
-    {
-        reqStartTime.emplace(h, std::chrono::system_clock::now());
     }
 } // namespace Qv2ray::components::latency::realping

@@ -161,13 +161,15 @@ void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
 {
     if (id == connectionId)
     {
+        latencyLabel->setToolTip({});
         latencyLabel->setText(tr("Testing..."));
     }
 }
-void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, const int average)
+void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, int average, const QString &error)
 {
     if (id == connectionId)
     {
+        latencyLabel->setToolTip(average == LATENCY_TEST_VALUE_ERROR ? error : QString{});
         latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
     }
 }

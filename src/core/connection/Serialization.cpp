@@ -132,9 +132,25 @@ namespace Qv2ray::core::connection
         const QString ConvertConfigToString(const QString &alias, const QString &groupName, const CONFIGROOT &server, bool isSip002)
         {
             const auto outbounds = server.value("outbounds").toArray();
-            if (outbounds.isEmpty())
+            if (outbounds.size() != 1)
                 return {};
             const auto outbound = outbounds.first().toObject();
+            // Protocol encoders only receive settings and streamSettings.
+            auto extras = server;
+            extras.remove("outbounds");
+            auto options = outbound;
+            for (const auto key : { "protocol", "tag", "settings", "streamSettings" })
+                options.remove(key);
+            // The outbound editor writes these defaults even on an unchanged profile.
+            if (options.value("sendThrough") == "0.0.0.0")
+                options.remove("sendThrough");
+            if (options.value(QV2RAY_USE_FPROXY_KEY) == false)
+                options.remove(QV2RAY_USE_FPROXY_KEY);
+            const auto mux = options.value("mux");
+            if (mux.isObject() && !mux.toObject().value("enabled").toBool())
+                options.remove("mux");
+            if (!extras.isEmpty() || !options.isEmpty())
+                return {};
             const auto type = outbound["protocol"].toString();
             const auto settings = outbound["settings"].toObject();
             const auto streamSettings = outbound["streamSettings"].toObject();

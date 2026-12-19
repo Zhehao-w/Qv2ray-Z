@@ -190,10 +190,11 @@ class MainWindow
     //
     ConnectionGroupPair lastConnected;
     void SaveEditedConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name = {});
-    void MWSetSystemProxy();
+    bool MWSetSystemProxy();
     void MWClearSystemProxy();
     void MWShowWindow();
     void MWHideWindow();
+    bool deferredSubscriptionCheck = false;
     void CheckSubscriptionsUpdate();
     bool StartAutoConnectionEntry();
     //
