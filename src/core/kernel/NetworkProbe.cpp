@@ -219,8 +219,9 @@ namespace Qv2ray::core::probe
         return { static_cast<int>(ms), error };
     }
 
-    Result TestNode(const kernel::KernelPaths &paths, const QJsonArray &outbounds, const QUrl &url, const Cancel &cancel)
+    Result TestNode(const kernel::KernelPaths &paths, const QJsonObject &profile, const QUrl &url, const Cancel &cancel)
     {
+        const auto outbounds = profile.value("outbounds").toArray();
         if (outbounds.isEmpty())
             return { -1, "No outbound" };
         ProbeCore core;
@@ -231,6 +232,10 @@ namespace Qv2ray::core::probe
         // The first outbound is the candidate. No bypass rules can silently turn
         // this into a direct measurement. Keep its forward proxy if configured.
         QJsonObject config{ { "inbounds", QJsonArray{ inbound } }, { "outbounds", outbounds } };
+        // Preserve the effective resolver without importing user listeners or routing.
+        for (const auto key : { "dns", "fakedns", "fakeDns" })
+            if (profile.contains(key))
+                config.insert(key, profile.value(key));
         QUrl proxy(QString("http://127.0.0.1:%1").arg(core.port()));
         proxy.setUserName("probe");
         proxy.setPassword(password);

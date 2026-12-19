@@ -1371,12 +1371,19 @@ TEST_CASE("Isolated Xray probes respect rule order and test a local endpoint wit
             peer->disconnectFromHost();
         });
     });
-    const QUrl url(QString("http://127.0.0.1:%1/test").arg(server.serverPort()));
-    auto future = RunBackgroundTask([=] { return TestNode(paths, QJsonArray{ direct }, url, token); });
+    // Only the profile's DNS can resolve this name. Its normal routing would block the request.
+    auto profile = config;
+    auto outbound = direct;
+    outbound["streamSettings"] = QJsonObject{ { "sockopt", QJsonObject{ { "domainStrategy", "ForceIPv4" } } } };
+    profile["outbounds"] = QJsonArray{ outbound, deny };
+    profile["dns"] = QJsonObject{ { "hosts", QJsonObject{ { "probe.invalid", "127.0.0.1" } } } };
+    profile["routing"] = QJsonObject{ { "rules", QJsonArray{ GenerateSingleRouteRule(RULE_DOMAIN, "full:probe.invalid", "BLOCK") } } };
+    const QUrl url(QString("http://probe.invalid:%1/test").arg(server.serverPort()));
+    auto future = RunBackgroundTask([=] { return TestNode(paths, profile, url, token); });
     REQUIRE(QTest::qWaitFor([&] { return future.isFinished(); }, 12000));
     INFO(future.result().error.toStdString());
     CHECK(future.result().ms >= 0);
     token->store(true);
-    CHECK(TestNode(paths, QJsonArray{ direct }, url, token).ms < 0);
+    CHECK(TestNode(paths, profile, url, token).ms < 0);
     CHECK(ConnectionManager->CurrentConnection().isEmpty());
 }

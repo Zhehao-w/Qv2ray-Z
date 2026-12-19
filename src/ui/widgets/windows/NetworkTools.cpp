@@ -441,11 +441,10 @@ namespace Qv2ray::ui::tools
                         continue;
                     }
                     const auto config = RouteManager->GenerateFinalConfig(pair, false);
-                    const auto outbounds = config.value("outbounds").toArray();
                     entry.item->setResult("Testing…");
                     ++running;
-                    RunBackgroundTask([outbounds, core = paths, target = url, token = cancel] {
-                        return probe::TestNode(core, outbounds, target, token);
+                    RunBackgroundTask([config, core = paths, target = url, token = cancel] {
+                        return probe::TestNode(core, config, target, token);
                     }).then(this, [this, i, pair, root](probe::Result result) {
                         if (cancel->load())
                             return;

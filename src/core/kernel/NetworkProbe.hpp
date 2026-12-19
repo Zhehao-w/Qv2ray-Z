@@ -28,6 +28,6 @@ namespace Qv2ray::core::probe
 
     std::optional<Target> ParseTarget(QString text, bool udp);
     Route Inspect(const kernel::KernelPaths &paths, const QJsonObject &config, const Target &target, bool allowDNS, const Cancel &cancel);
-    Result TestNode(const kernel::KernelPaths &paths, const QJsonArray &outbounds, const QUrl &url, const Cancel &cancel);
+    Result TestNode(const kernel::KernelPaths &paths, const QJsonObject &profile, const QUrl &url, const Cancel &cancel);
     Result TestProxy(QUrl proxy, const QUrl &url, const Cancel &cancel);
 }
