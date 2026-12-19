@@ -134,6 +134,8 @@ namespace Qv2ray::core::handler
         const CONFIGROOT GetConnectionRoot(const ConnectionId &id) const;
         //
         // Misc Connection Operations
+        void RecordProbeResult(const ConnectionId &id, int ms, const QString &error);
+        QString SubscriptionError(const GroupId &id) const { return subscriptionErrors.value(id); }
         void StartLatencyTest();
         void StartLatencyTest(const GroupId &id);
         void StartLatencyTest(const ConnectionId &id, Qv2rayLatencyTestingMethod method = GlobalConfig.networkConfig.latencyTestingMethod);
@@ -182,10 +184,12 @@ namespace Qv2ray::core::handler
         void timerEvent(QTimerEvent *event) override;
 
       private:
+        QHash<GroupId, QString> subscriptionErrors;
         struct SubscriptionRequest
         {
             SubscriptionConfigObject options;
             quint64 generation;
+            QJsonObject usage;
         };
 
         std::optional<SubscriptionRequest> BeginSubscriptionUpdate(const GroupId &id);

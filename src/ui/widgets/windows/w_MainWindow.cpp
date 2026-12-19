@@ -1,3 +1,4 @@
+#include "NetworkTools.hpp"
 #include "base/QvBuildInfo.hpp"
 #include "w_MainWindow.hpp"
 
@@ -93,12 +94,25 @@ void MainWindow::OnRecentConnectionsMenuReadyToShow()
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setupUi(this);
+    auto tools = new QMenu(toolsButton);
+    toolsButton->setMenu(tools);
+    tools->addAction(tr("Route Inspector…"), this, [this] {
+        const auto item = connectionTreeView->currentIndex();
+        const auto widget = item.isValid() ? GetIndexWidget(item) : nullptr;
+        Qv2ray::ui::tools::InspectRoute(this, widget && widget->IsConnection() ? widget->Identifier() : ConnectionGroupPair{});
+    });
+    tools->addAction(tr("Network Diagnostics…"), this, [this] { Qv2ray::ui::tools::Diagnose(this); });
+    tools->addAction(tr("Test All Connections…"), this, [this] {
+        QList<ConnectionGroupPair> all;
+        for (const auto &group : ConnectionManager->AllGroups())
+            for (const auto &id : ConnectionManager->GetConnections(group))
+                all.append({ id, group });
+        Qv2ray::ui::tools::TestConnections(this, all);
+    });
 #ifdef Q_OS_WIN
-    connect(appContainerLoopbackBtn, &QPushButton::clicked, this, &MainWindow::OpenAppContainerLoopback);
-    connect(proxyAppsButton, &QPushButton::clicked, this, &MainWindow::OpenProxyApps);
-#else
-    appContainerLoopbackBtn->hide();
-    proxyAppsButton->hide();
+    tools->addSeparator();
+    tools->addAction(tr("Loopback Exemptions…"), this, &MainWindow::OpenAppContainerLoopback);
+    tools->addAction(tr("Launch Apps…"), this, &MainWindow::OpenProxyApps);
 #endif
     constexpr auto sizeRatioA = 0.31;
     constexpr auto sizeRatioB = 1 - sizeRatioA;
@@ -634,7 +648,9 @@ void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &
         action_RCM_DeleteConnection->setEnabled(isConnection || GetIndexWidget(item)->Identifier().groupId != DefaultGroupId);
         action_RCM_DeleteConnection->setText(isConnection ? tr("Remove connections…") : tr("Delete group…"));
         action_RCM_UpdateSubscription->setEnabled(!isConnection);
-        action_RCM_RealLatencyTest->setEnabled(isConnection && ConnectionManager->IsConnected(GetIndexWidget(item)->Identifier()));
+        const bool singleActive = isConnection && connectionTreeView->selectionModel()->selectedIndexes().size() == 1 &&
+                                  ConnectionManager->IsConnected(GetIndexWidget(item)->Identifier());
+        action_RCM_RealLatencyTest->setText(singleActive ? tr("Test Real Latency") : tr("Test Real Latency…"));
         connectionListRCM_Menu->popup(connectionTreeView->viewport()->mapToGlobal(pos));
     }
 }
@@ -1081,16 +1097,28 @@ void MainWindow::Action_TestLatency()
 
 void MainWindow::Action_TestRealLatency()
 {
-    for (const auto &current : connectionTreeView->selectionModel()->selectedIndexes())
+    QList<ConnectionGroupPair> items;
+    const auto selection = connectionTreeView->selectionModel()->selectedIndexes();
+    for (const auto &current : selection)
     {
-        if (!current.isValid())
-            continue;
         const auto widget = GetIndexWidget(current);
         if (!widget)
             continue;
-        if (widget->IsConnection() && ConnectionManager->IsConnected(widget->Identifier()))
-            ConnectionManager->StartLatencyTest(widget->Identifier().connectionId, REALPING);
+        const auto id = widget->Identifier();
+        if (widget->IsConnection())
+        {
+            if (selection.size() == 1 && ConnectionManager->IsConnected(id))
+            {
+                ConnectionManager->StartLatencyTest(id.connectionId, REALPING);
+                return;
+            }
+            items.append(id);
+        }
+        else
+            for (const auto &connection : ConnectionManager->GetConnections(id.groupId))
+                items.append({ connection, id.groupId });
     }
+    Qv2ray::ui::tools::TestConnections(this, items);
 }
 
 void MainWindow::Action_CopyGraphAsImage()

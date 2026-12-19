@@ -1,3 +1,6 @@
+#include "core/kernel/NetworkProbe.hpp"
+#include "utils/BackgroundTask.hpp"
+#include "ui/widgets/windows/NetworkTools.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "CatchRunner.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -1168,7 +1171,7 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
             if (!socket->peek(8192).contains("\r\n\r\n"))
                 return;
             socket->readAll();
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(response.size()) + "\r\nConnection: close\r\n\r\n" + response);
+            socket->write("HTTP/1.1 200 OK\r\nSubscription-Userinfo: upload=7; download=9; total=100; expire=1999999999; token=secret\r\nContent-Length: " + QByteArray::number(response.size()) + "\r\nConnection: close\r\n\r\n" + response);
             socket->disconnectFromHost();
         });
     });
@@ -1194,6 +1197,11 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
         ConnectionManager->UpdateSubscriptionAsync(group);
         loop.exec();
         REQUIRE(success);
+        const auto updated = ConnectionManager->GetGroupMetaObject(group);
+        CHECK(updated.lastSubscriptionSuccess > 0);
+        CHECK(updated.subscriptionUsage.size() == 4);
+        CHECK(updated.subscriptionUsage.value("download").toInteger() == 9);
+        CHECK_FALSE(updated.subscriptionUsage.contains("token"));
         const auto ids = ConnectionManager->GetConnections(group);
         REQUIRE(ids.size() == 2);
         for (const auto &id : ids)
@@ -1205,6 +1213,11 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
             REQUIRE(expected.value(id) == identity);
         }
     }
+    draft.subscriptionOption.address += "/other";
+    REQUIRE(ConnectionManager->SaveGroupDetails(group, draft));
+    const auto changed = ConnectionManager->GetGroupMetaObject(group);
+    CHECK(changed.subscriptionUsage.isEmpty());
+    CHECK(changed.lastSubscriptionSuccess == 0);
 }
 
 TEST_CASE("Linked connections update every indexed row and disconnect when the view closes")
@@ -1304,4 +1317,66 @@ TEST_CASE("Startup waits for the requested system proxy before checking due subs
         ConnectionManager->StopConnection();
     }
     qvAppTrayIcon = nullptr;
+}
+
+TEST_CASE("Route destinations accept URLs and IP literals without credentials")
+{
+    using namespace Qv2ray::core::probe;
+    const auto web = ParseTarget("http://example.com/page?private", false);
+    REQUIRE(web);
+    CHECK(web->host == "example.com");
+    CHECK(web->port == 80);
+    const auto ipv6 = ParseTarget("[::1]:53", true);
+    REQUIRE(ipv6);
+    CHECK(ipv6->port == 53);
+    CHECK(ipv6->udp);
+    CHECK_FALSE(ParseTarget("file:///local", false));
+    CHECK_FALSE(ParseTarget("https://user:pass@example.com", false));
+    CHECK_FALSE(ParseTarget("example.com:65536", false));
+}
+
+TEST_CASE("Isolated Xray probes respect rule order and test a local endpoint without switching profiles")
+{
+    using namespace Qv2ray::core::probe;
+    const auto binary = qEnvironmentVariable("XRAY_BIN");
+    if (binary.isEmpty())
+        SKIP("Requires the pinned Xray executable");
+    Fixture fixture;
+    const KernelPaths paths{ binary, QFileInfo(binary).absolutePath() };
+    const auto token = std::make_shared<std::atomic_bool>(false);
+    const QJsonObject direct{ { "protocol", "freedom" }, { "tag", "DIRECT" } };
+    const QJsonObject deny{ { "protocol", "blackhole" }, { "tag", "BLOCK" } };
+    const QJsonArray rules{ GenerateSingleRouteRule(RULE_DOMAIN, "full:example.com", "BLOCK"),
+                            GenerateSingleRouteRule(RULE_DOMAIN, "domain:example.com", "DIRECT"),
+                            GenerateSingleRouteRule(RULE_IP, "127.0.0.0/8", "BLOCK") };
+    const QJsonObject config{ { "outbounds", QJsonArray{ direct, deny } },
+                              { "routing", QJsonObject{ { "domainStrategy", "IPIfNonMatch" }, { "rules", rules } } } };
+    const auto result = Inspect(paths, config, { "example.com", 443, false }, false, token);
+    INFO(result.error.toStdString());
+    REQUIRE(result.action == "Block");
+    CHECK(result.rule.contains("full:example.com"));
+    CHECK(result.strategy.contains("Domain only"));
+    CHECK(Inspect(paths, config, { "127.0.0.1", 53, true }, false, token).action == "Block");
+    CHECK(Inspect(paths, config, { "other.example", 443, false }, false, token).action == "Direct");
+
+    QTcpServer server;
+    REQUIRE(server.listen(QHostAddress::LocalHost));
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *peer = server.nextPendingConnection();
+        QObject::connect(peer, &QTcpSocket::readyRead, peer, [peer] {
+            if (!peer->peek(8192).contains("\r\n\r\n"))
+                return;
+            peer->readAll();
+            peer->write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+            peer->disconnectFromHost();
+        });
+    });
+    const QUrl url(QString("http://127.0.0.1:%1/test").arg(server.serverPort()));
+    auto future = RunBackgroundTask([=] { return TestNode(paths, QJsonArray{ direct }, url, token); });
+    REQUIRE(QTest::qWaitFor([&] { return future.isFinished(); }, 12000));
+    INFO(future.result().error.toStdString());
+    CHECK(future.result().ms >= 0);
+    token->store(true);
+    CHECK(TestNode(paths, QJsonArray{ direct }, url, token).ms < 0);
+    CHECK(ConnectionManager->CurrentConnection().isEmpty());
 }

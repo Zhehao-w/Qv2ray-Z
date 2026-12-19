@@ -11,6 +11,9 @@ namespace uvw
 } // namespace uvw
 namespace Qv2ray::components::latency::realping
 {
+    void ConfigureRequest(CURL *handle, QUrl proxy, const QUrl &url);
+    QString ReadResponse(CURL *handle, CURLcode code, long &ms);
+
     class RealPing : public std::enable_shared_from_this<RealPing>
     {
       public:

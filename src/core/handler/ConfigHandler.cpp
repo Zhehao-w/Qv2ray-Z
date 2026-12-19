@@ -578,9 +578,15 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &result)
     {
-        CheckValidId(id, nothing);
-        connections[id].latency = result.avg;
-        emit OnLatencyTestFinished(id, result.avg, result.errorMessage);
+        RecordProbeResult(id, result.avg, result.errorMessage);
+    }
+
+    void QvConfigHandler::RecordProbeResult(const ConnectionId &id, int ms, const QString &error)
+    {
+        if (!connections.contains(id))
+            return;
+        connections[id].latency = ms;
+        emit OnLatencyTestFinished(id, ms, error);
     }
 
     bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
@@ -666,6 +672,11 @@ namespace Qv2ray::core::handler
             return true;
         group.displayName = draft.displayName;
         group.isSubscription = draft.isSubscription;
+        if (!group.isSubscription || group.subscriptionOption.address != draft.subscriptionOption.address)
+        {
+            group.subscriptionUsage = {};
+            group.lastSubscriptionSuccess = 0;
+        }
         group.subscriptionOption = draft.subscriptionOption;
         if (routeChanged && group.routeConfigId == NullRoutingId)
             group.routeConfigId = GroupRoutingId{ GenerateRandomString() };
@@ -678,7 +689,10 @@ namespace Qv2ray::core::handler
             return false;
         }
         if (old.isSubscription != group.isSubscription || !(old.subscriptionOption == group.subscriptionOption))
+        {
             subscriptionRequests.remove(id);
+            subscriptionErrors.remove(id);
+        }
         if (old.displayName != group.displayName)
             emit OnGroupRenamed(id, old.displayName, draft.displayName);
         return true;
@@ -697,7 +711,8 @@ namespace Qv2ray::core::handler
         }
         const auto generation = ++nextSubscriptionGeneration;
         subscriptionRequests.insert(id, generation);
-        return SubscriptionRequest{ group->subscriptionOption, generation };
+        subscriptionErrors.remove(id);
+        return SubscriptionRequest{ group->subscriptionOption, generation, {} };
     }
 
     bool QvConfigHandler::IsCurrentSubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request) const
@@ -730,11 +745,33 @@ namespace Qv2ray::core::handler
             return false;
         if (!result.ok())
         {
-            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
-                             tr("Failed to download the subscription: %1").arg(result.errorString));
+            const auto reason = result.httpStatus >= 400 ? tr("HTTP %1").arg(result.httpStatus) :
+                                result.status == NetworkRequestStatus::Timeout ? tr("Request timed out") :
+                                result.status == NetworkRequestStatus::ResponseTooLarge ? tr("Subscription too large") :
+                                result.status == NetworkRequestStatus::Cancelled ? tr("Request cancelled") :
+                                result.status == NetworkRequestStatus::SslError ? tr("TLS error") : tr("Download failed");
+            subscriptionErrors.insert(id, reason);
+            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"), reason);
             return false;
         }
-        return ApplySubscriptionUpdate(id, request, result.body);
+        auto update = request;
+        for (const auto &field : result.subscriptionUserInfo.split(';'))
+        {
+            const auto parts = field.split('=');
+            if (parts.size() != 2)
+                continue;
+            const auto key = parts.first().trimmed().toLower();
+            if (key != "upload" && key != "download" && key != "total" && key != "expire")
+                continue;
+            bool ok = false;
+            const auto number = parts.last().trimmed().toLongLong(&ok);
+            if (ok && number >= 0 && number <= (key == "expire" ? 253402300799LL : 9007199254740991LL))
+                update.usage.insert(QString::fromLatin1(key), number);
+        }
+        const bool applied = ApplySubscriptionUpdate(id, update, result.body);
+        if (!applied && IsCurrentSubscriptionUpdate(id, request))
+            subscriptionErrors.insert(id, tr("Update declined or invalid. Previous data retained."));
+        return applied;
     }
 
     bool QvConfigHandler::ApplySubscriptionUpdate(const GroupId &id, const SubscriptionRequest &request, const QByteArray &data)
@@ -978,6 +1015,8 @@ namespace Qv2ray::core::handler
 
         groups[id].connections = membership.finalConnections;
         groups[id].lastUpdatedDate = now;
+        groups[id].lastSubscriptionSuccess = now;
+        groups[id].subscriptionUsage = request.usage;
         for (const auto &connectionId : membership.added)
             connections[connectionId].__qvConnectionRefCount++;
         for (const auto &connectionId : membership.removed)

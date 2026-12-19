@@ -55,7 +55,10 @@ class GroupManager
     GroupId updatingGroup = NullGroupId;
     QLineEdit *groupSearch;
     QLineEdit *connectionSearch;
+    void showSubscriptionInfo();
     QLabel *updateStatus;
+    QLabel *usageDetails;
+    class QProgressBar *usageBar;
     void updateColorScheme();
     void reloadConnectionsList(const GroupId &group);
     void reloadGroupRCMActions();

@@ -99,6 +99,9 @@ namespace
 
         result.status = NetworkRequestStatus::Success;
         result.body = state->body;
+        const auto usage = reply->rawHeader("Subscription-Userinfo");
+        if (usage.size() <= 1024)
+            result.subscriptionUserInfo = usage;
         return result;
     }
 

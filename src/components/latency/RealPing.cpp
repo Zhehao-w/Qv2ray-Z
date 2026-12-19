@@ -33,13 +33,10 @@ static void process_socket(RealPingGlobalInfo *info, curl_socket_t socket, int f
         if (message->msg != CURLMSG_DONE)
             continue;
         const auto handle = message->easy_handle;
-        long status = 0;
-        curl_off_t elapsed = 0;
-        curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
-        if (message->data.result == CURLE_OK && status >= 200 && status < 400 &&
-            curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME_T, &elapsed) == CURLE_OK)
+        long ms = 0;
+        const auto error = Qv2ray::components::latency::realping::ReadResponse(handle, message->data.result, ms);
+        if (error.isEmpty())
         {
-            const auto ms = static_cast<long>(elapsed / 1000);
             ++*info->successCountPtr;
             result.avg += ms;
             result.best = std::min(result.best, ms);
@@ -48,8 +45,7 @@ static void process_socket(RealPingGlobalInfo *info, curl_socket_t socket, int f
         else
         {
             ++result.failedCount;
-            result.errorMessage = message->data.result == CURLE_OK ? QObject::tr("HTTP %1").arg(status)
-                                                                    : QString::fromUtf8(curl_easy_strerror(message->data.result));
+            result.errorMessage = error;
         }
         curl_multi_remove_handle(info->multiHandle, handle);
         curl_easy_cleanup(handle);
@@ -133,6 +129,39 @@ static size_t noop_cb(void *, size_t size, size_t nmemb, void *)
 }
 namespace Qv2ray::components::latency::realping
 {
+    QString ReadResponse(CURL *handle, CURLcode code, long &ms)
+    {
+        if (code != CURLE_OK)
+            return QString::fromUtf8(curl_easy_strerror(code));
+        long status = 0;
+        curl_off_t elapsed = 0;
+        curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
+        if (status < 200 || status >= 400)
+            return QObject::tr("HTTP %1").arg(status);
+        if (curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME_T, &elapsed) != CURLE_OK)
+            return QObject::tr("Timing unavailable");
+        ms = static_cast<long>(elapsed / 1000);
+        return {};
+    }
+
+    void ConfigureRequest(CURL *handle, QUrl proxy, const QUrl &url)
+    {
+        if (proxy.scheme() == "socks5")
+            proxy.setScheme("socks5h");
+        curl_easy_setopt(handle, CURLOPT_URL, url.toEncoded().constData());
+        curl_easy_setopt(handle, CURLOPT_PROXY, proxy.toEncoded(QUrl::RemoveUserInfo).constData());
+        curl_easy_setopt(handle, CURLOPT_NOPROXY, "");
+        if (!proxy.userInfo().isEmpty())
+        {
+            curl_easy_setopt(handle, CURLOPT_PROXYUSERNAME, proxy.userName().toUtf8().constData());
+            curl_easy_setopt(handle, CURLOPT_PROXYPASSWORD, proxy.password().toUtf8().constData());
+        }
+        curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, noop_cb);
+        /* complete within 5 seconds */
+        curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 5L);
+        curl_easy_setopt(handle, CURLOPT_TIMEOUT, 5L);
+    }
+
     RealPing::RealPing(std::shared_ptr<uvw::loop> loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
         : req(std::move(req)), testHost(testHost), loop(std::move(loopin))
     {
@@ -150,12 +179,8 @@ namespace Qv2ray::components::latency::realping
             return;
         }
         timeout = loop->resource<uvw::timer_handle>();
-        const auto request_name = url.toEncoded();
         data.worst = 0;
         data.avg = 0;
-        if (req.proxy.scheme() == "socks5")
-            req.proxy.setScheme("socks5h");
-        const auto local_proxy_address = req.proxy.toEncoded(QUrl::RemoveUserInfo);
         auto curlMultiHandle = curl_multi_init();
         auto globalInfo = std::make_shared<RealPingGlobalInfo>(
             RealPingGlobalInfo{ shared_from_this(), curlMultiHandle, timeout->shared_from_this(), &successCount, &data });
@@ -171,18 +196,7 @@ namespace Qv2ray::components::latency::realping
         for (int i = 0; i < req.totalCount; ++i)
         {
             auto handle = curl_easy_init();
-            curl_easy_setopt(handle, CURLOPT_URL, request_name.constData());
-            curl_easy_setopt(handle, CURLOPT_PROXY, local_proxy_address.constData());
-            curl_easy_setopt(handle, CURLOPT_NOPROXY, "");
-            if (!req.proxy.userInfo().isEmpty())
-            {
-                curl_easy_setopt(handle, CURLOPT_PROXYUSERNAME, req.proxy.userName().toUtf8().constData());
-                curl_easy_setopt(handle, CURLOPT_PROXYPASSWORD, req.proxy.password().toUtf8().constData());
-            }
-            curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, noop_cb);
-            /* complete within 5 seconds */
-            curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 5L);
-            curl_easy_setopt(handle, CURLOPT_TIMEOUT, 5L);
+            ConfigureRequest(handle, req.proxy, url);
             curl_multi_add_handle(curlMultiHandle, handle);
         }
     }
