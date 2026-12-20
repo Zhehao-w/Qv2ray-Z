@@ -335,6 +335,7 @@ namespace Qv2ray::core::handler
         if (deleteGroup != NullGroupId)
         {
             subscriptionRequests.remove(deleteGroup);
+            subscriptionErrors.remove(deleteGroup);
             emit OnGroupDeleted(deleteGroup, oldGroups.value(deleteGroup).connections);
         }
         emit MembershipChanged();
@@ -460,6 +461,7 @@ namespace Qv2ray::core::handler
                 emit OnConnectionLinkedWithGroup({ conn, DefaultGroupId });
         }
         subscriptionRequests.remove(id);
+        subscriptionErrors.remove(id);
         emit OnGroupDeleted(id, list);
         emit MembershipChanged();
         return {};

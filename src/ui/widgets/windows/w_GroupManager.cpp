@@ -1,4 +1,5 @@
 #include <QProgressBar>
+#include "ui/widgets/common/StatusColor.hpp"
 #include "w_GroupManager.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 
@@ -167,8 +168,6 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     usageBar = new QProgressBar(this);
     usageBar->setTextVisible(false);
     usageBar->setFixedHeight(6);
-    usageBar->setStyleSheet("QProgressBar { border: none; background: palette(midlight); border-radius: 3px; }"
-                            "QProgressBar::chunk { background: palette(highlight); border-radius: 3px; }");
     auto usage = new QVBoxLayout;
     usage->addWidget(usageDetails);
     usage->addWidget(usageBar);
@@ -502,6 +501,7 @@ void GroupManager::showSubscriptionInfo()
         stamp += due <= QDateTime::currentSecsSinceEpoch() ? tr(" · Due at next launch") : tr(" · Due %1").arg(date(due));
     }
     lastUpdatedLabel->setText(stamp);
+    using namespace Qv2ray::ui;
     const auto total = usage.value("total").toInteger();
     const auto expires = usage.value("expire").toInteger();
     const bool known = usage.contains("upload") && usage.contains("download");
@@ -512,6 +512,11 @@ void GroupManager::showSubscriptionInfo()
         details << tr("%1 of %2 used · %3 left").arg(bytes(used), bytes(total), bytes(qMax<qint64>(0, total - used)));
     else if (known)
         details << tr("%1 used").arg(bytes(used));
+    else if (updated)
+        details << tr("Usage unavailable from provider");
+    const bool low = known && total > 0 && used >= total * 0.9;
+    const bool expired = expires > 0 && expires <= QDateTime::currentSecsSinceEpoch();
+    const bool soon = expires > 0 && expires <= QDateTime::currentSecsSinceEpoch() + 7 * 86400;
     if (expires > 0)
     {
         const auto end = QDateTime::fromSecsSinceEpoch(expires);
@@ -520,6 +525,12 @@ void GroupManager::showSubscriptionInfo()
                     days == 0 ? tr("Expires today") : days == 1 ? tr("Expires tomorrow") :
                     tr("Expires %1 · %2 days left").arg(QLocale().toString(end.date(), QLocale::ShortFormat)).arg(days));
     }
+    const bool exhausted = known && total > 0 && used >= total;
+    const auto tone = expired || exhausted ? Tone::Error : Tone::Warning;
+    usageDetails->setStyleSheet(low || soon ? "color: " + StatusColor(tone, palette()).name() : QString());
+    usageBar->setStyleSheet(QString("QProgressBar { border: none; background: palette(midlight); border-radius: 3px; }"
+                                    "QProgressBar::chunk { background: %1; border-radius: 3px; }")
+                                .arg(low ? StatusColor(tone, palette()).name() : QString("palette(highlight)")));
     usageDetails->setText(details.join("\n"));
     formLayout_3->setRowVisible(4, !details.isEmpty());
     usageBar->setVisible(known && total > 0);

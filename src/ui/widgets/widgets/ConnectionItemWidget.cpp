@@ -1,4 +1,5 @@
 #include "ConnectionItemWidget.hpp"
+#include "ui/widgets/common/StatusColor.hpp"
 
 #include "core/handler/ConfigHandler.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
@@ -26,13 +27,11 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     //
     indentSpacer->changeSize(0, indentSpacer->sizeHint().height());
     //
-    auto latency = GetConnectionLatency(id.connectionId);
-    latencyLabel->setText(latency == LATENCY_TEST_VALUE_NODATA ?     //
-                              tr("Not Tested") :                     //
-                              (latency == LATENCY_TEST_VALUE_ERROR ? //
-                                   tr("Error") :                     //
-                                   (QSTRN(latency) + " ms")));       //
-    //
+    const auto latency = GetConnectionLatency(id.connectionId);
+    if (latency == LATENCY_TEST_VALUE_NODATA)
+        latencyLabel->setText(tr("Not Tested"));
+    else
+        OnLatencyTestFinished(id.connectionId, latency, {});
     connTypeLabel->setText(GetConnectionProtocolString(id.connectionId).toUpper());
     auto [uplink, downlink] = GetConnectionUsageAmount(connectionId);
     dataLabel->setText(FormatBytes(uplink) + " / " + FormatBytes(downlink));
@@ -162,6 +161,7 @@ void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
     if (id == connectionId)
     {
         latencyLabel->setToolTip({});
+        latencyLabel->setStyleSheet({});
         latencyLabel->setText(tr("Testing..."));
     }
 }
@@ -170,7 +170,9 @@ void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, int ave
     if (id == connectionId)
     {
         latencyLabel->setToolTip(average == LATENCY_TEST_VALUE_ERROR ? error : QString{});
-        latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
+        const bool failed = average == LATENCY_TEST_VALUE_ERROR;
+        latencyLabel->setStyleSheet("color: " + Qv2ray::ui::LatencyColor(failed ? -1 : average, palette()).name());
+        latencyLabel->setText(failed ? tr("Error") : QSTRN(average) + tr(" ms"));
     }
 }
 

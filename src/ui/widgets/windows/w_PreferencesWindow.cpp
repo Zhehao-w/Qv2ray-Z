@@ -1,4 +1,5 @@
 #include "NetworkTools.hpp"
+#include "components/latency/RealPing.hpp"
 #include "base/QvBuildInfo.hpp"
 #include "w_PreferencesWindow.hpp"
 
@@ -507,7 +508,7 @@ void PreferencesWindow::on_buttonBox_accepted()
     // A signal-slot connection from buttonbox_accpted to QDialog::accepted()
     // has been removed. To prevent closing this Dialog.
     const QUrl probe(CurrentConfig.networkConfig.latencyRealPingTestURL);
-    if (latencyRealPingTestURLTxt->isModified() && (probe.host().isEmpty() || (probe.scheme() != "http" && probe.scheme() != "https")))
+    if (latencyRealPingTestURLTxt->isModified() && !Qv2ray::components::latency::realping::ValidURL(probe))
     {
         tabWidget->setCurrentIndex(0);
         latencyRealPingTestURLTxt->setFocus();
