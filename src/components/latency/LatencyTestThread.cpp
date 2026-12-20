@@ -19,11 +19,6 @@ namespace Qv2ray::components::latency
     {
     }
 
-    void LatencyTestThread::pushRequest(const ConnectionId &id, int totalTestCount, Qv2rayLatencyTestingMethod method)
-    {
-        pushRequest(QList<ConnectionId>{ id }, totalTestCount, method);
-    }
-
     void LatencyTestThread::run()
     {
         loop = uvw::loop::create();

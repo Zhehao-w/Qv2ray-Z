@@ -42,6 +42,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -1239,7 +1240,12 @@ TEST_CASE("Linked connections update every indexed row and disconnect when the v
         for (const auto &id : { DefaultGroupId, group })
             REQUIRE(helper.GetConnectionPairIndex({ pair.connectionId, id }).data(ROLE_DISPLAYNAME) == "next");
     }
-    ConnectionManager->OnLatencyTestFinished(pair.connectionId, 42);
+    // Exercise the first request after the view closes. With no active inbound
+    // RealPing reports an error locally without contacting a remote endpoint.
+    QSignalSpy finished(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished);
+    ConnectionManager->StartLatencyTest(pair.connectionId, REALPING);
+    REQUIRE(QTest::qWaitFor([&] { return !finished.isEmpty(); }, 3000));
+    CHECK_FALSE(finished.first().at(2).toString().isEmpty());
     const ConnectionGroupPair linked{ pair.connectionId, group };
     REQUIRE(ConnectionManager->RemoveMemberships({ linked, linked }));
     REQUIRE(ConnectionManager->IsValidId(pair));
