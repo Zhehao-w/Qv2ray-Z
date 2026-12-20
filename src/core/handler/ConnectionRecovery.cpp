@@ -201,6 +201,7 @@ namespace Qv2ray::core::handler
             .then(this, [this, token = request](const probe::Result &result) {
                 if (token->load())
                     return;
+                request.reset();
                 if (!eligible() || !ConnectionManager->IsConnected(target) || result.ms >= 0)
                     cancel();
                 else if (offline() || activeAddresses().isEmpty())
