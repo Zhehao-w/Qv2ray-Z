@@ -1,4 +1,5 @@
-#include "core/kernel/NetworkProbe.hpp"
+#include "core/kernel/NetworkDiagnostics.hpp"
+#include "components/latency/RealPing.hpp"
 #include "utils/BackgroundTask.hpp"
 #include "ui/widgets/windows/NetworkTools.hpp"
 #include "components/plugins/QvPluginHost.hpp"
@@ -49,6 +50,7 @@
 #include <QTcpSocket>
 #include "ui/widgets/models/ConnectionModelHelper.hpp"
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QtTest/QTest>
 
 namespace
@@ -1323,6 +1325,10 @@ TEST_CASE("Route destinations accept URLs and IP literals without credentials")
 {
     using namespace Qv2ray::core::probe;
     const auto web = ParseTarget("http://example.com/page?private", false);
+    using Qv2ray::components::latency::realping::ValidURL;
+    CHECK(ValidURL(QUrl("https://example.com/test")));
+    CHECK_FALSE(ValidURL(QUrl("http://localhost:0")));
+    CHECK_FALSE(ValidURL(QUrl("file:///etc/hosts")));
     REQUIRE(web);
     CHECK(web->host == "example.com");
     CHECK(web->port == 80);
@@ -1351,7 +1357,13 @@ TEST_CASE("Isolated Xray probes respect rule order and test a local endpoint wit
                             GenerateSingleRouteRule(RULE_IP, "127.0.0.0/8", "BLOCK") };
     const QJsonObject config{ { "outbounds", QJsonArray{ direct, deny } },
                               { "routing", QJsonObject{ { "domainStrategy", "IPIfNonMatch" }, { "rules", rules } } } };
+    const auto previousProxy = qgetenv("grpc_proxy");
+    qputenv("grpc_proxy", "http://127.0.0.1:1");
     const auto result = Inspect(paths, config, { "example.com", 443, false }, false, token);
+    if (previousProxy.isNull())
+        qunsetenv("grpc_proxy");
+    else
+        qputenv("grpc_proxy", previousProxy);
     INFO(result.error.toStdString());
     REQUIRE(result.action == "Block");
     CHECK(result.rule.contains("full:example.com"));
@@ -1383,7 +1395,100 @@ TEST_CASE("Isolated Xray probes respect rule order and test a local endpoint wit
     REQUIRE(QTest::qWaitFor([&] { return future.isFinished(); }, 12000));
     INFO(future.result().error.toStdString());
     CHECK(future.result().ms >= 0);
-    token->store(true);
-    CHECK(TestNode(paths, profile, url, token).ms < 0);
+    // Simulate a successful routed request via a local HTTP proxy while the
+    // isolated outbound rejects the same target. Never contact a public service.
+    const QUrl http(QString("http://127.0.0.1:%1").arg(server.serverPort()));
+    const QJsonObject blocked{ { "outbounds", QJsonArray{ deny } } };
+    const Snapshot snapshot{ paths, http, {}, url, blocked, true, false };
+    auto checks = RunBackgroundTask([=] { return Diagnose(snapshot, token); }, Pool());
+    REQUIRE(QTest::qWaitFor([&] { return checks.isFinished(); }, 15000));
+    CHECK(checks.result().value(Check::Routed).state == State::Passed);
+    CHECK(checks.result().value(Check::Node).state == State::Failed);
+    CHECK(checks.result().value(Check::DNS).state == State::Skipped);
+
+    auto cancel = NewCancel();
+    auto pending = RunBackgroundTask([=] { return TestNode(paths, profile, url, cancel); }, Pool());
+    Shutdown();
+    CHECK(cancel->load());
+    REQUIRE(pending.isFinished());
+    CHECK(pending.result().ms < 0);
     CHECK(ConnectionManager->CurrentConnection().isEmpty());
+}
+
+TEST_CASE("Batch latency distinguishes linked DNS overrides and keeps the dialog open on cancellation")
+{
+    Fixture fixture;
+    const auto group = ConnectionManager->CreateGroup("linked", false);
+    const CONFIGROOT root(QJsonObject{ { "outbounds", QJsonArray{ QJsonObject{ { "protocol", "freedom" } } } } });
+    const auto pair = ConnectionManager->CreateConnection(root, "node", DefaultGroupId);
+    REQUIRE(ConnectionManager->TransferConnections({ pair.connectionId }, DefaultGroupId, group, false));
+    const ConnectionGroupPair linked{ pair.connectionId, group };
+    const auto rows = [&](bool cancel) {
+        int count = -1;
+        QTimer::singleShot(0, [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto list = dialog->findChild<QTreeWidget *>();
+            if (list)
+                count = list->topLevelItemCount();
+            if (cancel)
+            {
+                for (auto button : dialog->findChildren<QPushButton *>())
+                    if (button->text().startsWith("Test All"))
+                        button->click();
+                for (auto button : dialog->findChildren<QPushButton *>())
+                    if (button->text() == "Cancel")
+                        button->click();
+                if (!QTest::qWaitFor([&] { return list && list->isSortingEnabled(); }, 5000) || !dialog->isVisible())
+                    count = -1;
+            }
+            dialog->reject();
+        });
+        Qv2ray::ui::tools::TestConnections(nullptr, { pair, linked });
+        return count;
+    };
+    REQUIRE(rows(false) == 1);
+    GroupRoutingConfig settings;
+    settings.overrideDNS = true;
+    settings.dnsConfig.tag = "other-resolver";
+    REQUIRE(ConnectionManager->SaveGroupDetails(group, ConnectionManager->GetGroupMetaObject(group), &settings));
+    CHECK(rows(true) == 2);
+    CHECK(ConnectionManager->GetConnectionMetaObject(pair.connectionId).latency == LATENCY_TEST_VALUE_NODATA);
+}
+
+TEST_CASE("Global route preview applies SOCKS DNS interception")
+{
+    const auto binary = qEnvironmentVariable("XRAY_BIN");
+    if (binary.isEmpty())
+        SKIP("Requires the pinned Xray executable");
+    Fixture fixture;
+    GlobalConfig.kernelConfig.KernelPath(binary);
+    GlobalConfig.kernelConfig.AssetsPath(QFileInfo(binary).absolutePath());
+    auto &mode = GlobalConfig.defaultRouteConfig.connectionConfig;
+    mode.bypassCN = mode.bypassLAN = false;
+    mode.dnsIntercept = true;
+    GlobalConfig.inboundConfig.useSocks = GlobalConfig.inboundConfig.socksSettings.enableUDP = true;
+    bool intercepted = false;
+    QTimer::singleShot(0, [&] {
+        auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        dialog->findChild<QLineEdit *>("routeTarget")->setText("192.0.2.1:53");
+        for (auto combo : dialog->findChildren<QComboBox *>())
+            if (combo->findText("UDP") >= 0)
+                combo->setCurrentText("UDP");
+        for (auto button : dialog->findChildren<QPushButton *>())
+            if (button->text() == "Test")
+                button->click();
+        intercepted = QTest::qWaitFor([&] {
+            for (auto label : dialog->findChildren<QLabel *>())
+                if (label->text() == "dns-out")
+                    return true;
+            return false;
+        }, 10000);
+        dialog->reject();
+    });
+    Qv2ray::ui::tools::InspectRoute(nullptr);
+    CHECK(intercepted);
 }

@@ -1,10 +1,11 @@
 #include "NetworkTools.hpp"
 #include "base/QvBuildInfo.hpp"
 #include "components/plugins/QvPluginHost.hpp"
-#include "core/connection/Generation.hpp"
+#include "components/latency/RealPing.hpp"
+#include "ui/widgets/common/StatusColor.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "core/handler/RouteHandler.hpp"
-#include "core/kernel/NetworkProbe.hpp"
+#include "core/kernel/NetworkDiagnostics.hpp"
 #include "utils/BackgroundTask.hpp"
 #include "utils/DiagnosticSafety.hpp"
 #ifdef Q_OS_WIN
@@ -12,6 +13,7 @@
 #include "w_AppContainerLoopback.hpp"
 #endif
 
+#include <algorithm>
 #include <climits>
 #include <QApplication>
 #include <QCheckBox>
@@ -21,14 +23,11 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHeaderView>
-#include <QHostInfo>
 #include <QLabel>
 #include <QLineEdit>
-#include <QNetworkProxyFactory>
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QPushButton>
-#include <QTcpSocket>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -58,7 +57,7 @@ namespace Qv2ray::ui::tools
             QHBoxLayout *footer = new QHBoxLayout;
             QLabel *status = textLabel();
             QPushButton *close = new QPushButton(tr("Close"));
-            probe::Cancel cancel = std::make_shared<std::atomic_bool>(false);
+            probe::Cancel cancel = probe::NewCancel();
 
             ToolDialog(QWidget *parent, const QString &title, const QString &hint) : QDialog(parent)
             {
@@ -95,7 +94,7 @@ namespace Qv2ray::ui::tools
     {
         ToolDialog dialog(parent, QObject::tr("Route Inspector"),
                           QObject::tr("Preview a destination without visiting it. Excludes unsaved edits and application sniffing."));
-        dialog.resize(590, 416);
+        dialog.resize(600, 456);
         auto source = new QComboBox;
         source->setObjectName("routeSource");
         source->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -138,18 +137,22 @@ namespace Qv2ray::ui::tools
         dialog.content->addWidget(dns);
         auto form = dialog.card("Routing preview");
         auto action = textLabel(), outbound = textLabel(), rule = textLabel(), strategy = textLabel(), origin = textLabel();
+        auto destination = textLabel();
         auto font = action->font();
         font.setBold(true);
+        font.setPointSizeF(font.pointSizeF() + 3);
         action->setFont(font);
         form->addRow("Decision", action);
+        form->addRow("Destination", destination);
         form->addRow("Outbound", outbound);
         form->addRow("Matched rule", rule);
         form->addRow("Rule source", origin);
         form->addRow("DNS strategy", strategy);
         dialog.content->addStretch();
         const auto clear = [=, &dialog] {
-            for (auto label : { action, outbound, rule, origin, strategy })
+            for (auto label : { action, destination, outbound, rule, origin, strategy })
                 label->setText("—");
+            action->setStyleSheet({});
             dialog.status->clear();
         };
         clear();
@@ -182,12 +185,10 @@ namespace Qv2ray::ui::tools
             }
             else if (pair.isEmpty())
             {
-                const auto &global = GlobalConfig.defaultRouteConfig;
-                const auto &mode = global.connectionConfig;
-                config["routing"] = GenerateRoutes(mode.enableProxy, mode.bypassCN, mode.bypassLAN, OUTBOUND_TAG_PROXY, global.routeConfig);
-                config["outbounds"] = QJsonArray{ QJsonObject{ { "tag", OUTBOUND_TAG_PROXY }, { "protocol", "proxy" } },
-                                                   QJsonObject{ { "tag", OUTBOUND_TAG_DIRECT }, { "protocol", "freedom" } },
-                                                   QJsonObject{ { "tag", OUTBOUND_TAG_BLACKHOLE }, { "protocol", "blackhole" } } };
+                // A single placeholder outbound follows the same DNS interception,
+                // inbound and routing filters as a saved simple connection.
+                const QJsonObject proxy{ { "tag", OUTBOUND_TAG_PROXY }, { "protocol", "proxy" } };
+                config = RouteManager->GenerateFinalConfig(CONFIGROOT(QJsonObject{ { "outbounds", QJsonArray{ proxy } } }), NullRoutingId, false);
                 scope = "Global routing rules";
             }
             else
@@ -202,6 +203,11 @@ namespace Qv2ray::ui::tools
                         group.overrideConnectionConfig || group.overrideRoute ? "Group / inherited settings" : "Global settings";
                 config = RouteManager->GenerateFinalConfig(pair, false);
             }
+            if (config.isEmpty())
+            {
+                dialog.status->setText("Cannot load routing settings. Check routes.json.");
+                return;
+            }
             const auto busy = [=](bool value) {
                 for (auto widget : QList<QWidget *>{ source, input, network, dns, test })
                     widget->setEnabled(!value);
@@ -210,12 +216,16 @@ namespace Qv2ray::ui::tools
             dialog.status->setText("Checking with Xray…");
             RunBackgroundTask([paths, config, target, allow = dns->isChecked(), token = dialog.cancel] {
                 return probe::Inspect(paths, config, *target, allow, token);
-            }).then(&dialog, [=, &dialog](const probe::Route &result) {
+            }, probe::Pool()).then(&dialog, [=, &dialog](const probe::Route &result) {
                 busy(false);
                 dialog.status->setText(result.error.isEmpty() ? "Preview only · Uses Geo files currently on disk" : result.error);
                 if (!result.error.isEmpty())
                     return;
-                action->setText(result.action);
+                const auto tone = result.action == "Block" ? Tone::Error : result.action == "Direct" ? Tone::Good : Tone::Accent;
+                action->setStyleSheet("color: " + StatusColor(tone, dialog.palette()).name());
+                action->setText("●  " + result.action);
+                const auto host = target->host.contains(':') ? "[" + target->host + "]" : target->host;
+                destination->setText(QString("%1:%2 · %3").arg(host).arg(target->port).arg(network->currentText()));
                 outbound->setText(result.outbound);
                 rule->setText(result.rule);
                 origin->setText(scope);
@@ -226,54 +236,36 @@ namespace Qv2ray::ui::tools
         dialog.exec();
     }
 
-    namespace
-    {
-        QString listener(const QUrl &endpoint)
-        {
-            if (endpoint.isEmpty())
-                return "Not configured";
-            QTcpSocket socket;
-            socket.setProxy(QNetworkProxy::NoProxy);
-            socket.connectToHost(endpoint.host(), endpoint.port());
-            return socket.waitForConnected(800) ? QString("Listening · Port %1").arg(endpoint.port()) : QString("Not reachable");
-        }
-
-        QString systemProxy(const QUrl &http)
-        {
-            const auto proxies = QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(QUrl("https://example.com")));
-            for (const auto &proxy : proxies)
-            {
-                if (proxy.type() == QNetworkProxy::NoProxy || proxy.type() == QNetworkProxy::DefaultProxy)
-                    continue;
-                return proxy.hostName() == http.host() && proxy.port() == http.port() ? "Matches HTTP inbound" : "Other proxy";
-            }
-            return "Direct for example.com";
-        }
-    }
-
     void Diagnose(QWidget *parent)
     {
-        ToolDialog dialog(parent, "Network Diagnostics", "Check local settings and send a request through the active proxy to your RealPing URL.");
-        dialog.resize(590, 470);
+        using probe::Check;
+        using probe::State;
+        ToolDialog dialog(parent, "Network Diagnostics",
+                          "Run checks against your RealPing URL using current routing and, for simple profiles, the node without bypass rules.");
+        dialog.resize(620, 540);
         auto environment = dialog.card("Local environment");
         auto connection = dialog.card("Active connection");
-        QList<QPair<QString, QLabel *>> checks;
-        auto add = [&](QFormLayout *form, const QString &name) {
+        QMap<Check, QPair<QString, QLabel *>> checks;
+        auto add = [&](QFormLayout *form, Check key, const QString &name) {
             auto value = textLabel("—");
             form->addRow(name, value);
-            checks.append({ name, value });
+            checks.insert(key, { name, value });
         };
-        add(environment, "Xray executable");
-        add(environment, "Geo data files");
-        add(environment, "System proxy");
+        add(environment, Check::Core, "Xray executable");
+        add(environment, Check::Geo, "Geo data files");
+        add(environment, Check::SystemProxy, "System proxy");
 #ifdef Q_OS_WIN
-        add(environment, "Loopback exemptions");
+        add(environment, Check::Loopback, "Loopback exemptions");
         auto loopback = new QPushButton("Manage Loopback…");
         dialog.footer->insertWidget(0, loopback);
         QObject::connect(loopback, &QPushButton::clicked, &dialog, [&] { AppContainerLoopbackDialog(&dialog).exec(); });
 #endif
-        for (const auto name : { "Xray process", "HTTP inbound", "SOCKS inbound", "Proxy request", "System DNS" })
-            add(connection, name);
+        add(connection, Check::Process, "Xray process");
+        add(connection, Check::Http, "HTTP inbound");
+        add(connection, Check::Socks, "SOCKS inbound");
+        add(connection, Check::Routed, "Routed request");
+        add(connection, Check::Node, "Node connectivity");
+        add(connection, Check::DNS, "System DNS");
         auto resolve = new QCheckBox("Also resolve the test hostname with system DNS");
         dialog.content->addWidget(resolve);
         auto run = new QPushButton("Run checks");
@@ -297,54 +289,43 @@ namespace Qv2ray::ui::tools
             resolve->setEnabled(false);
             dialog.status->setText("Checking…");
             for (const auto &entry : checks)
+            {
+                entry.second->setStyleSheet({});
                 entry.second->setText("…");
+            }
             const auto info = common::diagnostics::BuildSafeDiagnosticInfo(&GlobalConfig, running ? 1 : 0, PluginHost->UsablePlugins().size());
             report = QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact));
-            RunBackgroundTask([paths, http, socks, url, running, dns = resolve->isChecked(), token = dialog.cancel] {
-                QStringList results;
-                QProcess version;
-                version.setProgram(paths.executable);
-                version.setArguments({ "version" });
-                version.start();
-                QString core = "Unavailable · Check Kernel Settings";
-                if (version.waitForFinished(2500) && version.exitCode() == 0)
-                {
-                    const auto match = QRegularExpression("^Xray ([0-9]+[.][0-9]+[.][0-9]+)").match(QString::fromUtf8(version.readLine()));
-                    if (match.hasMatch())
-                        core = match.captured(1);
-                }
-                else
-                    version.kill();
-                QStringList missing;
-                for (auto file : { "geoip.dat", "geosite.dat", "geoip-only-cn-private.dat" })
-                {
-                    const QFileInfo asset(QDir(paths.assets).filePath(file));
-                    if (!asset.isFile() || !asset.isReadable() || !asset.size())
-                        missing << file;
-                }
-                results << core << (missing.isEmpty() ? QString("All three available") : "Missing · " + missing.join(", ")) << systemProxy(http);
+            QJsonObject node;
+            if (running && !IsComplexConfig(KernelInstance->CurrentConnection().connectionId))
+            {
+                const auto &config = KernelInstance->ActiveConfig();
+                const auto protocol = QJsonIO::GetValue(config, "outbounds", 0, "protocol").toString();
+                if (!protocol.isEmpty() && protocol != "freedom" && protocol != "blackhole" && protocol != "dns")
+                    node = probe::NodeConfig(config);
+            }
+            probe::Snapshot snapshot{ paths, http, socks, url, node, running, resolve->isChecked() };
+            RunBackgroundTask([snapshot, token = dialog.cancel] {
+                auto results = probe::Diagnose(snapshot, token);
 #ifdef Q_OS_WIN
-                const auto exemptions = platform::windows::loopback::ReadExemptions();
-                results << (exemptions.error ? QString("Unable to read") : QString("%1 enabled").arg(exemptions.sids.size()));
-#endif
-                results << (running ? "Running" : "Disconnected") << listener(http) << listener(socks);
-                if (running && !token->load())
+                if (!token->load())
                 {
-                    const auto result = probe::TestProxy(http.isEmpty() ? socks : http, url, token);
-                    results << (result.error.isEmpty() ? QString("Passed · %1 ms").arg(result.ms) : result.error);
+                    const auto exemptions = platform::windows::loopback::ReadExemptions();
+                    results[Check::Loopback] = exemptions.error ? probe::Finding{ State::Failed, "Unable to read · Check Windows Firewall" }
+                                                               : probe::Finding{ State::Passed, QString("%1 enabled").arg(exemptions.sids.size()) };
                 }
-                else
-                    results << "Skipped · Connect first";
-                if (dns && !url.host().isEmpty() && !token->load())
-                    results << (QHostInfo::fromName(url.host()).addresses().isEmpty() ? "Lookup failed" : "Resolved");
-                else
-                    results << "Skipped";
+#endif
                 return results;
-            }).then(&dialog, [&](const QStringList &values) {
-                for (int i = 0; i < checks.size(); ++i)
+            }, probe::Pool()).then(&dialog, [&](const probe::Findings &values) {
+                for (auto it = checks.cbegin(); it != checks.cend(); ++it)
                 {
-                    checks[i].second->setText(values.value(i));
-                    report += "\n" + checks[i].first + ": " + values.value(i);
+                    const auto result = values.value(it.key());
+                    const bool failed = result.state == State::Failed;
+                    const bool skipped = result.state == State::Skipped;
+                    const QString icon = skipped ? "—  " : failed ? "✗  " : "✓  ";
+                    auto label = it.value().second;
+                    label->setStyleSheet(skipped ? QString() : "color: " + StatusColor(failed ? Tone::Error : Tone::Good, dialog.palette()).name());
+                    label->setText(icon + result.message);
+                    report += "\n" + it.value().first + ": " + result.message;
                 }
                 dialog.status->setText("Checks complete");
                 run->setEnabled(true);
@@ -357,6 +338,29 @@ namespace Qv2ray::ui::tools
 
     namespace
     {
+        QJsonObject latencyConfig(const ConnectionGroupPair &pair)
+        {
+            auto root = ConnectionManager->GetConnectionRoot(pair.connectionId);
+            if (root.value("outbounds").toArray().isEmpty() || IsComplexConfig(root) || RouteManager->GetRuntimeConfigError(root))
+                return {};
+            // GenerateFinalConfig assigns a random tag to untagged profiles.
+            // Use a stable tag so equal linked profiles compare equal.
+            if (QJsonIO::GetValue(root, "outbounds", 0, "tag").toString().isEmpty())
+                QJsonIO::SetValue(root, "probe-node", "outbounds", 0, "tag");
+            const auto group = ConnectionManager->GetGroupRoutingId(pair.groupId);
+            return probe::NodeConfig(RouteManager->GenerateFinalConfig(root, group, false));
+        }
+
+        bool sharedResult(const ConnectionGroupPair &pair, const QJsonObject &config)
+        {
+            if (ConnectionManager->GetConnectionMetaObject(pair.connectionId).__qvConnectionRefCount <= 1)
+                return true;
+            for (const auto &group : ConnectionManager->GetConnectionContainedIn(pair.connectionId))
+                if (group != pair.groupId && latencyConfig({ pair.connectionId, group }) != config)
+                    return false;
+            return true;
+        }
+
         class LatencyRow final : public QTreeWidgetItem
         {
           public:
@@ -364,16 +368,17 @@ namespace Qv2ray::ui::tools
 
             bool operator<(const QTreeWidgetItem &other) const override
             {
-                if (treeWidget()->sortColumn() == 2)
-                    return data(2, Qt::UserRole).toInt() < other.data(2, Qt::UserRole).toInt();
+                if (treeWidget()->sortColumn() == 3)
+                    return data(3, Qt::UserRole).toInt() < other.data(3, Qt::UserRole).toInt();
                 return QTreeWidgetItem::operator<(other);
             }
 
-            void setResult(const QString &text, int ms = -1)
+            void setResult(const QString &text, std::optional<int> ms = {})
             {
-                setData(2, Qt::UserRole, ms < 0 ? INT_MAX : ms);
-                setText(2, text);
-                setToolTip(2, text);
+                setData(3, Qt::UserRole, ms && *ms >= 0 ? *ms : INT_MAX);
+                setText(3, text);
+                setToolTip(3, text);
+                setForeground(3, ms ? QBrush(LatencyColor(*ms, treeWidget()->palette())) : QBrush());
             }
         };
 
@@ -391,6 +396,7 @@ namespace Qv2ray::ui::tools
             QTreeWidget *list = new QTreeWidget;
             QProgressBar *progress = new QProgressBar;
             QPushButton *run = new QPushButton("Test all");
+            QPushButton *stop = new QPushButton("Cancel");
             QPushButton *retry = new QPushButton("Retest failed");
             QSpinBox *limit = new QSpinBox;
             QUrl url;
@@ -398,10 +404,10 @@ namespace Qv2ray::ui::tools
 
             void begin(bool onlyFailed)
             {
-                cancel = std::make_shared<std::atomic_bool>(false);
+                cancel = probe::NewCancel();
                 paths = savedPaths();
                 url = QUrl(GlobalConfig.networkConfig.latencyRealPingTestURL);
-                if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "https" && url.scheme() != "http"))
+                if (!components::latency::realping::ValidURL(url))
                 {
                     status->setText("Set a valid RealPing URL in Preferences.");
                     return;
@@ -417,22 +423,30 @@ namespace Qv2ray::ui::tools
                 total = pending.size();
                 progress->setRange(0, total);
                 progress->show();
-                run->setEnabled(false);
+                run->hide();
+                stop->setEnabled(true);
+                stop->show();
                 retry->setEnabled(false);
                 limit->setEnabled(false);
-                close->setText("Cancel");
                 advance();
             }
 
             void advance()
             {
+                if (cancel->load())
+                {
+                    for (int index : pending)
+                        entries[index].item->setResult("Cancelled");
+                    pending.clear();
+                }
                 while (!pending.isEmpty() && running < limit->value())
                 {
                     const auto i = pending.takeFirst();
                     auto &entry = entries[i];
                     const auto pair = entry.pair;
                     const auto root = ConnectionManager->IsValidId(pair) ? ConnectionManager->GetConnectionRoot(pair.connectionId) : CONFIGROOT{};
-                    if (root.isEmpty() || IsComplexConfig(root) || RouteManager->GetRuntimeConfigError(root))
+                    const auto config = root.isEmpty() ? QJsonObject{} : latencyConfig(pair);
+                    if (config.isEmpty())
                     {
                         entry.item->setResult(root.isEmpty() ? "Unavailable" : "Requires manual check");
                         entry.failed = false;
@@ -440,21 +454,25 @@ namespace Qv2ray::ui::tools
                         ++completed;
                         continue;
                     }
-                    const auto config = RouteManager->GenerateFinalConfig(pair, false);
                     entry.item->setResult("Testing…");
                     ++running;
                     RunBackgroundTask([config, core = paths, target = url, token = cancel] {
                         return probe::TestNode(core, config, target, token);
-                    }).then(this, [this, i, pair, root](probe::Result result) {
-                        if (cancel->load())
-                            return;
+                    }, probe::Pool()).then(this, [this, i, pair, root, config](probe::Result result) {
                         --running;
-                        ++completed;
-                        if (!ConnectionManager->IsValidId(pair) || ConnectionManager->GetConnectionRoot(pair.connectionId) != root)
-                            result = { -1, "Profile changed" };
-                        else
-                            ConnectionManager->RecordProbeResult(pair.connectionId, result.ms < 0 ? int(LATENCY_TEST_VALUE_ERROR) : result.ms, result.error);
                         auto &entry = entries[i];
+                        if (cancel->load())
+                        {
+                            entry.item->setResult("Cancelled");
+                            advance();
+                            return;
+                        }
+                        ++completed;
+                        if (!ConnectionManager->IsValidId(pair) || ConnectionManager->GetConnectionRoot(pair.connectionId) != root ||
+                            latencyConfig(pair) != config)
+                            result = { -1, "Profile changed" };
+                        else if (sharedResult(pair, config))
+                            ConnectionManager->RecordProbeResult(pair.connectionId, result.ms < 0 ? int(LATENCY_TEST_VALUE_ERROR) : result.ms, result.error);
                         entry.failed = result.ms < 0;
                         failed += entry.failed;
                         const auto detail = entry.failed ? result.error : QString("%1 ms").arg(result.ms);
@@ -463,14 +481,15 @@ namespace Qv2ray::ui::tools
                     });
                 }
                 progress->setValue(completed);
-                status->setText(QString("%1 / %2 · %3 failed · %4 skipped").arg(completed).arg(total).arg(failed).arg(skipped));
+                const auto summary = QString("%1 passed · %2 failed · %3 skipped").arg(completed - failed - skipped).arg(failed).arg(skipped);
+                status->setText(cancel->load() ? tr("Cancelled · ") + summary : summary);
                 if (!running && pending.isEmpty())
                 {
-                    list->header()->setSortIndicator(2, Qt::AscendingOrder);
+                    list->header()->setSortIndicator(3, Qt::AscendingOrder);
                     list->setSortingEnabled(true);
-                    close->setText("Close");
-                    run->setEnabled(true);
-                    retry->setEnabled(failed > 0);
+                    stop->hide();
+                    run->show();
+                    retry->setEnabled(std::any_of(entries.cbegin(), entries.cend(), [](const Entry &entry) { return entry.failed; }));
                     limit->setEnabled(true);
                 }
             }
@@ -479,7 +498,7 @@ namespace Qv2ray::ui::tools
             LatencyDialog(QWidget *parent, const QList<ConnectionGroupPair> &connections)
                 : ToolDialog(parent, "Real Latency", "Test each node through an isolated Xray connection. Your current connection and system proxy stay unchanged.")
             {
-                resize(700, 470);
+                resize(810, 470);
                 auto settings = new QHBoxLayout;
                 const QUrl target(GlobalConfig.networkConfig.latencyRealPingTestURL);
                 settings->addWidget(textLabel("Target · " + target.host()), 1);
@@ -491,19 +510,37 @@ namespace Qv2ray::ui::tools
                 list->setRootIsDecorated(false);
                 list->setAlternatingRowColors(true);
                 list->setUniformRowHeights(true);
-                list->setHeaderLabels({ "Connection", "Protocol", "Real latency" });
-                list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-                list->header()->resizeSection(1, 125);
-                list->header()->resizeSection(2, 215);
+                list->setHeaderLabels({ "Connection", "Group", "Protocol", "Real latency" });
                 list->header()->setStretchLastSection(false);
-                QSet<ConnectionId> seen;
+                list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+                list->header()->resizeSection(1, 175);
+                list->header()->resizeSection(2, 110);
+                list->header()->resizeSection(3, 210);
+                QHash<ConnectionId, QList<int>> seen;
                 for (const auto &pair : connections)
                 {
-                    if (!ConnectionManager->IsValidId(pair) || seen.contains(pair.connectionId))
+                    if (!ConnectionManager->IsValidId(pair))
                         continue;
-                    seen.insert(pair.connectionId);
-                    auto protocol = GetConnectionInfo(pair.connectionId).protocol;
-                    auto row = new LatencyRow(list, { GetDisplayName(pair.connectionId), protocol == "hysteria" ? "Hysteria2" : protocol, "—" });
+                    auto &indices = seen[pair.connectionId];
+                    const auto name = GetDisplayName(pair.groupId);
+                    if (!indices.isEmpty())
+                    {
+                        const auto config = latencyConfig(pair);
+                        const auto match = std::find_if(indices.cbegin(), indices.cend(), [&](int i) {
+                            return latencyConfig(entries[i].pair) == config;
+                        });
+                        if (match != indices.cend())
+                        {
+                            auto item = entries[*match].item;
+                            if (entries[*match].pair.groupId != pair.groupId)
+                                item->setText(1, item->text(1) + ", " + name);
+                            item->setToolTip(1, item->text(1));
+                            continue;
+                        }
+                    }
+                    indices.append(entries.size());
+                    const auto protocol = GetConnectionInfo(pair.connectionId).protocol;
+                    auto row = new LatencyRow(list, { GetDisplayName(pair.connectionId), name, protocol == "hysteria" ? "Hysteria2" : protocol, "—" });
                     entries.append(Entry{ pair, row });
                 }
                 content->addWidget(list, 1);
@@ -511,9 +548,16 @@ namespace Qv2ray::ui::tools
                 content->addWidget(progress);
                 footer->insertWidget(1, retry);
                 footer->addWidget(run);
+                footer->addWidget(stop);
+                stop->hide();
+                connect(stop, &QPushButton::clicked, this, [this] {
+                    stop->setEnabled(false);
+                    cancel->store(true);
+                    advance();
+                });
                 retry->setEnabled(false);
                 run->setEnabled(!entries.isEmpty());
-                run->setText(QString("Test %1").arg(entries.size()));
+                run->setText(QString("Test All (%1)").arg(entries.size()));
                 status->setText(entries.isEmpty() ? "No connections" : "Ready");
                 connect(run, &QPushButton::clicked, this, [this] { begin(false); });
                 connect(retry, &QPushButton::clicked, this, [this] { begin(true); });

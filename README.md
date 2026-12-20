@@ -134,7 +134,7 @@ Open **Groups** to search by group, connection name, protocol or address. **Copy
 
 Switching groups or choosing **Save** saves the current group. **Cancel** discards the current draft. **Save and Update Subscription** saves the group, subscription, DNS and routing settings together before downloading. During refresh, exact matches take priority so same-name nodes keep their identity even when reordered. Declining a filtered update cancels it. An incomplete response can add valid entries while retaining unmatched nodes.
 
-**Groups → Subscription** shows the last successful refresh recorded since v4.4 and when the next startup check is due. If your provider sends a `Subscription-Userinfo` header, the page also shows available usage, quota and expiry details. These figures come from the provider and can include other devices. A failed refresh keeps the previous figures. Changing the subscription address clears them.
+**Groups → Subscription** shows the last successful refresh recorded since v4.4 and when the next startup check is due. If your provider sends a `Subscription-Userinfo` header, the page also shows available usage, quota and expiry details. These figures come from the provider and can include other devices. Warnings appear when 90% of the quota is used or expiry is within seven days. Zero usage is shown separately from missing usage data. A failed refresh keeps the previous figures. Changing the subscription address clears them.
 
 When auto-connect, **System Proxy on Connect** and **Qv2ray Proxy → System Proxy** are all enabled, startup subscription checks wait for the proxy to be configured. If startup fails or is cancelled, update manually under **Groups**. Direct and custom proxy downloads keep their existing startup behavior.
 
@@ -161,13 +161,18 @@ Sharing uses the [Hysteria URI format](https://v2.hysteria.network/docs/develope
 
 **Tools → Route Inspector** previews a domain, IP address, host with port or HTTP(S) URL using a temporary Xray process. Choose TCP or UDP. The port defaults to 443, or 80 for HTTP. Choose the running configuration, a saved connection or global routing rules. **Preferences → Connection Settings → Test Route** opens the same tool. Save edits before testing.
 
-The preview shows the outbound and matching rule or the default outbound. It reads the Geo files on disk and never visits the destination. For a hostname, IP rules that require DNS can change the result. **Allow system DNS for IP rules** may send the hostname to your system resolver. The preview cannot reproduce custom DNS, application sniffing or live balancing decisions.
+The preview shows the destination, outbound and matching rule or the default outbound. Global previews include the same inbound and DNS interception rules as simple profiles. For multi-entry rules the inspector shows a sample of the rule contents. Local Xray routing and statistics requests ignore environment proxy settings. It reads the Geo files on disk and never visits the destination. For a hostname, IP rules that require DNS can change the result. **Allow system DNS for IP rules** may send the hostname to your system resolver. The preview cannot reproduce custom DNS, application sniffing or live balancing decisions.
 
-**Tools → Network Diagnostics** checks Xray, Geo files, the system proxy for example.com and Windows loopback exemptions. When connected, it checks listeners and requests your RealPing URL through the running proxy. A separate system DNS lookup is optional. **Copy report** copies version and status details locally, excluding subscription URLs, profiles, credentials and file paths.
+**Tools → Network Diagnostics** checks Xray, Geo files, the system proxy for example.com and Windows loopback exemptions. When connected, it checks listeners and tests your RealPing URL in two ways.
+
+- **Routed request** follows the running Xray rules. It can succeed over a direct route even if the proxy node is down.
+- **Node connectivity** tests the active simple proxy profile in a temporary Xray process without bypass rules. Complex and direct profiles skip this check.
+
+A separate system DNS lookup is optional and times out after three seconds. **Copy report** copies version and status details locally, excluding subscription URLs, profiles, credentials and file paths.
 
 ### Real latency
 
-Choose **Tools → Test All Connections** or right-click a group or selected nodes and choose **Test Real Latency**. Review the target and choose one to four parallel tests. Each simple profile uses a temporary local Xray process with the candidate outbound and no bypass rules. The active connection and system proxy stay unchanged. Linked nodes are tested once. Complex profiles are skipped. Sort by latency, retry failures or cancel the remaining tests.
+Choose **Tools → Test All Connections** or right-click a group or selected nodes and choose **Test Real Latency**. Review the target and choose one to four parallel tests. Each simple profile uses a temporary local Xray process with the candidate outbound and no bypass rules. The active connection and system proxy stay unchanged. Linked nodes with the same effective outbound and DNS settings share a result. When the settings differ, the dialog reports each variant by group and leaves the shared latency in the main list unchanged. Complex profiles are skipped. Sort by latency, retry failures or choose **Cancel** to stop testing and keep completed results visible.
 
 For a single connected node, **Test Real Latency** uses the active connection. The test uses the running HTTP or SOCKS inbound, even if you have changed preferences without restarting Xray. Use an HTTP or HTTPS test URL that returns a 2xx or 3xx status. HTTP errors such as 407 or 502 count as failures. Hover over **Error** for details.
 

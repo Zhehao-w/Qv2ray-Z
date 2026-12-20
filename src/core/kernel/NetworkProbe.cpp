@@ -1,6 +1,7 @@
 #include "NetworkProbe.hpp"
 
 #include "KernelProcessLifecycle.hpp"
+#include "LocalChannel.hpp"
 #include "components/latency/RealPing.hpp"
 #include "xray_routing.grpc.pb.h"
 
@@ -10,9 +11,8 @@
 #include <QNetworkProxy>
 #include <QProcess>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QUuid>
-#include <grpcpp/create_channel.h>
-#include <grpcpp/security/credentials.h>
 
 namespace Qv2ray::core::probe
 {
@@ -24,15 +24,17 @@ namespace Qv2ray::core::probe
         {
             QProcess process;
             QTcpServer reservation;
+            int reservedPort = 0;
 
           public:
             ProbeCore()
             {
                 reservation.setProxy(QNetworkProxy::NoProxy);
-                reservation.listen(QHostAddress::LocalHost);
+                if (reservation.listen(QHostAddress::LocalHost))
+                    reservedPort = reservation.serverPort();
             }
             ~ProbeCore() { kernel::StopProcessBounded(process, 0, 1000); }
-            int port() const { return reservation.serverPort(); }
+            int port() const { return reservedPort; }
 
             QString start(const kernel::KernelPaths &paths, const QJsonObject &config, const Cancel &cancel)
             {
@@ -55,14 +57,16 @@ namespace Qv2ray::core::probe
                 process.closeWriteChannel();
                 QElapsedTimer clock;
                 clock.start();
-                QByteArray log;
+                QTcpSocket socket;
+                socket.setProxy(QNetworkProxy::NoProxy);
                 while (!cancel->load() && clock.elapsed() < 6000)
                 {
-                    process.waitForReadyRead(60);
-                    log += process.readAll();
+                    process.waitForReadyRead(40);
+                    process.readAll();
                     if (process.state() != QProcess::Running)
                         return "Xray rejected the test configuration. Check settings and Geo files.";
-                    if (log.contains("core: Xray ") && log.contains(" started"))
+                    socket.connectToHost(QHostAddress::LocalHost, port());
+                    if (socket.waitForConnected(100) && !process.waitForFinished(10))
                         return {};
                 }
                 return cancel->load() ? "Cancelled" : "Xray startup timed out";
@@ -79,13 +83,48 @@ namespace Qv2ray::core::probe
             {
                 const auto value = rule.value(key);
                 if (value.isArray() && value.toArray().size() > 1)
-                    return label + QString(" · %1 (%2 entries)").arg(key).arg(value.toArray().size());
+                {
+                    const auto values = value.toArray();
+                    QStringList examples;
+                    for (const auto &item : values)
+                    {
+                        examples << item.toString().left(64);
+                        if (examples.size() == 3)
+                            break;
+                    }
+                    return label + QString(" · %1 (%2 entries) · %3").arg(key).arg(values.size()).arg(examples.join(", ")) +
+                           (values.size() > examples.size() ? ", …" : "");
+                }
                 const auto first = value.isArray() ? value.toArray().at(0) : value;
                 if (first.isString() || first.isDouble())
                     return label + " · " + first.toVariant().toString();
             }
             return label;
         }
+    }
+
+    static QList<std::weak_ptr<std::atomic_bool>> tokens;
+
+    QThreadPool *Pool()
+    {
+        static QThreadPool pool;
+        return &pool;
+    }
+
+    Cancel NewCancel()
+    {
+        tokens.removeIf([](const auto &entry) { return entry.expired(); });
+        auto token = std::make_shared<std::atomic_bool>(false);
+        tokens.append(token);
+        return token;
+    }
+
+    void Shutdown()
+    {
+        for (const auto &entry : tokens)
+            if (auto token = entry.lock())
+                token->store(true);
+        Pool()->waitForDone();
     }
 
     std::optional<Target> ParseTarget(QString text, bool udp)
@@ -130,8 +169,8 @@ namespace Qv2ray::core::probe
             strategy = "AsIs";
         const bool partial = ip.isNull() && !allowDNS && strategy.compare("AsIs", Qt::CaseInsensitive) != 0;
         ProbeCore core;
-        const auto endpoint = QString("127.0.0.1:%1").arg(core.port()).toStdString();
-        QJsonObject api{ { "tag", "probe" }, { "listen", QString::fromStdString(endpoint) }, { "services", QJsonArray{ "RoutingService" } } };
+        const auto endpoint = QString("127.0.0.1:%1").arg(core.port());
+        QJsonObject api{ { "tag", "probe" }, { "listen", endpoint }, { "services", QJsonArray{ "RoutingService" } } };
         QJsonObject preview{ { "rules", marked }, { "domainStrategy", partial ? QStringLiteral("AsIs") : strategy } };
         QJsonObject isolated{ { "api", api }, { "routing", preview },
                               { "outbounds", QJsonArray{ QJsonObject{ { "protocol", "blackhole" } } } } };
@@ -139,7 +178,7 @@ namespace Qv2ray::core::probe
             return { error };
 
         namespace rpc = xray::app::router::command;
-        auto stub = rpc::RoutingService::NewStub(grpc::CreateChannel(endpoint, grpc::InsecureChannelCredentials()));
+        auto stub = rpc::RoutingService::NewStub(kernel::LocalChannel(core.port()));
         grpc::ClientContext ctx;
         ctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         rpc::TestRouteRequest request;
@@ -202,7 +241,9 @@ namespace Qv2ray::core::probe
     {
         if (proxy.host().isEmpty() || proxy.port() <= 0)
             return { -1, "No HTTP or SOCKS inbound" };
-        if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "http" && url.scheme() != "https"))
+        if (cancel->load())
+            return { -1, "Cancelled" };
+        if (!components::latency::realping::ValidURL(url))
             return { -1, "Invalid RealPing URL" };
         std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(), curl_easy_cleanup);
         if (!handle)
@@ -219,10 +260,23 @@ namespace Qv2ray::core::probe
         return { static_cast<int>(ms), error };
     }
 
+    QJsonObject NodeConfig(const QJsonObject &profile)
+    {
+        QJsonObject config;
+        for (const auto key : { "outbounds", "dns", "fakedns", "fakeDns" })
+            if (profile.contains(key))
+                config.insert(key, profile.value(key));
+        return config;
+    }
+
     Result TestNode(const kernel::KernelPaths &paths, const QJsonObject &profile, const QUrl &url, const Cancel &cancel)
     {
-        const auto outbounds = profile.value("outbounds").toArray();
-        if (outbounds.isEmpty())
+        auto config = NodeConfig(profile);
+        if (cancel->load())
+            return { -1, "Cancelled" };
+        if (!components::latency::realping::ValidURL(url))
+            return { -1, "Invalid RealPing URL" };
+        if (config.value("outbounds").toArray().isEmpty())
             return { -1, "No outbound" };
         ProbeCore core;
         const auto password = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -231,11 +285,7 @@ namespace Qv2ray::core::probe
                              { "settings", QJsonObject{ { "accounts", QJsonArray{ account } } } } };
         // The first outbound is the candidate. No bypass rules can silently turn
         // this into a direct measurement. Keep its forward proxy if configured.
-        QJsonObject config{ { "inbounds", QJsonArray{ inbound } }, { "outbounds", outbounds } };
-        // Preserve the effective resolver without importing user listeners or routing.
-        for (const auto key : { "dns", "fakedns", "fakeDns" })
-            if (profile.contains(key))
-                config.insert(key, profile.value(key));
+        config["inbounds"] = QJsonArray{ inbound };
         QUrl proxy(QString("http://127.0.0.1:%1").arg(core.port()));
         proxy.setUserName("probe");
         proxy.setPassword(password);

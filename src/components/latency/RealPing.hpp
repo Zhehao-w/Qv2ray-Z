@@ -11,6 +11,7 @@ namespace uvw
 } // namespace uvw
 namespace Qv2ray::components::latency::realping
 {
+    bool ValidURL(const QUrl &url);
     void ConfigureRequest(CURL *handle, QUrl proxy, const QUrl &url);
     QString ReadResponse(CURL *handle, CURLcode code, long &ms);
 

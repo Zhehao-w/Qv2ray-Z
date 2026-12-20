@@ -3,6 +3,7 @@
 #include <QHostAddress>
 #include <QJsonObject>
 #include <QUrl>
+#include <QThreadPool>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -10,6 +11,12 @@
 namespace Qv2ray::core::probe
 {
     using Cancel = std::shared_ptr<std::atomic_bool>;
+    // Managed on the application thread. Drain workers before tearing down libcurl.
+    QThreadPool *Pool();
+    Cancel NewCancel();
+    void Shutdown();
+    QJsonObject NodeConfig(const QJsonObject &profile);
+
     struct Target
     {
         QString host;

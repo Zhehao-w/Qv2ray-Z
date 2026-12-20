@@ -1,4 +1,5 @@
 #include "APIBackend.hpp"
+#include "LocalChannel.hpp"
 
 #include "base/Qv2rayBase.hpp"
 #include "v2ray_api.grpc.pb.h"
@@ -8,8 +9,6 @@
 #include <QTimer>
 
 #include <grpc/grpc.h>
-#include <grpcpp/create_channel.h>
-#include <grpcpp/security/credentials.h>
 
 #include <atomic>
 #include <chrono>
@@ -86,9 +85,8 @@ namespace Qv2ray::core::kernel
             tagProtocolConfig = std::move(config);
             apiFailCounter = 0;
 
-            const auto channelAddress = "127.0.0.1:" + QString::number(statsPort);
             LOG("gRPC Version: " + QString::fromLatin1(grpc_version_string()));
-            grpcChannel = grpc::CreateChannel(channelAddress.toStdString(), grpc::InsecureChannelCredentials());
+            grpcChannel = LocalChannel(statsPort);
             v2ray::core::app::stats::command::StatsService service;
             statsServiceStub = service.NewStub(grpcChannel);
 

@@ -5,6 +5,7 @@
 #include "components/proxy/QvProxyConfigurator.hpp"
 #include "components/proxy/ProxyStateSafety.hpp"
 #include "core/settings/SettingsBackend.hpp"
+#include "core/kernel/NetworkProbe.hpp"
 #include "utils/WindowsCommandLine.hpp"
 
 #include <QFile>
@@ -226,6 +227,7 @@ void Qv2rayPlatformApplication::quitInternal()
     PluginHost->SavePluginSettings();
     SaveGlobalSettings();
     terminateUIInternal();
+    Qv2ray::core::probe::Shutdown();
     delete ConnectionManager;
     delete RouteManager;
     delete PluginHost;

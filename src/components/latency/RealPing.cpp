@@ -144,6 +144,11 @@ namespace Qv2ray::components::latency::realping
         return {};
     }
 
+    bool ValidURL(const QUrl &url)
+    {
+        return url.isValid() && !url.host().isEmpty() && url.port() != 0 && (url.scheme() == "http" || url.scheme() == "https");
+    }
+
     void ConfigureRequest(CURL *handle, QUrl proxy, const QUrl &url)
     {
         if (proxy.scheme() == "socks5")
@@ -171,7 +176,7 @@ namespace Qv2ray::components::latency::realping
         data.totalCount = req.totalCount;
         data.method = req.method;
         const QUrl url(req.testUrl);
-        if (req.proxy.isEmpty() || url.host().isEmpty() || (url.scheme() != "http" && url.scheme() != "https") || req.totalCount <= 0)
+        if (req.proxy.isEmpty() || !ValidURL(url) || req.totalCount <= 0)
         {
             data.failedCount = data.totalCount;
             data.errorMessage = req.proxy.isEmpty() ? QObject::tr("No active HTTP or SOCKS proxy.") : QObject::tr("Invalid RealPing URL.");
