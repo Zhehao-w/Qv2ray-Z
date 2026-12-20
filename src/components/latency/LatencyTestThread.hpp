@@ -28,7 +28,6 @@ namespace Qv2ray::components::latency
             isStop.store(false, std::memory_order_release);
         }
         void pushRequest(const QList<ConnectionId> &ids, int totalTestCount, Qv2rayLatencyTestingMethod method);
-        void pushRequest(const ConnectionId &id, int totalTestCount, Qv2rayLatencyTestingMethod method);
 
       protected:
         void run() override;

@@ -11,30 +11,32 @@ namespace Qv2ray::components::latency
         qRegisterMetaType<LatencyTestResult>();
         totalTestCount = defaultCount;
         latencyThread = new LatencyTestThread(this);
-        latencyThread->prepareLatencyTest();
-        latencyThread->start();
     }
 
     LatencyTestHost::~LatencyTestHost()
     {
-        latencyThread->stopLatencyTest();
-        latencyThread->wait();
+        StopAllLatencyTest();
     }
 
     void LatencyTestHost::StopAllLatencyTest()
     {
         latencyThread->stopLatencyTest();
         latencyThread->wait();
-        latencyThread->prepareLatencyTest();
-        latencyThread->start();
     }
 
     void LatencyTestHost::TestLatency(const ConnectionId &id, Qv2rayLatencyTestingMethod method)
     {
-        latencyThread->pushRequest(id, totalTestCount, method);
+        TestLatency(QList<ConnectionId>{ id }, method);
     }
     void LatencyTestHost::TestLatency(const QList<ConnectionId> &ids, Qv2rayLatencyTestingMethod method)
     {
+        if (ids.isEmpty())
+            return;
+        if (!latencyThread->isRunning())
+        {
+            latencyThread->prepareLatencyTest();
+            latencyThread->start();
+        }
         latencyThread->pushRequest(ids, totalTestCount, method);
     }
 

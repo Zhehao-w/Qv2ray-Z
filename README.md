@@ -120,11 +120,27 @@ Qv2ray-Z keeps the familiar Qv2ray connection workflow while focusing the mainta
 - connect, disconnect, and switch connections from the main window or tray
 - use **System Proxy on Connect** as the persistent automatic proxy preference
 - use the tray **Enable System Proxy** / **Disable System Proxy** actions as immediate manual commands
-- choose a **Routing Mode** from the tray or Preferences
+- choose a **Routing Mode** from Overview, the tray or Preferences
 - use simplified routing presets or advanced custom routing rules
 - manage subscription sources, filters and updates under **Groups → Subscription**
 
 The maintained application UI is English-only.
+
+### Connection overview
+
+The top card shows the selected connection or group. The tabs below follow the running connection even when you select a different node.
+
+- **Overview** shows the connected node, duration, transfer rates, session data and speed graph. Click the latency button to test the current connection through its HTTP or SOCKS inbound. The Windows system proxy button uses the same session commands as the tray. **Other** indicates a manual proxy or PAC configuration outside Qv2ray-Z's control. The routing menu changes the global default.
+- **Statistics** separates this session from saved node totals. Xray reports inbound and outbound traffic separately. These counters overlap, so adding them together would count traffic twice. A dash marks unavailable session data. Reconnecting resets the session counters.
+- **Logs** switches between Xray and application logs. Right-click to copy log entries.
+
+### Automatic recovery
+
+Enable **Preferences → General Settings → Advanced Behavior → Recovery, latency and certificates → Automatic Recovery** to reconnect the same node after network changes, wake from sleep or an unexpected Xray exit. This option is off by default.
+
+After a network change, Qv2ray-Z waits three seconds for the connection to settle, then checks the RealPing URL through the running local HTTP or SOCKS proxy. The request follows the current routing rules. A second failure three seconds later triggers a reconnect. Choose a reliable test URL that returns HTTP 2xx or 3xx over the route you want to check. Profiles without a supported inbound skip this check.
+
+When Xray exits unexpectedly, Qv2ray-Z waits for the network and schedules one restart without a probe. Use **Cancel recovery** or the tray disconnect action to stop it. A manual disconnect or a new connection request cancels pending recovery. Automatic restarts are limited to one per minute. The feature does not select another node or send periodic test requests.
 
 ### Import and groups
 

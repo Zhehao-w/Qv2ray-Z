@@ -41,6 +41,8 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
+#include <QSignalSpy>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -306,6 +308,8 @@ TEST_CASE("Preferences save Custom routing and latency toggles only after writin
     REQUIRE_FALSE(Child<QCheckBox>(preferences, "bypassPrivateCb")->isChecked());
     Child<QCheckBox>(preferences, "setTestLatencyCB")->click();
     Child<QCheckBox>(preferences, "setTestLatencyOnConnectedCB")->click();
+    CHECK_FALSE(GlobalConfig.advancedConfig.autoRecover);
+    Child<QCheckBox>(preferences, "autoRecoveryCB")->click();
 
     const auto configFile = QV2RAY_CONFIG_FILE;
     if (fail)
@@ -330,6 +334,7 @@ TEST_CASE("Preferences save Custom routing and latency toggles only after writin
         REQUIRE_FALSE(routing.bypassLAN);
         REQUIRE(GlobalConfig.advancedConfig.testLatencyPeriodically);
         REQUIRE(GlobalConfig.advancedConfig.testLatencyOnConnected);
+        REQUIRE(GlobalConfig.advancedConfig.autoRecover);
         REQUIRE(ReadJsonObjectFile(configFile).object == GlobalConfig.toJson());
     }
 }
@@ -1235,7 +1240,12 @@ TEST_CASE("Linked connections update every indexed row and disconnect when the v
         for (const auto &id : { DefaultGroupId, group })
             REQUIRE(helper.GetConnectionPairIndex({ pair.connectionId, id }).data(ROLE_DISPLAYNAME) == "next");
     }
-    ConnectionManager->OnLatencyTestFinished(pair.connectionId, 42);
+    // Exercise the first request after the view closes. With no active inbound
+    // RealPing reports an error locally without contacting a remote endpoint.
+    QSignalSpy finished(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished);
+    ConnectionManager->StartLatencyTest(pair.connectionId, REALPING);
+    REQUIRE(QTest::qWaitFor([&] { return !finished.isEmpty(); }, 3000));
+    CHECK_FALSE(finished.first().at(2).toString().isEmpty());
     const ConnectionGroupPair linked{ pair.connectionId, group };
     REQUIRE(ConnectionManager->RemoveMemberships({ linked, linked }));
     REQUIRE(ConnectionManager->IsValidId(pair));
@@ -1317,6 +1327,74 @@ TEST_CASE("Startup waits for the requested system proxy before checking due subs
         MainWindow window;
         CHECK(application->subscriptionPrompts == (proxy == Qv2rayConfig_Network::QVPROXY_SYSTEM ? 0 : 1));
         ConnectionManager->StopConnection();
+    }
+    qvAppTrayIcon = nullptr;
+}
+
+TEST_CASE("Session views track the active node and stop cancels crash recovery")
+{
+    Fixture fixture;
+    QTcpServer reserved;
+    REQUIRE(reserved.listen(QHostAddress::LocalHost));
+    const QJsonObject inbound{ { "protocol", "http" }, { "listen", "127.0.0.1" }, { "port", reserved.serverPort() } };
+    const CONFIGROOT root(QJsonObject{
+        { "inbounds", QJsonArray{ inbound } },
+        { "outbounds", QJsonArray{ QJsonObject{ { "protocol", "freedom" }, { "tag", "direct" } } } }
+    });
+    const auto pair = ConnectionManager->CreateConnection(root, "Local node", DefaultGroupId);
+    QSystemTrayIcon tray;
+    qvAppTrayIcon = &tray;
+    {
+        MainWindow window;
+        auto tabs = Child<QTabWidget>(window, "sessionTabs");
+        REQUIRE(tabs->count() == 3);
+        window.show();
+        auto details = Child<QScrollArea>(window, "scrollArea");
+        for (int index = 0; index < tabs->count(); ++index)
+        {
+            tabs->setCurrentIndex(index);
+            QCoreApplication::processEvents();
+            CHECK(details->verticalScrollBar()->maximum() == 0);
+        }
+        tabs->setCurrentIndex(0);
+        CHECK_FALSE(Child<QPushButton>(window, "sessionLatency")->isEnabled());
+        auto recovery = window.findChild<ConnectionRecovery *>();
+        REQUIRE(recovery);
+        CHECK_FALSE(recovery->kernelExited(pair));
+        GlobalConfig.advancedConfig.autoRecover = true;
+        recovery->refresh();
+        CHECK(recovery->kernelExited(pair));
+        auto cancel = Child<QPushButton>(window, "cancelRecovery");
+        CHECK_FALSE(cancel->isHidden());
+        cancel->click();
+        CHECK(cancel->isHidden());
+        CHECK(ConnectionManager->PendingValidation().isEmpty());
+
+        const auto binary = qEnvironmentVariable("XRAY_BIN");
+        if (!binary.isEmpty())
+        {
+            GlobalConfig.kernelConfig.KernelPath(binary);
+            GlobalConfig.kernelConfig.AssetsPath(qEnvironmentVariable("GEO_DIR", QFileInfo(binary).absolutePath()));
+            GlobalConfig.uiConfig.graphConfig.useOutboundStats = false;
+            reserved.close();
+            REQUIRE(ConnectionManager->StartConnection(pair));
+            REQUIRE(QTest::qWaitFor([&] { return ConnectionManager->PendingValidation().isEmpty(); }, 12000));
+            INFO(application->warning.toStdString());
+            REQUIRE(ConnectionManager->IsConnected(pair));
+            auto kernel = ConnectionManager->findChild<KernelInstanceHandler *>();
+            REQUIRE(kernel);
+            CHECK(Child<QLabel>(window, "activeNode")->text().contains("Local node"));
+            CHECK(Child<QPushButton>(window, "sessionLatency")->isEnabled());
+            kernel->OnStatsDataAvailable(pair, { { API_INBOUND, { 10, 20 } } });
+            kernel->OnStatsDataAvailable(pair, { { API_INBOUND, { 30, 40 } } });
+            CHECK(Child<QLabel>(window, "sessionInboundDown")->text() == FormatBytes(60));
+            CHECK(Child<QLabel>(window, "sessionInboundUp")->text() == FormatBytes(40));
+            recovery->networkChanged();
+            ConnectionManager->StopConnection();
+            CHECK(Child<QLabel>(window, "sessionInboundDown")->text() == "—");
+            CHECK_FALSE(Child<QPushButton>(window, "proxyControl")->isEnabled());
+            CHECK(ConnectionManager->PendingValidation().isEmpty());
+        }
     }
     qvAppTrayIcon = nullptr;
 }

@@ -7,7 +7,9 @@
 #include "ui/widgets/widgets/ConnectionItemWidget.hpp"
 #include "ui_w_MainWindow.h"
 
+#include <QElapsedTimer>
 #include <QHostAddress>
+#include "core/handler/ConnectionRecovery.hpp"
 #include <QMainWindow>
 #include <QMenu>
 #include <QPointer>
@@ -43,8 +45,6 @@ class MainWindow
     void on_connectionFilterTxt_textEdited(const QString &arg1);
     void on_locateBtn_clicked();
     //
-    void on_chartVisibilityBtn_clicked();
-    void on_logVisibilityBtn_clicked();
     void on_clearChartBtn_clicked();
     void on_masterLogBrowser_textChanged();
     //
@@ -119,8 +119,22 @@ class MainWindow
     void keyReleaseEvent(QKeyEvent *e) override;
     void closeEvent(QCloseEvent *) override;
     void changeEvent(QEvent *e) override;
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#endif
 
   private:
+    void setupSession();
+    void refreshControls();
+    void updateDuration();
+    void setSession(const ConnectionGroupPair &id);
+    void updateTraffic(const QMap<StatisticsType, QvStatsSpeedData> &data);
+    void showLog(QTextDocument *document);
+    ConnectionRecovery *recovery = nullptr;
+    QElapsedTimer sessionTime;
+    QMap<StatisticsType, QvStatsData> sessionUsage;
+    std::optional<bool> sessionProxyOverride;
+
     // Charts
     SpeedWidget *speedChartWidget;
     SyntaxHighlighter *vCoreLogHighlighter;

@@ -37,11 +37,6 @@ void MainWindow::MWShowWindow()
             resize(810, 820);
         splitter->setSizes({ 260, qMax(width() - 280, 380) });
 
-        // Diagnostics are useful in day-to-day operation, so expose them by
-        // default while keeping the existing header toggles for manual collapse.
-        speedChartHolderWidget->setVisible(true);
-        masterLogBrowser->setVisible(true);
-
         // Leave enough room for submenu arrows and long labels under Fusion.
         tray_RootMenu->setMinimumWidth(190);
         tray_RoutingMenu->setMinimumWidth(220);
@@ -120,6 +115,8 @@ bool MainWindow::MWSetSystemProxy()
 
         if (proxySet)
         {
+            if (explicitEnable)
+                sessionProxyOverride = true;
             qvAppTrayIcon->setIcon(Q_TRAYICON("tray-systemproxy"));
             if (!GlobalConfig.uiConfig.quietMode)
                 QvWidgetApplication->ShowTrayMessage(tr("System proxy configured."));
@@ -154,6 +151,8 @@ void MainWindow::MWClearSystemProxy()
 #endif
     if (ClearSystemProxy())
     {
+        if (sender() == tray_action_ClearSystemProxy)
+            sessionProxyOverride = false;
         qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
         if (!GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("System proxy removed."));

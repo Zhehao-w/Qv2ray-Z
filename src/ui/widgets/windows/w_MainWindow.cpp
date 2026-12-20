@@ -127,6 +127,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     vCoreLogHighlighter = new SyntaxHighlighter(masterLogBrowser->document());
     // For charts
     speedChartWidget = new SpeedWidget(this);
+    // Let the chart holder set the minimum instead of reserving the full viewport hint.
+    speedChartWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     speedChart->addWidget(speedChartWidget);
     //
     modelHelper = new ConnectionListHelper(connectionTreeView);
@@ -151,7 +153,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     UpdateActionTranslations();
     //
     //
-    connect(ConnectionManager, &QvConfigHandler::OnKernelCrashed, this, [this](const ConnectionGroupPair &, const QString &reason) {
+    connect(ConnectionManager, &QvConfigHandler::OnKernelCrashed, this, [this](const ConnectionGroupPair &id, const QString &reason) {
+        if (recovery->kernelExited(id))
+            return;
+        sessionTabs->setCurrentWidget(logsPage);
+        showLog(vCoreLogDocument);
         MWShowWindow();
         QvMessageBoxWarn(this, tr("Kernel terminated."),
                          tr("The kernel terminated unexpectedly:") + NEWLINE + reason + NEWLINE + NEWLINE +
@@ -159,6 +165,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     //
     connect(ConnectionManager, &QvConfigHandler::ValidationChanged, this, [this](const ConnectionGroupPair &pending) {
+        cancelRecovery->hide();
+        tray_action_Stop->setEnabled(sessionTime.isValid() || !pending.isEmpty());
         // A later start supersedes the startup request, including a failed or cancelled one.
         if (!pending.isEmpty())
             deferredSubscriptionCheck = false;
@@ -218,6 +226,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                 return;
             }
             current = settings.defaultRouteConfig.connectionConfig;
+            refreshControls();
             if (!ConnectionManager->CurrentConnection().isEmpty())
                 ConnectionManager->RestartConnection();
         });
@@ -279,8 +288,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     logRCM_Menu->addAction(action_RCM_SwitchCoreLog);
     logRCM_Menu->addAction(action_RCM_SwitchQv2rayLog);
     connect(masterLogBrowser, &QTextBrowser::customContextMenuRequested, [this](const QPoint &) { logRCM_Menu->popup(QCursor::pos()); });
-    connect(action_RCM_SwitchCoreLog, &QAction::triggered, [this] { masterLogBrowser->setDocument(vCoreLogDocument); });
-    connect(action_RCM_SwitchQv2rayLog, &QAction::triggered, [this] { masterLogBrowser->setDocument(qvLogDocument); });
+    connect(action_RCM_SwitchCoreLog, &QAction::triggered, [this] { showLog(vCoreLogDocument); });
+    connect(action_RCM_SwitchQv2rayLog, &QAction::triggered, [this] { showLog(qvLogDocument); });
     connect(action_RCM_CopyRecentLogs, &QAction::triggered, this, &MainWindow::Action_CopyRecentLogs);
     connect(action_RCM_CopySelected, &QAction::triggered, masterLogBrowser, &QTextBrowser::copy);
     //
@@ -382,6 +391,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(action_RCM_CopyGraph, &QAction::triggered, this, &MainWindow::Action_CopyGraphAsImage);
     //
     // Find and start if there is an auto-connection
+    setupSession();
     const auto connectionStarted = StartAutoConnectionEntry();
 
     if (!connectionStarted && !ConnectionManager->GetConnections().isEmpty())
@@ -441,6 +451,7 @@ void MainWindow::timerEvent(QTimerEvent *event)
 {
     if (event->timerId() == qvLogTimerId)
     {
+        updateDuration();
         auto log = ReadLog().trimmed();
         if (!log.isEmpty())
         {
@@ -520,6 +531,8 @@ void MainWindow::keyReleaseEvent(QKeyEvent *e)
 void MainWindow::changeEvent(QEvent *e)
 {
 
+    if (recovery && e->type() == QEvent::ActivationChange && isActiveWindow())
+        refreshControls();
     if (e->type() == QEvent::WindowStateChange)
     {
         MWToggleVisibilitySetText();
@@ -746,6 +759,7 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
     tray_SystemProxyMenu->setEnabled(false);
+    setSession({});
     lastConnected = id;
     locateBtn->setEnabled(false);
     if (!GlobalConfig.uiConfig.quietMode)
@@ -772,7 +786,8 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     tray_SystemProxyMenu->setEnabled(true);
     lastConnected = id;
     locateBtn->setEnabled(true);
-    on_clearlogButton_clicked();
+    if (!recovery->restoring())
+        vCoreLogDocument->clear();
     auto name = GetDisplayName(id.connectionId);
     if (!GlobalConfig.uiConfig.quietMode)
     {
@@ -787,12 +802,15 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     //
     QTimer::singleShot(1000, ConnectionManager, [id]() {
         // After the kernel initialization is complete, we can test the delay without worry
-        if (GlobalConfig.advancedConfig.testLatencyOnConnected)
+        if (ConnectionManager->IsConnected(id) && GlobalConfig.advancedConfig.testLatencyOnConnected)
         {
             ConnectionManager->StartLatencyTest(id.connectionId);
         }
     });
-    const bool proxyReady = GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy && MWSetSystemProxy();
+    if (!recovery->restoring())
+        sessionProxyOverride.reset();
+    const bool proxyReady = sessionProxyOverride.value_or(GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy) && MWSetSystemProxy();
+    setSession(id);
     if (deferredSubscriptionCheck && proxyReady)
         QTimer::singleShot(0, this, &MainWindow::CheckSubscriptionsUpdate);
     deferredSubscriptionCheck = false;
@@ -845,6 +863,7 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
     }
 
     speedChartWidget->AddPointData(pointData);
+    updateTraffic(data);
     //
     const auto upSpeed = data[CurrentStatAPIType].first.first;
     const auto downSpeed = data[CurrentStatAPIType].first.second;
@@ -994,16 +1013,6 @@ void MainWindow::Action_EditJson()
 {
     CheckCurrentWidget;
     OnEditJsonRequested(widget->Identifier().connectionId);
-}
-
-void MainWindow::on_chartVisibilityBtn_clicked()
-{
-    speedChartHolderWidget->setVisible(!speedChartWidget->isVisible());
-}
-
-void MainWindow::on_logVisibilityBtn_clicked()
-{
-    masterLogBrowser->setVisible(!masterLogBrowser->isVisible());
 }
 
 void MainWindow::on_clearChartBtn_clicked()
