@@ -664,6 +664,19 @@ namespace Qv2ray::components::proxy
     } // namespace
 #endif
 
+#ifdef Q_OS_WIN
+    ProxyStatus CurrentProxyStatus()
+    {
+        safety::SystemProxyState current;
+        if (!QueryWinInetProxyState({}, &current))
+            return ProxyStatus::Unknown;
+        const auto expected = proxyOwnership.expected.constFind(QString());
+        if (expected != proxyOwnership.expected.cend() && safety::IsStillOwned(expected.value(), current))
+            return ProxyStatus::Managed;
+        return current.flags & (PROXY_TYPE_PROXY | PROXY_TYPE_AUTO_PROXY_URL) ? ProxyStatus::External : ProxyStatus::Off;
+    }
+#endif
+
     bool AllowSystemProxyReacquire()
     {
 #ifdef Q_OS_WIN

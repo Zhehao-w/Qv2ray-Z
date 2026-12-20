@@ -102,6 +102,7 @@ set(_QV2RAY_UI_SOURCES
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_MainWindow.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/NetworkTools.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_MainWindow_extra.cpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_MainWindow_session.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_PreferencesWindow.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_PreferencesWindow.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/windows/w_ProxyAppLauncher.hpp

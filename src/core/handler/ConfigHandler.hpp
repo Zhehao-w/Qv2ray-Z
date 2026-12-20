@@ -170,6 +170,7 @@ namespace Qv2ray::core::handler
         //
         void SubscriptionFinished(const GroupId &id, bool applied);
         void OnSubscriptionAsyncUpdateFinished(const GroupId &id);
+        void StopRequested();
         void ValidationChanged(const ConnectionGroupPair &pending);
         void OnConnected(const ConnectionGroupPair &id);
         void OnDisconnected(const ConnectionGroupPair &id);

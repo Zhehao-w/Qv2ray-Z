@@ -237,6 +237,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     //
     // Advanced config.
     {
+        autoRecoveryCB->setChecked(CurrentConfig.advancedConfig.autoRecover);
+        connect(autoRecoveryCB, &QCheckBox::toggled, this, [this](bool enabled) { CurrentConfig.advancedConfig.autoRecover = enabled; });
         setTestLatencyCB->setChecked(CurrentConfig.advancedConfig.testLatencyPeriodically);
         setTestLatencyOnConnectedCB->setChecked(CurrentConfig.advancedConfig.testLatencyOnConnected);
         disableSystemRootCB->setChecked(CurrentConfig.advancedConfig.disableSystemRoot);
@@ -341,7 +343,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
             formLayout_5->setRowVisible(row, expanded);
     };
     connect(advancedBehaviorToggle, &QToolButton::toggled, this, advanced);
-    advancedBehaviorToggle->setChecked(setTestLatencyCB->isChecked() || setTestLatencyOnConnectedCB->isChecked() || disableSystemRootCB->isChecked());
+    advancedBehaviorToggle->setChecked(autoRecoveryCB->isChecked() || setTestLatencyCB->isChecked() || setTestLatencyOnConnectedCB->isChecked() || disableSystemRootCB->isChecked());
     advanced(advancedBehaviorToggle->isChecked());
     finishedLoading = true;
 }

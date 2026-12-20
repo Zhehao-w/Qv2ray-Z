@@ -5,6 +5,10 @@
 //
 namespace Qv2ray::components::proxy
 {
+#ifdef Q_OS_WIN
+    enum class ProxyStatus { Off, Managed, External, Unknown };
+    ProxyStatus CurrentProxyStatus();
+#endif
     bool AllowSystemProxyReacquire();
     bool ClearSystemProxy();
     bool RecoverSystemProxyIfNeeded();

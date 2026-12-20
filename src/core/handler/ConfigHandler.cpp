@@ -553,6 +553,7 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::StopConnection()
     {
+        emit StopRequested();
         CancelValidation();
         kernelHandler->StopConnection();
     }

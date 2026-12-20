@@ -447,8 +447,7 @@ QFrame#mainHeaderFrame {
 }
 
 QFrame#leftWidget,
-QFrame#connectionInfoFrame,
-QFrame#inspectorFrame {
+QFrame#connectionInfoFrame {
     background: #f5f5f7;
     border: 1px solid #e6e6ea;
     border-radius: 10px;
@@ -565,21 +564,38 @@ QWidget#routeScrollContents {
     border: 0;
 }
 
-QPushButton#chartVisibilityBtn,
-QPushButton#logVisibilityBtn {
-    min-height: 26px;
-    padding: 0;
-    text-align: left;
-    background: transparent;
-    border: 0;
+QTabWidget#sessionTabs::pane {
+    background: #f5f5f7;
+    border: 1px solid #e6e6ea;
+    border-radius: 10px;
+}
+
+QLabel#activeNode, QLabel#chartTitle, QLabel#logTitle,
+QLabel#sessionInboundTitle, QLabel#savedInboundTitle {
     font-weight: 600;
 }
 
-QPushButton#chartVisibilityBtn:hover,
-QPushButton#logVisibilityBtn:hover {
-    background: transparent;
-    border: 0;
-    color: #326f9f;
+QLabel#downloadSpeed, QLabel#uploadSpeed {
+    font-size: 19px;
+    font-weight: 600;
+}
+
+QLabel#downloadCaption, QLabel#downloadSpeed {
+    color: #206da7;
+}
+
+QLabel#uploadCaption, QLabel#uploadSpeed {
+    color: #17744f;
+}
+
+QLabel#durationLabel, QLabel#downloadAmount, QLabel#uploadAmount,
+QLabel#statsNote, QLabel#headingCaption, QLabel#headingUp, QLabel#headingDown {
+    color: #666672;
+}
+
+QLabel#sessionInboundTitle, QLabel#savedInboundTitle {
+    padding: 12px 0 6px 0;
+    border-bottom: 1px solid #dcdce3;
 }
 
 QTextBrowser#masterLogBrowser {
@@ -623,7 +639,6 @@ QLabel#subscriptionCaptionLabel {
     color: #76767c;
 }
 
-QFrame#headerDivider,
-QFrame#inspectorDivider {
+QFrame#headerDivider {
     color: #ddddE2;
 }

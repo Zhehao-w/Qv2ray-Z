@@ -553,10 +553,21 @@ For example, for updating subscriptions.</string>
            <layout class="QFormLayout" name="formLayout_5">
             <item row="0" column="0" colspan="2">
              <widget class="QToolButton" name="advancedBehaviorToggle">
-              <property name="text"><string>Latency and certificates</string></property>
+              <property name="text"><string>Recovery, latency and certificates</string></property>
               <property name="checkable"><bool>true</bool></property>
               <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
               <property name="arrowType"><enum>Qt::RightArrow</enum></property>
+             </widget>
+            </item>
+            <item row="4" column="0">
+             <widget class="QLabel" name="autoRecoveryLabel">
+              <property name="text"><string>Automatic Recovery</string></property>
+             </widget>
+            </item>
+            <item row="4" column="1">
+             <widget class="QCheckBox" name="autoRecoveryCB">
+              <property name="text"><string>Enabled</string></property>
+              <property name="toolTip"><string>Check the RealPing URL after network changes or wake. Reconnect the same node after repeated failures or an unexpected Xray exit.</string></property>
              </widget>
             </item>
             <item row="1" column="0">
@@ -2352,6 +2363,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
   <tabstop>setTestLatencyCB</tabstop>
   <tabstop>disableSystemRootCB</tabstop>
   <tabstop>setTestLatencyOnConnectedCB</tabstop>
+  <tabstop>autoRecoveryCB</tabstop>
   <tabstop>logLevelComboBox</tabstop>
   <tabstop>vCorePathTxt</tabstop>
   <tabstop>selectVCoreBtn</tabstop>

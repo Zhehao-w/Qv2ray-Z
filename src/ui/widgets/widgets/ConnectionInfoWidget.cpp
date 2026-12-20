@@ -70,6 +70,7 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
     const bool selected = groupId != NullGroupId;
     const bool isConnection = connectionId != NullConnectionId;
     stackedWidget->setVisible(selected);
+    headerDivider->setVisible(selected);
     deleteBtn->setVisible(selected);
     latencyBtn->setVisible(selected);
     deleteBtn->setEnabled(isConnection || groupId != DefaultGroupId);
