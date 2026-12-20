@@ -1,3 +1,4 @@
+#include "utils/BackgroundTask.hpp"
 #include "GeoRulesUpdater.hpp"
 
 #include "components/geosite/QvGeositeReader.hpp"
@@ -47,17 +48,6 @@ namespace Qv2ray::core::kernel
             { "Loyalsoldier/v2ray-rules-dat", "geo_rules_version", 0, 2 },
             { "Loyalsoldier/geoip", "geo_cn_private_version", 2, fileCount },
         };
-
-        template<typename Task>
-        auto RunFileTask(Task task)
-        {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-            auto ready = QtFuture::makeReadyVoidFuture();
-#else
-            auto ready = QtFuture::makeReadyFuture();
-#endif
-            return ready.then(QtFuture::Launch::Async, std::move(task));
-        }
 
         QByteArray FileHash(const QString &path)
         {
@@ -170,7 +160,7 @@ namespace Qv2ray::core::kernel
 
     QFuture<GeoRulesVersions> GeoRulesUpdater::InstalledVersions(const QString &assetsDirectory)
     {
-        return RunFileTask([assetsDirectory] { return ReadVersions(assetsDirectory); });
+        return RunBackgroundTask([assetsDirectory] { return ReadVersions(assetsDirectory); });
     }
 
     void GeoRulesUpdater::Start(const QString &configDirectory)
@@ -286,7 +276,7 @@ namespace Qv2ray::core::kernel
             emit Finished(tr("Cannot replace %1 because it is not a regular file.").arg(name));
             return;
         }
-        RunFileTask([target] { return FileHash(target); })
+        RunBackgroundTask([target] { return FileHash(target); })
             .then(this, [this, index](const QByteArray &hash) {
                 if (hash == assets[index].sha256)
                     StageAsset(index + 1);
@@ -316,7 +306,7 @@ namespace Qv2ray::core::kernel
                     return tr("Could not stage %1.").arg(name);
                 return {};
             };
-            RunFileTask(stage).then(this, [this, index](const QString &error) {
+            RunBackgroundTask(stage).then(this, [this, index](const QString &error) {
                 if (error.isEmpty())
                     StageAsset(index + 1);
                 else
@@ -338,7 +328,7 @@ namespace Qv2ray::core::kernel
             }
             return {};
         };
-        RunFileTask(copy).then(this, [this](const QString &error) {
+        RunBackgroundTask(copy).then(this, [this](const QString &error) {
             if (error.isEmpty())
                 RunValidator();
             else
@@ -406,7 +396,7 @@ namespace Qv2ray::core::kernel
             }
             return result;
         };
-        RunFileTask(prepare).then(this, [this](Prepared result) {
+        RunBackgroundTask(prepare).then(this, [this](Prepared result) {
             if (result.error.isEmpty())
                 CommitInstall(std::move(result.mutations));
             else

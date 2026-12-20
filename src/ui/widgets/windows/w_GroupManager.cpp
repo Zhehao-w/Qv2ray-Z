@@ -1,3 +1,4 @@
+#include <QProgressBar>
 #include "w_GroupManager.hpp"
 #include "core/kernel/V2RayKernelInteractions.hpp"
 
@@ -161,21 +162,35 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     connect(groupIsSubscriptionGroup, &QGroupBox::toggled, this, [this](bool active) {
         updateButton->setEnabled(active && updatingGroup == NullGroupId);
     });
+    usageDetails = new QLabel(this);
+    usageDetails->setObjectName("subscriptionUsage");
+    usageBar = new QProgressBar(this);
+    usageBar->setTextVisible(false);
+    usageBar->setFixedHeight(6);
+    usageBar->setStyleSheet("QProgressBar { border: none; background: palette(midlight); border-radius: 3px; }"
+                            "QProgressBar::chunk { background: palette(highlight); border-radius: 3px; }");
+    auto usage = new QVBoxLayout;
+    usage->addWidget(usageDetails);
+    usage->addWidget(usageBar);
+    formLayout_3->insertRow(4, usage);
+    formLayout_3->setRowVisible(usage, false);
+    connect(subAddrTxt, &QLineEdit::textChanged, this, &GroupManager::showSubscriptionInfo);
+    connect(groupIsSubscriptionGroup, &QGroupBox::toggled, this, &GroupManager::showSubscriptionInfo);
     updateStatus = new QLabel(this);
     verticalLayout->insertWidget(verticalLayout->count() - 1, updateStatus);
     connect(ConnectionManager, &QvConfigHandler::SubscriptionFinished, this, [this](const GroupId &id, bool applied) {
-        if (updatingGroup != id)
-            return;
-        updatingGroup = NullGroupId;
-        updateButton->setEnabled(groupIsSubscriptionGroup->isChecked());
+        if (updatingGroup == id)
+        {
+            updatingGroup = NullGroupId;
+            updateButton->setEnabled(groupIsSubscriptionGroup->isChecked());
+        }
         if (id != currentGroupId)
             return;
-        updateStatus->setText(applied ? tr("Subscription updated.") : tr("Update not applied. Existing connections were kept."));
+        const auto reason = ConnectionManager->SubscriptionError(id);
+        updateStatus->setText(applied ? tr("Subscription updated.") : reason.isEmpty() ? tr("Update not applied.") : reason);
+        showSubscriptionInfo();
         if (applied)
-        {
-            lastUpdatedLabel->setText(timeToString(ConnectionManager->GetGroupMetaObject(id).lastUpdatedDate));
             reloadConnectionsList(id);
-        }
     });
     //
     connect(ConnectionManager, &QvConfigHandler::OnGroupCreated, this, &GroupManager::reloadGroupRCMActions);
@@ -470,6 +485,48 @@ void GroupManager::on_groupList_itemSelectionChanged()
     groupInfoGroupBox->setEnabled(!routeSaveErrorPending && groupList->selectedItems().count() > 0);
 }
 
+void GroupManager::showSubscriptionInfo()
+{
+    if (!ConnectionManager->IsValidId(currentGroupId))
+        return;
+    const auto group = ConnectionManager->GetGroupMetaObject(currentGroupId);
+    const bool same = groupIsSubscriptionGroup->isChecked() && group.isSubscription &&
+                      group.subscriptionOption.address == subAddrTxt->text().trimmed();
+    const auto usage = same ? group.subscriptionUsage : QJsonObject{};
+    const auto updated = same ? group.lastSubscriptionSuccess : 0;
+    const auto date = [](qint64 time) { return QDateTime::fromSecsSinceEpoch(time).toString("yyyy-MM-dd HH:mm"); };
+    QString stamp = updated ? date(updated) : tr("No recorded update");
+    if (same && group.subscriptionOption.updateInterval > 0)
+    {
+        const auto due = group.lastUpdatedDate + qint64(group.subscriptionOption.updateInterval * 86400);
+        stamp += due <= QDateTime::currentSecsSinceEpoch() ? tr(" · Due at next launch") : tr(" · Due %1").arg(date(due));
+    }
+    lastUpdatedLabel->setText(stamp);
+    const auto total = usage.value("total").toInteger();
+    const auto expires = usage.value("expire").toInteger();
+    const bool known = usage.contains("upload") && usage.contains("download");
+    const auto used = usage.value("upload").toInteger() + usage.value("download").toInteger();
+    const auto bytes = [](qint64 n) { return QLocale().formattedDataSize(n, 1, QLocale::DataSizeSIFormat); };
+    QStringList details;
+    if (known && total > 0)
+        details << tr("%1 of %2 used · %3 left").arg(bytes(used), bytes(total), bytes(qMax<qint64>(0, total - used)));
+    else if (known)
+        details << tr("%1 used").arg(bytes(used));
+    if (expires > 0)
+    {
+        const auto end = QDateTime::fromSecsSinceEpoch(expires);
+        const auto days = QDate::currentDate().daysTo(end.date());
+        details << (end <= QDateTime::currentDateTime() ? tr("Expired") :
+                    days == 0 ? tr("Expires today") : days == 1 ? tr("Expires tomorrow") :
+                    tr("Expires %1 · %2 days left").arg(QLocale().toString(end.date(), QLocale::ShortFormat)).arg(days));
+    }
+    usageDetails->setText(details.join("\n"));
+    formLayout_3->setRowVisible(4, !details.isEmpty());
+    usageBar->setVisible(known && total > 0);
+    if (known && total > 0)
+        usageBar->setValue(qRound(100.0 * qMin(used, total) / total));
+}
+
 void GroupManager::loadCurrentGroup(QListWidgetItem *item)
 {
     if (item == nullptr)
@@ -487,7 +544,9 @@ void GroupManager::loadCurrentGroup(QListWidgetItem *item)
     const auto _group = ConnectionManager->GetGroupMetaObject(currentGroupId);
     groupIsSubscriptionGroup->setChecked(_group.isSubscription);
     subAddrTxt->setText(_group.subscriptionOption.address);
-    lastUpdatedLabel->setText(timeToString(_group.lastUpdatedDate));
+    showSubscriptionInfo();
+    if (updatingGroup != currentGroupId)
+        updateStatus->setText(ConnectionManager->SubscriptionError(currentGroupId));
     createdAtLabel->setText(timeToString(_group.creationDate));
     updateIntervalSB->setValue(_group.subscriptionOption.updateInterval);
     {

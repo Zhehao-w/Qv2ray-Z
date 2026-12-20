@@ -13,16 +13,16 @@ endif()
 
 set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++ protobuf::libprotobuf)
 set(qv2ray_proto_dir "${CMAKE_CURRENT_SOURCE_DIR}/assets")
-foreach(qv2ray_proto IN ITEMS v2ray_geosite v2ray_api)
+foreach(qv2ray_proto IN ITEMS v2ray_geosite v2ray_api xray_routing)
     set(qv2ray_proto_input "${qv2ray_proto_dir}/${qv2ray_proto}.proto")
     set(qv2ray_proto_outputs
         "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.pb.cc"
         "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.pb.h")
     set(qv2ray_grpc_args)
-    if(qv2ray_proto STREQUAL "v2ray_api")
+    if(NOT qv2ray_proto STREQUAL "v2ray_geosite")
         list(APPEND qv2ray_proto_outputs
-            "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.cc"
-            "${CMAKE_CURRENT_BINARY_DIR}/v2ray_api.grpc.pb.h")
+            "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.grpc.pb.cc"
+            "${CMAKE_CURRENT_BINARY_DIR}/${qv2ray_proto}.grpc.pb.h")
         list(APPEND qv2ray_grpc_args
             "--grpc_out=${CMAKE_CURRENT_BINARY_DIR}"
             "--plugin=protoc-gen-grpc=${qv2ray_grpc_plugin}")

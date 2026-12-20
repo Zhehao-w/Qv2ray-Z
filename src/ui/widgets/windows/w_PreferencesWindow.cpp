@@ -1,3 +1,4 @@
+#include "NetworkTools.hpp"
 #include "base/QvBuildInfo.hpp"
 #include "w_PreferencesWindow.hpp"
 
@@ -353,6 +354,11 @@ void PreferencesWindow::SetupRoutingMode()
     proxyDefaultCb->setChecked(!connection.enableProxy);
     bypassPrivateCb->setChecked(connection.bypassLAN);
 
+    auto inspector = new QPushButton(tr("Test Route…"), this);
+    inspector->setAutoDefault(false);
+    inspector->setToolTip(tr("Preview saved routing or inspect the active connection. Save edits first."));
+    routingModeLayout->addWidget(inspector);
+    connect(inspector, &QPushButton::clicked, this, [this] { Qv2ray::ui::tools::InspectRoute(this); });
     routingModeCombo->addItem(tr("Global Proxy"), QvConfig_Connection::GlobalProxy);
     routingModeCombo->addItem(tr("Bypass Mainland China"), QvConfig_Connection::BypassMainlandChina);
     routingModeCombo->addItem(tr("Direct"), QvConfig_Connection::Direct);

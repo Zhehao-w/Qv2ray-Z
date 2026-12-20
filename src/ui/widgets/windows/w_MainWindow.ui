@@ -104,28 +104,9 @@
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="appContainerLoopbackBtn">
-           <property name="accessibleName">
-            <string>AppContainer Loopback</string>
-           </property>
-           <property name="toolTip">
-            <string>Manage Windows AppContainer loopback exemptions</string>
-           </property>
+          <widget class="QPushButton" name="toolsButton">
            <property name="text">
-            <string>Loopback</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="proxyAppsButton">
-           <property name="accessibleName">
-            <string>Launch Apps through Proxy</string>
-           </property>
-           <property name="toolTip">
-            <string>Manage and launch apps through the current proxy</string>
-           </property>
-           <property name="text">
-            <string>Launch Apps</string>
+            <string>Tools</string>
            </property>
           </widget>
          </item>

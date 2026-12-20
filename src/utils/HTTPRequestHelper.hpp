@@ -35,6 +35,7 @@ namespace Qv2ray::common::network
         QByteArray body;
         QNetworkReply::NetworkError networkError = QNetworkReply::NoError;
         QString errorString;
+        QByteArray subscriptionUserInfo;
 
         bool ok() const
         {

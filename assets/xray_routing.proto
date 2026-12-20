@@ -1,0 +1,20 @@
+// Wire-compatible subset of XTLS/Xray-core app/router/command/command.proto.
+// Used only with the short-lived inspector, never the user's API listener.
+syntax = "proto3";
+package xray.app.router.command;
+
+message RoutingContext {
+  string inbound_tag = 1;
+  int32 network = 2;
+  repeated bytes target_ips = 4;
+  uint32 target_port = 6;
+  string target_domain = 7;
+  string protocol = 8;
+  string outbound_tag = 12;
+}
+message TestRouteRequest {
+  RoutingContext routing_context = 1;
+}
+service RoutingService {
+  rpc TestRoute(TestRouteRequest) returns (RoutingContext);
+}

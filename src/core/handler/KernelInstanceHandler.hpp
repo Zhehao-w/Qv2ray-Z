@@ -22,6 +22,8 @@ namespace Qv2ray::core::handler
             return currentId;
         }
         bool IsKernelRunning() const;
+        const CONFIGROOT &ActiveConfig() const { return activeConfig; }
+        const KernelPaths &ActivePaths() const { return activePaths; }
         const QUrl &CurrentHttpProxyUrl() const { return httpProxyUrl; }
         const QUrl &CurrentSocksProxyUrl() const { return socksProxyUrl; }
 

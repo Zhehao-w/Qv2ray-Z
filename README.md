@@ -134,6 +134,8 @@ Open **Groups** to search by group, connection name, protocol or address. **Copy
 
 Switching groups or choosing **Save** saves the current group. **Cancel** discards the current draft. **Save and Update Subscription** saves the group, subscription, DNS and routing settings together before downloading. During refresh, exact matches take priority so same-name nodes keep their identity even when reordered. Declining a filtered update cancels it. An incomplete response can add valid entries while retaining unmatched nodes.
 
+**Groups → Subscription** shows the last successful refresh recorded since v4.4 and when the next startup check is due. If your provider sends a `Subscription-Userinfo` header, the page also shows available usage, quota and expiry details. These figures come from the provider and can include other devices. A failed refresh keeps the previous figures. Changing the subscription address clears them.
+
 When auto-connect, **System Proxy on Connect** and **Qv2ray Proxy → System Proxy** are all enabled, startup subscription checks wait for the proxy to be configured. If startup fails or is cancelled, update manually under **Groups**. Direct and custom proxy downloads keep their existing startup behavior.
 
 When deleting a group, choose **Keep connections** to move its members to the default group. **Delete group and connections** removes the memberships and deletes profiles with no remaining group. Check the permanent deletion count before confirming. The default group is protected.
@@ -155,9 +157,19 @@ hysteria2://password@server.example:443?mport=30000-40000&upmbps=50&downmbps=100
 
 Sharing uses the [Hysteria URI format](https://v2.hysteria.network/docs/developers/URI-Scheme/) with extensions when needed. Other clients may ignore bandwidth, hopping or packet-size extensions. Use JSON export for settings that cannot round-trip through a link. To import a full Xray configuration, choose **Import → File or JSON → Import as Complex Config**.
 
+### Network tools
+
+**Tools → Route Inspector** previews a domain, IP address, host with port or HTTP(S) URL using a temporary Xray process. Choose TCP or UDP. The port defaults to 443, or 80 for HTTP. Choose the running configuration, a saved connection or global routing rules. **Preferences → Connection Settings → Test Route** opens the same tool. Save edits before testing.
+
+The preview shows the outbound and matching rule or the default outbound. It reads the Geo files on disk and never visits the destination. For a hostname, IP rules that require DNS can change the result. **Allow system DNS for IP rules** may send the hostname to your system resolver. The preview cannot reproduce custom DNS, application sniffing or live balancing decisions.
+
+**Tools → Network Diagnostics** checks Xray, Geo files, the system proxy for example.com and Windows loopback exemptions. When connected, it checks listeners and requests your RealPing URL through the running proxy. A separate system DNS lookup is optional. **Copy report** copies version and status details locally, excluding subscription URLs, profiles, credentials and file paths.
+
 ### Real latency
 
-Connect first and choose **Test Real Latency**. The test uses the running HTTP or SOCKS inbound, even if you have changed preferences without restarting Xray. Use an HTTP or HTTPS test URL that returns a 2xx or 3xx status. HTTP errors such as 407 or 502 count as failures. Hover over **Error** for details.
+Choose **Tools → Test All Connections** or right-click a group or selected nodes and choose **Test Real Latency**. Review the target and choose one to four parallel tests. Each simple profile uses a temporary local Xray process with the candidate outbound and no bypass rules. The active connection and system proxy stay unchanged. Linked nodes are tested once. Complex profiles are skipped. Sort by latency, retry failures or cancel the remaining tests.
+
+For a single connected node, **Test Real Latency** uses the active connection. The test uses the running HTTP or SOCKS inbound, even if you have changed preferences without restarting Xray. Use an HTTP or HTTPS test URL that returns a 2xx or 3xx status. HTTP errors such as 407 or 502 count as failures. Hover over **Error** for details.
 
 ### DNS settings
 
@@ -167,7 +179,7 @@ These settings are the defaults for Xray. A connection's own DNS takes priority,
 
 ### Windows AppContainer loopback exemptions
 
-If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, click **Loopback** next to **Groups** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
+If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, choose **Tools → Loopback Exemptions** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
 
 **Enable All** and **Disable All** apply to every detected AppContainer, including rows hidden by search or filters. Enabling all lets those apps reach local services and reduces their local network isolation. Exemptions without a detected app appear under **Unmatched exemptions**, where you can remove them explicitly. If Windows cannot read the app list or the exemptions, use **Refresh** before making changes.
 
@@ -175,7 +187,7 @@ Windows may ask for administrator approval when you apply a change. Exemptions t
 
 ### Launch apps through the proxy
 
-Open **Launch Apps** in the main window, choose **Add App…**, and select the Windows executable. Select a saved app and click **Launch through Proxy**, or launch it directly from the tray's **Launch Apps through Proxy** menu. The list is saved in your Qv2ray-Z profile.
+Open **Tools → Launch Apps** in the main window, choose **Add App…**, and select the Windows executable. Select a saved app and click **Launch through Proxy**, or launch it directly from the tray's **Launch Apps through Proxy** menu. The list is saved in your Qv2ray-Z profile.
 
 Connect to a server with an HTTP inbound before launching. Qv2ray-Z passes the active HTTP proxy to the new process through `HTTP_PROXY` and `HTTPS_PROXY` and adds loopback addresses to `NO_PROXY`. This also works with Windows system proxy disabled. The app and any relevant child processes must honor these variables. For apps such as Antigravity, exit any running copy first so the new process can receive the settings.
 

@@ -153,9 +153,11 @@ namespace Qv2ray::base
         QList<ConnectionId> connections;
         GroupRoutingId routeConfigId;
         SubscriptionConfigObject subscriptionOption;
+        QJsonObject subscriptionUsage;
+        qint64 lastSubscriptionSuccess = 0;
         GroupObject() : __Qv2rayConfigObjectBase(){};
-        JSONSTRUCT_COMPARE(GroupObject, isSubscription, connections, routeConfigId, subscriptionOption)
-        JSONSTRUCT_REGISTER(GroupObject, F(connections, isSubscription, routeConfigId, subscriptionOption), B(__Qv2rayConfigObjectBase))
+        JSONSTRUCT_COMPARE(GroupObject, isSubscription, connections, routeConfigId, subscriptionOption, subscriptionUsage, lastSubscriptionSuccess)
+        JSONSTRUCT_REGISTER(GroupObject, F(connections, isSubscription, routeConfigId, subscriptionOption, subscriptionUsage, lastSubscriptionSuccess), B(__Qv2rayConfigObjectBase))
     };
 
     enum StatisticsType
