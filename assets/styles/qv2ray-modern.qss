@@ -30,6 +30,10 @@ QDialog#PreferencesWindow QGroupBox {
     padding: 5px;
 }
 
+QWidget#dnsScrollContents QGroupBox {
+    padding: 2px 5px;
+}
+
 QLabel#outboundSettingsHeading {
     font-weight: 600;
 }
