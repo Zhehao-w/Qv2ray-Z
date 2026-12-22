@@ -21,7 +21,7 @@
      </property>
      <widget class="QWidget" name="tab_3">
       <attribute name="title">
-       <string>Protocol Settings</string>
+       <string>Transport</string>
       </attribute>
       <layout class="QGridLayout" name="gridLayout_3">
        <item row="1" column="0">
@@ -540,7 +540,7 @@
      </widget>
      <widget class="QWidget" name="tab">
       <attribute name="title">
-       <string>TLS Settings</string>
+       <string>Security</string>
       </attribute>
       <layout class="QFormLayout" name="formLayout">
        <item row="0" column="0">
@@ -675,7 +675,7 @@
      </widget>
      <widget class="QWidget" name="tab_2">
       <attribute name="title">
-       <string>SOCK Options</string>
+       <string>Socket options</string>
       </attribute>
       <layout class="QFormLayout" name="formLayout_4">
        <item row="0" column="0">

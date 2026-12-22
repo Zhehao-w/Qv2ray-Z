@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>pinnedPeerCertificateChainSha256 Editor</string>
+   <string>Certificate pins</string>
   </property>
   <layout class="QFormLayout" name="formLayout">
    <item row="0" column="0" colspan="2">
@@ -27,7 +27,7 @@
       <enum>QPlainTextEdit::NoWrap</enum>
      </property>
      <property name="placeholderText">
-      <string>One SHA-256 per line. eg: 50c393f158c3de2db92fa9661bfb00eda5b67c3a777c88524ed3417509631625 6e6ed938298daf79a0173ebca30521a72ab07a9f535bfd6b178e0fc39dff2f4d b635d5701f7b12310fa94fae8040d3fc816a4dc2f0682a14ed4103aae39c0bd6 </string>
+      <string>Enter one SHA-256 fingerprint per line (64 hexadecimal characters).</string>
      </property>
     </widget>
    </item>
@@ -40,7 +40,7 @@
       <set>QDialogButtonBox::Cancel|QDialogButtonBox::Help|QDialogButtonBox::Ok</set>
      </property>
      <property name="centerButtons">
-      <bool>true</bool>
+      <bool>false</bool>
      </property>
     </widget>
    </item>

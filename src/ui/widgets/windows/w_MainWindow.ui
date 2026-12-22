@@ -385,7 +385,7 @@
              <item>
               <layout class="QHBoxLayout" name="sessionHeader" stretch="1,0,0">
                <item>
-                <widget class="QLabel" name="activeNode">
+                <widget class="ElidedLabel" name="activeNode">
                  <property name="text">
                   <string>Disconnected</string>
                  </property>
@@ -555,6 +555,12 @@
                 <property name="bottomMargin">
                  <number>0</number>
                 </property>
+                <item row="0" column="0">
+                 <widget class="QLabel" name="chartEmpty">
+                  <property name="text"><string>Connect to view live traffic</string></property>
+                  <property name="alignment"><set>Qt::AlignCenter</set></property>
+                 </widget>
+                </item>
                </layout>
               </widget>
              </item>
@@ -825,7 +831,7 @@
       <property name="frameShape">
        <enum>QFrame::NoFrame</enum>
       </property>
-      <layout class="QHBoxLayout" name="horizontalLayout_2">
+      <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0,0">
        <property name="spacing">
         <number>6</number>
        </property>
@@ -842,7 +848,7 @@
         <number>0</number>
        </property>
        <item>
-        <widget class="QLabel" name="connetionStatusLabel">
+        <widget class="ElidedLabel" name="connetionStatusLabel">
           <property name="textFormat"><enum>Qt::PlainText</enum></property>
          <property name="minimumSize">
           <size>
@@ -862,121 +868,9 @@
         </widget>
        </item>
        <item>
-        <spacer name="statusSpacer">
-         <property name="orientation">
-          <enum>Qt::Horizontal</enum>
-         </property>
-         <property name="sizeType">
-          <enum>QSizePolicy::Expanding</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>40</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-       <item>
-        <widget class="QLabel" name="label_5">
-         <property name="text">
-          <string>Speed</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QWidget" name="updownImageBox" native="true">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>20</width>
-           <height>20</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>20</width>
-           <height>20</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
         <widget class="QLabel" name="netspeedLabel">
-         <property name="minimumSize">
-          <size>
-           <width>80</width>
-           <height>0</height>
-          </size>
-         </property>
-         <property name="font">
-          <font>
-           <pointsize>8</pointsize>
-          </font>
-         </property>
-         <property name="toolTip">
-          <string>Upload/Download speed</string>
-         </property>
-         <property name="text">
-          <string>0.00 B/s
-0.00 B/s</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QLabel" name="label_6">
-         <property name="text">
-          <string>Node total</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QWidget" name="updownImageBox_2" native="true">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>20</width>
-           <height>20</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>20</width>
-           <height>20</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QLabel" name="dataamountLabel">
-         <property name="minimumSize">
-          <size>
-           <width>80</width>
-           <height>0</height>
-          </size>
-         </property>
-         <property name="font">
-          <font>
-           <pointsize>8</pointsize>
-          </font>
-         </property>
-         <property name="toolTip">
-          <string>Saved upload and download totals for this node</string>
-         </property>
-         <property name="text">
-          <string>0.00 B
-0.00 B</string>
-         </property>
+         <property name="text"><string/></property>
+         <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
         </widget>
        </item>
       </layout>
@@ -992,6 +886,13 @@
   <tabstop>newConnectionBtn</tabstop>
   <tabstop>importConfigButton</tabstop>
  </tabstops>
+ <customwidgets>
+  <customwidget>
+   <class>ElidedLabel</class>
+   <extends>QLabel</extends>
+   <header>ui/widgets/common/ElidedLabel.hpp</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="../../../../resources.new.qrc"/>
  </resources>

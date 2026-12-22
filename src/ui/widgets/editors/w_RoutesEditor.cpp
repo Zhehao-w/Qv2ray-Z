@@ -31,15 +31,15 @@ namespace
 {
     constexpr auto NODE_TAB_ROUTE_EDITOR = 0;
     constexpr auto NODE_TAB_CHAIN_EDITOR = 1;
-    constexpr auto LightNodeStyle = R"({"NodeStyle": {"NormalBoundaryColor": "darkgray","SelectedBoundaryColor": "deepskyblue",
-                                    "GradientColor0": "mintcream","GradientColor1": "mintcream","GradientColor2": "mintcream",
-                                    "GradientColor3": "mintcream","ShadowColor": [200, 200, 200],"FontColor": [10, 10, 10],
+    constexpr auto LightNodeStyle = R"({"NodeStyle": {"NormalBoundaryColor": "#b7c3d2","SelectedBoundaryColor": "#2174ba",
+                                    "GradientColor0": "white","GradientColor1": "white","GradientColor2": "white",
+                                    "GradientColor3": "white","ShadowColor": [200, 200, 200],"FontColor": [10, 10, 10],
                                     "FontColorFaded": [100, 100, 100],"ConnectionPointColor": "white","PenWidth": 2.0,"HoveredPenWidth": 2.5,
                                     "ConnectionPointDiameter": 10.0,"Opacity": 1.0}})";
     constexpr auto LightViewStyle =
-        R"({"GraphicsViewStyle": {"BackgroundColor": [255, 255, 240],"FineGridColor": [245, 245, 230],"CoarseGridColor": [235, 235, 220]}})";
-    constexpr auto LightConnectionStyle = R"({"ConnectionStyle": {"ConstructionColor": "gray","NormalColor": "black","SelectedColor": "gray",
-                                          "SelectedHaloColor": "deepskyblue","HoveredColor": "deepskyblue","LineWidth": 3.0,"ConstructionLineWidth": 2.0,
+        R"({"GraphicsViewStyle": {"BackgroundColor": [249, 250, 252],"FineGridColor": [242, 244, 248],"CoarseGridColor": [223, 229, 237]}})";
+    constexpr auto LightConnectionStyle = R"({"ConnectionStyle": {"ConstructionColor": "gray","NormalColor": "#526780","SelectedColor": "gray",
+                                          "SelectedHaloColor": "#2174ba","HoveredColor": "#2174ba","LineWidth": 3.0,"ConstructionLineWidth": 2.0,
                                           "PointDiameter": 10.0,"UseDataDefinedColors": false}})";
     constexpr auto IMPORT_ALL_CONNECTIONS_FAKE_ID = "__ALL_CONNECTIONS__";
     constexpr auto IMPORT_ALL_CONNECTIONS_SEPARATOR = "_";
@@ -109,8 +109,20 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
     nodeDispatcher->LoadFullConfig(root);
     dnsWidget->SetDNSObject(DNSObject{}, FakeDNSObject::fromJson(root.value("fakedns").toObject()));
     dnsWidget->SetDNSJson(root.value("dns"));
-    if (root.contains("dns") && !root.value("dns").isObject())
-        dnsWidget->setEnabled(false);
+    const auto dns = root.value("dns");
+    const bool editable = dns.isUndefined() || dns.isObject();
+    overrideDns->setEnabled(editable);
+    if (!editable)
+        overrideDns->setText(tr("Custom DNS is read-only. Use the JSON editor to change it."));
+    overrideDns->setChecked(!dns.toObject().isEmpty());
+    const auto showDns = [this](bool custom) {
+        dnsEditorUIWidget->setVisible(custom);
+        overrideDns->setToolTip(custom ? tr("Uncheck and save to remove this DNS override.")
+                                       : tr("DNS is inherited from group or global settings."));
+    };
+    connect(overrideDns, &QCheckBox::toggled, this, showDns);
+    showDns(overrideDns->isChecked());
+    gridLayout_5->setRowStretch(1, 1);
     if (root.contains("fakedns") && !root.value("fakedns").isObject())
     {
         dnsWidget->findChild<QWidget *>("fakeDNSIPPool")->setEnabled(false);
@@ -143,6 +155,7 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
 
 void RouteEditor::OnDispatcherInboundOutboundHovered(const QString &tag, const ProtocolSettingsInfoObject &info)
 {
+    statusLabel->clear();
     tagLabel->setText(tag);
     hostLabel->setText(info.address);
     portLabel->setNum(info.port);
@@ -204,6 +217,17 @@ void RouteEditor::OnDispatcherObjectTagChanged(ComplexTagNodeMode t, const QStri
 void RouteEditor::OnDispatcherEditChainRequested(const QString &)
 {
     nodesTab->setCurrentIndex(NODE_TAB_CHAIN_EDITOR);
+}
+
+void RouteEditor::accept()
+{
+    if (overrideDns->isChecked() && dnsWidget->GetDNSJson().toObject().isEmpty())
+    {
+        nodesTab->setCurrentWidget(tab_2);
+        QvMessageBoxWarn(this, tr("Custom DNS"), tr("Add DNS settings or uncheck custom DNS to inherit the defaults."));
+        return;
+    }
+    QvDialog::accept();
 }
 
 CONFIGROOT RouteEditor::OpenEditor()
@@ -288,8 +312,10 @@ CONFIGROOT RouteEditor::OpenEditor()
     }
     root["outbounds"] = outboundsArray;
     // Preserve opaque fields and patch only values changed from the displayed state.
-    if (dnsWidget->isEnabled())
+    if (overrideDns->isChecked())
         root["dns"] = dnsWidget->GetDNSJson();
+    else if (!original.value("dns").toObject().isEmpty())
+        root.remove("dns");
     const auto MergeEditedFields = [&](const QString &key, const QJsonObject &current)
     {
         const auto baseline = auxiliaryBaseline.value(key).toObject();
@@ -306,7 +332,8 @@ CONFIGROOT RouteEditor::OpenEditor()
         if (changed)
             root[key] = object;
     };
-    MergeEditedFields("fakedns", dnsWidget->GetDNSObject().second.toJson());
+    if (overrideDns->isChecked())
+        MergeEditedFields("fakedns", dnsWidget->GetDNSObject().second.toJson());
     MergeEditedFields("browserForwarder", { { "listenAddr", bfListenIPTxt->text() }, { "listenPort", bfListenPortTxt->value() } });
     MergeEditedFields("observatory", { { "subjectSelector", QJsonArray::fromStringList(SplitLines(obSubjectSelectorTxt->toPlainText())) } });
     return root;

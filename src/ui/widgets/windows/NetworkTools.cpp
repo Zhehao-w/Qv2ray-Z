@@ -125,6 +125,7 @@ namespace Qv2ray::ui::tools
         auto network = new QComboBox;
         network->addItems({ "TCP", "UDP" });
         auto test = new QPushButton("Test");
+        test->setObjectName("primaryAction");
         test->setDefault(true);
         auto row = new QHBoxLayout;
         row->addWidget(input, 1);
@@ -272,7 +273,8 @@ namespace Qv2ray::ui::tools
         auto copy = new QPushButton("Copy report");
         copy->setEnabled(false);
         dialog.footer->insertWidget(0, copy);
-        dialog.footer->addWidget(run);
+        run->setObjectName("primaryAction");
+        dialog.footer->insertWidget(dialog.footer->indexOf(dialog.close), run);
         QString report;
         QObject::connect(copy, &QPushButton::clicked, &dialog, [&] {
             QApplication::clipboard()->setText(report);
@@ -316,10 +318,12 @@ namespace Qv2ray::ui::tools
 #endif
                 return results;
             }, probe::Pool()).then(&dialog, [&](const probe::Findings &values) {
+                int failures = 0;
                 for (auto it = checks.cbegin(); it != checks.cend(); ++it)
                 {
                     const auto result = values.value(it.key());
                     const bool failed = result.state == State::Failed;
+                    failures += failed;
                     const bool skipped = result.state == State::Skipped;
                     const QString icon = skipped ? "—  " : failed ? "✗  " : "✓  ";
                     auto label = it.value().second;
@@ -327,7 +331,7 @@ namespace Qv2ray::ui::tools
                     label->setText(icon + result.message);
                     report += "\n" + it.value().first + ": " + result.message;
                 }
-                dialog.status->setText("Checks complete");
+                dialog.status->setText(failures ? QString("Failed checks: %1").arg(failures) : "Checks complete");
                 run->setEnabled(true);
                 copy->setEnabled(true);
                 resolve->setEnabled(true);
@@ -547,8 +551,9 @@ namespace Qv2ray::ui::tools
                 progress->hide();
                 content->addWidget(progress);
                 footer->insertWidget(1, retry);
-                footer->addWidget(run);
-                footer->addWidget(stop);
+                run->setObjectName("primaryAction");
+                footer->insertWidget(footer->indexOf(close), run);
+                footer->insertWidget(footer->indexOf(close), stop);
                 stop->hide();
                 connect(stop, &QPushButton::clicked, this, [this] {
                     stop->setEnabled(false);

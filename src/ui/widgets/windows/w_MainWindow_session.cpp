@@ -102,8 +102,8 @@ void MainWindow::refreshControls()
                                                            : tr("Use this connection as the Windows system proxy"));
 #endif
     const auto name = active ? GetDisplayName(lastConnected.connectionId) : tr("Disconnected");
-    activeNode->setText(active ? "●  " + GetDisplayName(lastConnected.connectionId, 26) : name);
-    activeNode->setToolTip(name);
+    activeNode->setText(name);
+    activeNode->setConnected(active);
     activeNode->setStyleSheet(active ? "color: " + Qv2ray::ui::StatusColor(Qv2ray::ui::Tone::Good, palette()).name() : QString());
 }
 
@@ -112,6 +112,10 @@ void MainWindow::setSession(const ConnectionGroupPair &id)
     sessionTime.invalidate();
     sessionUsage.clear();
     speedChartWidget->Clear();
+    netspeedLabel->clear();
+    chartEmpty->setVisible(id.isEmpty());
+    speedChartWidget->setVisible(!id.isEmpty());
+    clearChartBtn->setVisible(!id.isEmpty());
     if (!id.isEmpty())
         sessionTime.start();
     sessionLatency->setEnabled(!id.isEmpty());

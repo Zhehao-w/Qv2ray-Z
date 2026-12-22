@@ -73,7 +73,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0">
          <item>
-          <widget class="QLabel" name="connNameLabel">
+          <widget class="ElidedLabel" name="connNameLabel">
            <property name="font">
             <font>
              <pointsize>11</pointsize>
@@ -99,7 +99,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0">
          <item>
-          <widget class="QLabel" name="connTypeLabel">
+          <widget class="ElidedLabel" name="connTypeLabel">
            <property name="font">
             <font>
              <pointsize>9</pointsize>
@@ -153,6 +153,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ElidedLabel</class>
+   <extends>QLabel</extends>
+   <header>ui/widgets/common/ElidedLabel.hpp</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

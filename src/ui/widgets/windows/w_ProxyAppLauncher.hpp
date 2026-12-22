@@ -27,6 +27,7 @@ class ProxyAppLauncherDialog : public QDialog
 
     QTreeWidget *appList;
     QLabel *status;
+    QLabel *emptyHint;
     QPushButton *renameButton;
     QPushButton *removeButton;
     QPushButton *launchButton;

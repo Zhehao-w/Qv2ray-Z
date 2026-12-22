@@ -57,6 +57,8 @@ namespace
 ImportConfigWindow::ImportConfigWindow(QWidget *parent) : QvDialog(parent)
 {
     setupUi(this);
+    vmessConnectionStringTxt->setFocus();
+    vmessConnectionStringTxt->setTabChangesFocus(true);
     setWindowTitle(tr("Import Connections"));
     connect(pasteQrBtn, &QPushButton::clicked, this, [this] {
         const auto links = ReadQrLinks(QGuiApplication::clipboard()->image());

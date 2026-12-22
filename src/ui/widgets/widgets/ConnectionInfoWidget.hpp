@@ -23,8 +23,7 @@ class ConnectionInfoWidget
   private slots:
     void on_connectBtn_clicked();
     void on_editBtn_clicked();
-    void on_editJsonBtn_clicked();
-    void on_deleteBtn_clicked();
+    void removeSelection();
 
     void OnGroupRenamed(const GroupId &id, const QString &oldName, const QString &newName);
     void OnConnectionRenamed(const ConnectionId &id, const QString &oldName, const QString &newName);
@@ -35,6 +34,8 @@ class ConnectionInfoWidget
     void on_latencyBtn_clicked();
 
   private:
+    QAction *jsonAction;
+    QAction *removeAction;
     void updateColorScheme();
     void setConnectionAction(bool connected);
     void updateConnectionAction();

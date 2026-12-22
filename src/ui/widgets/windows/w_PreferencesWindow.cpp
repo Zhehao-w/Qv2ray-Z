@@ -49,6 +49,7 @@ using Qv2ray::common::validation::IsValidIPAddress;
 PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), CurrentConfig()
 {
     setupUi(this);
+    horizontalLayout_11->setAlignment(groupBox, Qt::AlignTop);
 #ifdef Q_OS_WIN
     auto *loopbackButton = new QPushButton(tr("Manage…"), groupBox9);
     loopbackButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
@@ -205,6 +206,17 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
         //
     }
     // Connection Settings
+    const auto resetCoreStatus = [this] {
+        const QDir directory(QCoreApplication::applicationDirPath());
+        QFile manifest(directory.filePath("release-manifest.json"));
+        QString bundled;
+        if (QFileInfo(vCorePathTxt->text()) == QFileInfo(directory.filePath("xray.exe")) && manifest.open(QIODevice::ReadOnly))
+            bundled = QJsonDocument::fromJson(manifest.read(65536)).object().value("xray_version").toString();
+        coreStatus->setText(bundled.isEmpty() ? tr("Check the selected executable and Geo files.") : tr("Bundled Xray · %1").arg(bundled));
+    };
+    resetCoreStatus();
+    connect(vCorePathTxt, &QLineEdit::textChanged, this, resetCoreStatus);
+    connect(vCoreAssetsPathTxt, &QLineEdit::textChanged, this, resetCoreStatus);
     const auto apiFields = [this](bool enabled) {
         const bool active = enabled && !QvCoreApplication->StartupArguments.noAPI;
         statsPortBox->setEnabled(active);
@@ -308,7 +320,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     setSysProxyCB->setChecked(CurrentConfig.inboundConfig.systemProxySettings.setSystemProxy);
     //
     const auto showForwardProxy = [this](bool enabled) {
-        label_65->setText(enabled ? tr("Applies to simple connections.") : tr("Enable to route the proxy connection through another server."));
+        label_65->setText(enabled ? tr("Applies to simple connections.") : tr("Use another server to reach your proxy."));
         for (int row = 1; row < formLayout_8->rowCount(); ++row)
             formLayout_8->setRowVisible(row, enabled);
     };
@@ -326,7 +338,7 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     showTProxy(tproxyGroupBox->isChecked());
     connect(tproxyGroupBox, &QGroupBox::toggled, this, showTProxy);
     // Keep checkboxes with a separate form label named for assistive technology.
-    for (auto form : { formLayout_5, formLayout_7, formLayout_2, formLayout_8, formLayout_9, formLayout_10, formLayout_12 })
+    for (auto form : { formLayout_5, formLayout_7, formLayout_2, formLayout_8, formLayout_9, formLayout_10, statisticsLayout, formLayout_12 })
     {
         for (int row = 0; row < form->rowCount(); ++row)
         {
@@ -339,11 +351,11 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog(parent), Curren
     }
     const auto advanced = [this](bool expanded) {
         advancedBehaviorToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        for (int row = 1; row < formLayout_5->rowCount(); ++row)
+        for (int row = 2; row < formLayout_5->rowCount(); ++row)
             formLayout_5->setRowVisible(row, expanded);
     };
     connect(advancedBehaviorToggle, &QToolButton::toggled, this, advanced);
-    advancedBehaviorToggle->setChecked(autoRecoveryCB->isChecked() || setTestLatencyCB->isChecked() || setTestLatencyOnConnectedCB->isChecked() || disableSystemRootCB->isChecked());
+    advancedBehaviorToggle->setChecked(setTestLatencyCB->isChecked() || setTestLatencyOnConnectedCB->isChecked() || disableSystemRootCB->isChecked());
     advanced(advancedBehaviorToggle->isChecked());
     finishedLoading = true;
 }
@@ -829,17 +841,17 @@ void PreferencesWindow::on_checkVCoreSettings_clicked()
 
     if (QV2RAY_FEATURE(kernel_check_filename) && QFileInfo(vcorePath) == QFileInfo(QCoreApplication::applicationFilePath()))
     {
-        QvMessageBoxWarn(this, tr("Check Xray Core"), tr("Select the Xray executable instead of Qv2ray-Z."));
+        coreStatus->setText(tr("Select the Xray executable instead of Qv2ray-Z."));
         return;
     }
     const auto &routing = CurrentConfig.defaultRouteConfig.connectionConfig;
     const auto [ready, message] = V2RayKernelInstance::ValidateKernel(vcorePath, vAssetsPath, routing.bypassLAN || (routing.enableProxy && routing.bypassCN));
     if (!ready)
-        QvMessageBoxWarn(this, tr("Check Xray Core"), *message);
+        coreStatus->setText(*message);
     else if (QV2RAY_FEATURE(kernel_check_output) && !message->contains("xray", Qt::CaseInsensitive) && !message->contains("v2ray", Qt::CaseInsensitive))
-        QvMessageBoxWarn(this, tr("Check Xray Core"), tr("Unexpected version output: %1").arg(*message));
+        coreStatus->setText(tr("Unexpected version output: %1").arg(*message));
     else
-        QvMessageBoxInfo(this, tr("Xray Core"), tr("Ready · %1\nRequired Geo files are available.").arg(*message));
+        coreStatus->setText(tr("Ready · %1").arg(message->section('\n', 0, 0)));
 }
 
 void PreferencesWindow::on_httpGroupBox_clicked(bool checked)

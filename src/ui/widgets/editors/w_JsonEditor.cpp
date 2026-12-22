@@ -3,91 +3,66 @@
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
-JsonEditor::JsonEditor(QJsonObject rootObject, QWidget *parent) : QDialog(parent)
+#include <QFontDatabase>
+#include <QShortcut>
+
+JsonEditor::JsonEditor(QJsonObject rootObject, QWidget *parent) : QDialog(parent), original(rootObject)
 {
     setupUi(this);
-    //
-    original = rootObject;
-    final = rootObject;
-    QString jsonString = JsonToString(rootObject);
-
-    if (VerifyJsonString(jsonString).isEmpty())
-    {
-        jsonTree->setModel(&model);
-        model.loadJson(QJsonDocument(rootObject).toJson());
-    }
-    else
-    {
-        QvMessageBoxWarn(this, tr("Json Contains Syntax Errors"), tr("Original Json may contain syntax errors. Json tree is disabled."));
-    }
-
-    jsonEditor->setText(JsonToString(rootObject));
-    jsonTree->expandAll();
-    jsonTree->resizeColumnToContents(0);
+    jsonTree->setModel(&model);
+    jsonEditor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    jsonEditor->setPlainText(JsonToString(rootObject));
+    const QKeySequence format(Qt::CTRL | Qt::SHIFT | Qt::Key_F);
+    formatJsonBtn->setToolTip(tr("Format JSON (%1)").arg(format.toString(QKeySequence::NativeText)));
+    connect(new QShortcut(format, this), &QShortcut::activated, this, &JsonEditor::on_formatJsonBtn_clicked);
 }
 
 QJsonObject JsonEditor::OpenEditor()
 {
-    int resultCode = this->exec();
-    auto string = jsonEditor->toPlainText();
-
-    while (resultCode == QDialog::Accepted && !VerifyJsonString(string).isEmpty())
-    {
-        QvMessageBoxWarn(this, tr("Json Contains Syntax Errors"), tr("You must correct these errors before continuing."));
-        resultCode = this->exec();
-        string = jsonEditor->toPlainText();
-    }
-
-    return resultCode == QDialog::Accepted ? final : original;
+    return exec() == QDialog::Accepted ? final : original;
 }
 
-JsonEditor::~JsonEditor()
+void JsonEditor::accept()
 {
+    if (errorPosition < 0)
+        return QDialog::accept();
+    auto cursor = jsonEditor->textCursor();
+    cursor.setPosition(errorPosition);
+    jsonEditor->setTextCursor(cursor);
+    jsonEditor->centerCursor();
+    jsonEditor->setFocus();
 }
 
 void JsonEditor::on_jsonEditor_textChanged()
 {
-    auto string = jsonEditor->toPlainText();
-    auto VerifyResult = VerifyJsonString(string);
-    jsonValidateStatus->setText(VerifyResult);
-
-    if (VerifyResult.isEmpty())
+    const auto bytes = jsonEditor->toPlainText().toUtf8();
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(bytes, &error);
+    formatJsonBtn->setEnabled(document.isObject());
+    jsonTree->setEnabled(document.isObject());
+    if (!document.isObject())
     {
-        BLACK(jsonEditor);
-        final = JsonFromString(string);
-        model.loadJson(QJsonDocument(final).toJson());
-        jsonTree->expandAll();
-        jsonTree->resizeColumnToContents(0);
+        const auto prefix = QString::fromUtf8(bytes.left(error.offset));
+        errorPosition = prefix.size();
+        const auto reason = error.error == QJsonParseError::NoError ? tr("Expected a JSON object") : error.errorString();
+        jsonValidateStatus->setText(tr("Line %1, column %2 · %3").arg(prefix.count('\n') + 1).arg(prefix.size() - prefix.lastIndexOf('\n')).arg(reason));
+        return;
     }
-    else
-    {
-        RED(jsonEditor);
-    }
+    errorPosition = -1;
+    jsonValidateStatus->clear();
+    final = document.object();
+    model.loadJson(document.toJson());
+    jsonTree->expandAll();
+    jsonTree->resizeColumnToContents(0);
 }
 
 void JsonEditor::on_formatJsonBtn_clicked()
 {
-    auto string = jsonEditor->toPlainText();
-    auto VerifyResult = VerifyJsonString(string);
-    jsonValidateStatus->setText(VerifyResult);
-
-    if (VerifyResult.isEmpty())
-    {
-        BLACK(jsonEditor);
-        jsonEditor->setPlainText(JsonToString(JsonFromString(string)));
-        model.loadJson(QJsonDocument(JsonFromString(string)).toJson());
-        jsonTree->setModel(&model);
-        jsonTree->expandAll();
-        jsonTree->resizeColumnToContents(0);
-    }
-    else
-    {
-        RED(jsonEditor);
-        QvMessageBoxWarn(this, tr("Syntax Errors"), tr("Please fix the JSON errors or remove the comments before continue"));
-    }
+    if (errorPosition < 0)
+        jsonEditor->setPlainText(JsonToString(final));
 }
 
 void JsonEditor::on_removeCommentsBtn_clicked()
 {
-    jsonEditor->setPlainText(JsonToString(JsonFromString(jsonEditor->toPlainText())));
+    jsonEditor->setPlainText(RemoveJsonComments(jsonEditor->toPlainText()));
 }

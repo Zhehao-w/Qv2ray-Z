@@ -174,6 +174,15 @@ void SpeedWidget::UpdateSpeedPlotSettings()
 
     const auto getPen = [](const QvGraphPenConfig &conf) {
         QPen p{ { conf.R, conf.G, conf.B } };
+        // Refresh the original palette without overwriting custom graph settings.
+        if (conf == Qv2rayConfig_Graph::DefaultPen.value1)
+            p.setColor(QColor("#17744f"));
+        else if (conf == Qv2rayConfig_Graph::DefaultPen.value2)
+            p.setColor(QColor("#206da7"));
+        else if (conf == Qv2rayConfig_Graph::DirectPen.value1)
+            p.setColor(QColor("#8b5aad"));
+        else if (conf == Qv2rayConfig_Graph::DirectPen.value2)
+            p.setColor(QColor("#b25e12"));
         p.setStyle(conf.style);
         p.setWidthF(conf.width);
         return p;
@@ -239,6 +248,7 @@ void SpeedWidget::paintEvent(QPaintEvent *)
     QPainter painter(viewport());
     painter.setRenderHints(QPainter::Antialiasing);
     //
+    painter.setPen(QColor("#596273"));
     const auto fontMetrics = painter.fontMetrics();
     rect.adjust(0, fontMetrics.height(), 0, 0); // Add top padding for top speed text
     //
@@ -252,7 +262,8 @@ void SpeedWidget::paintEvent(QPaintEvent *)
     {
         QRectF labelRect(rect.topLeft() + QPointF(-yAxisWidth, (i++) * 0.25 * rect.height() - fontMetrics.height()),
                          QSizeF(2 * yAxisWidth, fontMetrics.height()));
-        painter.drawText(labelRect, label, Qt::AlignRight | Qt::AlignTop);
+        if (i == 5 || (niceScale.arg > 0 && (i % 2 || rect.height() >= fontMetrics.height() * 7)))
+            painter.drawText(labelRect, label, Qt::AlignRight | Qt::AlignTop);
     }
 
     // draw grid lines
@@ -260,7 +271,7 @@ void SpeedWidget::paintEvent(QPaintEvent *)
     QPen gridPen;
     gridPen.setStyle(Qt::DashLine);
     gridPen.setWidthF(1);
-    gridPen.setColor(QColor(128, 128, 128, 128));
+    gridPen.setColor(QColor(110, 122, 140, 48));
     // Set antialiasing for graphs
     painter.setPen(gridPen);
     painter.drawLine(fullRect.left(), rect.top(), rect.right(), rect.top());
@@ -294,7 +305,19 @@ void SpeedWidget::paintEvent(QPaintEvent *)
             points.push_back({ newX, newY });
         }
 
-        painter.setPen(m_properties[id].pen);
+        const auto pen = m_properties[id].pen;
+        if (points.size() > 1 && pen.style() == Qt::SolidLine)
+        {
+            QPolygon area(points);
+            area << QPoint(points.last().x(), rect.bottom()) << QPoint(points.first().x(), rect.bottom());
+            auto tint = pen.color();
+            tint.setAlpha(22);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tint);
+            painter.drawPolygon(area);
+            painter.setBrush(Qt::NoBrush);
+        }
+        painter.setPen(pen);
         painter.drawPolyline(points.data(), points.size());
     }
 

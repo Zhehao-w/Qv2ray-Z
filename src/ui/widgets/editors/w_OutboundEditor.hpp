@@ -39,6 +39,7 @@ class OutboundEditor
     QString tag;
     QLineEdit *nameTxt = nullptr;
     void reloadGUI();
+    void updateAdvancedSettings();
     bool useForwardProxy;
     OUTBOUND generateConnectionJson();
     OUTBOUND originalConfig;

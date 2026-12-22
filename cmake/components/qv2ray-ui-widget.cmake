@@ -59,6 +59,7 @@ set(_QV2RAY_UI_SOURCES
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/Qv2rayWidgetApplication.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/Qv2rayWidgetApplication.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/WidgetUIBase.hpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/ElidedLabel.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/QJsonModel.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/QJsonModel.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/StyleManager.cpp
@@ -89,6 +90,7 @@ set(_QV2RAY_UI_SOURCES
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_InboundEditor.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_JsonEditor.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_JsonEditor.hpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/JsonTextEdit.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_OutboundEditor.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_OutboundEditor.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/editors/w_RoutesEditor.hpp
