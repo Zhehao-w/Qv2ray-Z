@@ -94,12 +94,23 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     const auto paths = Qv2ray::core::kernel::V2RayKernelInstance::EffectiveKernelPaths(kernel.KernelPath(), kernel.AssetsPath());
     routeSettingsWidget = new RouteSettingsMatrixWidget(paths.assets, this);
     //
-    dnsSettingsGB->setLayout(new QGridLayout(dnsSettingsGB));
-    dnsSettingsGB->layout()->addWidget(dnsSettingsWidget);
-    //
-    routeSettingsGB->setLayout(new QGridLayout(routeSettingsGB));
-    routeSettingsGB->layout()->addWidget(routeSettingsWidget);
-    //
+    const auto bindOverride = [](QGroupBox *box, QWidget *editor, const QString &message) {
+        auto layout = new QVBoxLayout(box);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto hint = new QLabel(message, box);
+        hint->setAlignment(Qt::AlignCenter);
+        hint->setWordWrap(true);
+        layout->addWidget(hint);
+        layout->addWidget(editor);
+        const auto update = [editor, hint](bool enabled) {
+            editor->setVisible(enabled);
+            hint->setVisible(!enabled);
+        };
+        connect(box, &QGroupBox::toggled, box, update);
+        update(box->isChecked());
+    };
+    bindOverride(dnsSettingsGB, dnsSettingsWidget, tr("Using global DNS settings. Enable custom DNS to edit this group."));
+    bindOverride(routeSettingsGB, routeSettingsWidget, tr("Using global routing rules. Enable custom routing to edit this group."));
     updateColorScheme();
     addGroupButton->setText(tr("Add"));
     removeGroupButton->setText(tr("Delete"));
@@ -176,6 +187,8 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog(parent)
     connect(subAddrTxt, &QLineEdit::textChanged, this, &GroupManager::showSubscriptionInfo);
     connect(groupIsSubscriptionGroup, &QGroupBox::toggled, this, &GroupManager::showSubscriptionInfo);
     updateStatus = new QLabel(this);
+    updateStatus->setTextFormat(Qt::PlainText);
+    updateStatus->setWordWrap(true);
     verticalLayout->insertWidget(verticalLayout->count() - 1, updateStatus);
     connect(ConnectionManager, &QvConfigHandler::SubscriptionFinished, this, [this](const GroupId &id, bool applied) {
         if (updatingGroup == id)

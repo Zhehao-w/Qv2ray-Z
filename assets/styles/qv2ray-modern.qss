@@ -30,6 +30,10 @@ QDialog#PreferencesWindow QGroupBox {
     padding: 5px;
 }
 
+QWidget#dnsScrollContents QGroupBox {
+    padding: 2px 5px;
+}
+
 QLabel#outboundSettingsHeading {
     font-weight: 600;
 }
@@ -42,6 +46,7 @@ QFrame#effectiveRoutingCard {
 
 QLabel#hy2Heading,
 QLabel#effectiveRoutingHeading,
+QLabel#optionsHeading,
 QLabel#geoRulesHeading,
 QLabel#dnsScopeHeading,
 QLabel#routeScopeHeading,
@@ -51,6 +56,8 @@ QLabel#aboutConfigHeading {
     font-weight: 600;
 }
 
+QLabel#coreStatus,
+QLabel#createdAtLabel,
 QLabel#geoFullVersion,
 QLabel#geoCnPrivateVersion,
 QLabel#geoVersionUnknown,
@@ -92,11 +99,7 @@ QLineEdit#configDirectoryPath {
 }
 
 QLineEdit#configDirectoryPath:focus {
-    border-color: #397fbb;
-}
-
-QFrame#connectionOptionsDivider {
-    color: #dddde2;
+    border-color: #266eaa;
 }
 
 QLabel#serverAddressError {
@@ -168,7 +171,7 @@ QTextBrowser {
     border: 1px solid #d8d8dc;
     border-radius: 7px;
     padding: 2px 7px;
-    selection-background-color: #397fbb;
+    selection-background-color: #266eaa;
     selection-color: #ffffff;
 }
 
@@ -179,7 +182,7 @@ QDoubleSpinBox:focus,
 QTextEdit:focus,
 QPlainTextEdit:focus,
 QTextBrowser:focus {
-    border-color: #397fbb;
+    border-color: #266eaa;
 }
 
 QComboBox {
@@ -257,7 +260,7 @@ QTabBar::tab:hover {
 
 QTabBar::tab:selected {
     color: #326f9f;
-    border-bottom-color: #397fbb;
+    border-bottom-color: #266eaa;
 }
 
 QTreeView,
@@ -458,7 +461,7 @@ QLabel#appTitleLabel {
 }
 
 QLabel#appSubtitleLabel {
-    color: #7a7a80;
+    color: #616674;
     padding-left: 4px;
 }
 
@@ -466,15 +469,19 @@ QPushButton#connectBtn {
     min-width: 68px;
 }
 
+QPushButton#primaryAction,
+QPushButton#beginImportBtn,
 QPushButton#newConnectionBtn,
 QPushButton#launchProxyAppButton,
 QPushButton#connectBtn {
     color: #ffffff;
-    background: #397fbb;
-    border-color: #397fbb;
+    background: #266eaa;
+    border-color: #266eaa;
     font-weight: 600;
 }
 
+QPushButton#primaryAction:hover,
+QPushButton#beginImportBtn:hover,
 QPushButton#newConnectionBtn:hover,
 QPushButton#launchProxyAppButton:hover,
 QPushButton#connectBtn:hover {
@@ -482,6 +489,8 @@ QPushButton#connectBtn:hover {
     border-color: #3273ac;
 }
 
+QPushButton#primaryAction:pressed,
+QPushButton#beginImportBtn:pressed,
 QPushButton#newConnectionBtn:pressed,
 QPushButton#launchProxyAppButton:pressed,
 QPushButton#connectBtn:pressed {
@@ -491,13 +500,13 @@ QPushButton#connectBtn:pressed {
 
 QPushButton#connectBtn[connectionState="disconnect"] {
     color: #ffffff;
-    background: #c7655a;
-    border-color: #c7655a;
+    background: #b3483f;
+    border-color: #b3483f;
 }
 
 QPushButton#connectBtn[connectionState="disconnect"]:hover {
-    background: #b95950;
-    border-color: #b95950;
+    background: #a03932;
+    border-color: #a03932;
 }
 
 QPushButton#connectBtn[connectionState="disconnect"]:pressed {
@@ -505,6 +514,8 @@ QPushButton#connectBtn[connectionState="disconnect"]:pressed {
     border-color: #a95048;
 }
 
+QPushButton#primaryAction:disabled,
+QPushButton#beginImportBtn:disabled,
 QPushButton#connectBtn:disabled,
 QPushButton#launchProxyAppButton:disabled {
     color: #8f8f95;
@@ -529,9 +540,8 @@ QToolButton#collapseGroupsBtn,
 QToolButton#sortBtn,
 QToolButton#clearChartBtn,
 QToolButton#clearlogButton,
-QToolButton#editJsonBtn,
 QToolButton#latencyBtn,
-QToolButton#deleteBtn {
+QToolButton#moreBtn {
     min-width: 28px;
     padding: 2px;
     background: transparent;
@@ -543,9 +553,8 @@ QToolButton#collapseGroupsBtn:hover,
 QToolButton#sortBtn:hover,
 QToolButton#clearChartBtn:hover,
 QToolButton#clearlogButton:hover,
-QToolButton#editJsonBtn:hover,
 QToolButton#latencyBtn:hover,
-QToolButton#deleteBtn:hover {
+QToolButton#moreBtn:hover {
     background: #e9e9ed;
     border-color: #ddddE2;
 }
@@ -641,4 +650,39 @@ QLabel#subscriptionCaptionLabel {
 
 QFrame#headerDivider {
     color: #ddddE2;
+}
+
+QToolButton#moreBtn::menu-indicator, QToolButton#sortBtn::menu-indicator {
+    image: none;
+}
+
+QLabel#chartEmpty, QLabel#launcherEmpty {
+    background: #ffffff;
+    border: 1px solid #e2e2e6;
+    border-radius: 8px;
+    color: #596273;
+    padding: 12px;
+}
+
+QGroupBox#tproxyGroupBox:unchecked {
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+QPushButton#disableAllExemptions:enabled, QLabel#jsonValidateStatus {
+    color: #a92e32;
+}
+
+QPushButton:focus, QToolButton:focus, QPushButton#connectBtn:focus,
+QPushButton#newConnectionBtn:focus, QPushButton#primaryAction:focus,
+QPushButton#beginImportBtn:focus, QPushButton#launchProxyAppButton:focus {
+    border-color: #174a83;
+}
+
+QLabel[ruleCount="true"] {
+    color: #354960;
+    background: #e4ebf4;
+    border-radius: 8px;
+    padding: 2px 8px;
 }

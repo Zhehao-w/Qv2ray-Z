@@ -6,7 +6,7 @@
 
 #define QV_MODULE_NAME "Utils"
 
-namespace
+namespace Qv2ray::common
 {
     QString RemoveJsonComments(const QString &source)
     {

@@ -30,6 +30,7 @@ class RouteEditor
     explicit RouteEditor(QJsonObject connection, QWidget *parent = nullptr);
     ~RouteEditor();
     CONFIGROOT OpenEditor();
+    void accept() override;
     void processCommands(QString, QStringList, QMap<QString, QString>) override{};
 
   private:

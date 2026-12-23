@@ -235,9 +235,6 @@ void MainWindow::updateColorScheme()
     qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
     //
     importConfigButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
-    updownImageBox->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
-    updownImageBox_2->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
-    //
     tray_action_ToggleVisibility->setIcon(this->windowIcon());
 
     action_RCM_Start->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("start")));
@@ -275,18 +272,18 @@ void MainWindow::UpdateActionTranslations()
     tray_action_SetSystemProxy->setText(tr("Enable System Proxy"));
     tray_action_ClearSystemProxy->setText(tr("Disable System Proxy"));
 #ifdef Q_OS_WIN
-    tray_action_AppContainerLoopback->setText(tr("AppContainer Loopback…"));
+    tray_action_AppContainerLoopback->setText(tr("Loopback Exemptions…"));
     tray_ProxyAppsMenu->setTitle(tr("Launch Apps through Proxy"));
 #endif
     //
-    action_RCM_Start->setText(tr("Connect to this"));
-    action_RCM_SetAutoConnection->setText(tr("Set as automatically connected"));
+    action_RCM_Start->setText(tr("Connect"));
+    action_RCM_SetAutoConnection->setText(tr("Use for Auto Connect"));
     action_RCM_EditJson->setText(tr("Edit as JSON"));
     action_RCM_UpdateSubscription->setText(tr("Update Subscription"));
     action_RCM_EditComplex->setText(tr("Edit as Complex Config"));
     action_RCM_RenameConnection->setText(tr("Rename"));
     action_RCM_Edit->setText(tr("Edit"));
-    action_RCM_DuplicateConnection->setText(tr("Duplicate to the Same Group"));
+    action_RCM_DuplicateConnection->setText(tr("Duplicate in Group"));
     action_RCM_TestLatency->setText(tr("Test Latency"));
     action_RCM_RealLatencyTest->setText(tr("Test Real Latency"));
     action_RCM_ResetStats->setText(tr("Clear Usage Data"));
@@ -298,15 +295,15 @@ void MainWindow::UpdateActionTranslations()
     sortAction_ViewGrouped->setText(tr("Grouped connection list"));
     sortAction_SortByName_Asc->setText(tr("By connection name, A-Z"));
     sortAction_SortByName_Dsc->setText(tr("By connection name, Z-A"));
-    sortAction_SortByPing_Asc->setText(tr("By latency, Ascending"));
-    sortAction_SortByPing_Dsc->setText(tr("By latency, Descending"));
-    sortAction_SortByData_Asc->setText(tr("By data, Ascending"));
-    sortAction_SortByData_Dsc->setText(tr("By data, Descending"));
+    sortAction_SortByPing_Asc->setText(tr("Lowest latency first"));
+    sortAction_SortByPing_Dsc->setText(tr("Highest latency first"));
+    sortAction_SortByData_Asc->setText(tr("Lowest usage first"));
+    sortAction_SortByData_Dsc->setText(tr("Highest usage first"));
     //
-    action_RCM_SwitchCoreLog->setText(tr("Switch to Core log"));
-    action_RCM_SwitchQv2rayLog->setText(tr("Switch to Qv2ray log"));
+    action_RCM_SwitchCoreLog->setText(tr("Show Xray Log"));
+    action_RCM_SwitchQv2rayLog->setText(tr("Show Application Log"));
     //
-    action_RCM_CopyGraph->setText(tr("Copy graph as image."));
-    action_RCM_CopyRecentLogs->setText(tr("Copy latest logs."));
-    action_RCM_CopySelected->setText(tr("Copy selected."));
+    action_RCM_CopyGraph->setText(tr("Copy Graph as Image"));
+    action_RCM_CopyRecentLogs->setText(tr("Copy Recent Logs"));
+    action_RCM_CopySelected->setText(tr("Copy Selection"));
 }

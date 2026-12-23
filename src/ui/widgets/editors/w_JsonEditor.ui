@@ -31,17 +31,14 @@
      <widget class="QWidget" name="layoutWidgetx">
       <layout class="QGridLayout" name="gridLayout">
        <item row="1" column="0" colspan="2">
-        <widget class="QTextEdit" name="jsonEditor">
+        <widget class="JsonTextEdit" name="jsonEditor">
          <property name="font">
           <font>
            <family>Monospace</family>
           </font>
          </property>
          <property name="lineWrapMode">
-          <enum>QTextEdit::NoWrap</enum>
-         </property>
-         <property name="acceptRichText">
-          <bool>false</bool>
+          <enum>QPlainTextEdit::NoWrap</enum>
          </property>
         </widget>
        </item>
@@ -62,7 +59,7 @@
        <item row="0" column="0" colspan="2">
         <widget class="QLabel" name="label">
          <property name="text">
-          <string>Json Editor</string>
+          <string>JSON Editor</string>
          </property>
         </widget>
        </item>
@@ -128,6 +125,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>JsonTextEdit</class>
+   <extends>QPlainTextEdit</extends>
+   <header>ui/widgets/editors/JsonTextEdit.hpp</header>
+  </customwidget>
+ </customwidgets>
  <tabstops>
   <tabstop>jsonEditor</tabstop>
   <tabstop>formatJsonBtn</tabstop>

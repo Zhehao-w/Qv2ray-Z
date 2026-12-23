@@ -112,7 +112,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 #ifdef Q_OS_WIN
     tools->addSeparator();
     tools->addAction(tr("Loopback Exemptions…"), this, &MainWindow::OpenAppContainerLoopback);
-    tools->addAction(tr("Launch Apps…"), this, &MainWindow::OpenProxyApps);
+    tools->addAction(tr("Launch Apps through Proxy…"), this, &MainWindow::OpenProxyApps);
 #endif
     constexpr auto sizeRatioA = 0.31;
     constexpr auto sizeRatioB = 1 - sizeRatioA;
@@ -129,7 +129,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     speedChartWidget = new SpeedWidget(this);
     // Let the chart holder set the minimum instead of reserving the full viewport hint.
     speedChartWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
-    speedChart->addWidget(speedChartWidget);
+    speedChart->addWidget(speedChartWidget, 0, 0);
     //
     modelHelper = new ConnectionListHelper(connectionTreeView);
     auto matches = new QLabel(this);
@@ -245,6 +245,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     tray_RootMenu->addMenu(tray_RoutingMenu);
     tray_RootMenu->addMenu(tray_SystemProxyMenu);
 #ifdef Q_OS_WIN
+    tray_RootMenu->addSeparator();
     tray_RootMenu->addAction(tray_action_AppContainerLoopback);
     connect(tray_action_AppContainerLoopback, &QAction::triggered, this, &MainWindow::OpenAppContainerLoopback);
     tray_RootMenu->addMenu(tray_ProxyAppsMenu);
@@ -767,8 +768,6 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
         QvWidgetApplication->ShowTrayMessage(tr("Disconnected from: ") + GetDisplayName(id.connectionId));
     }
     qvAppTrayIcon->setToolTip(TrayTooltipPrefix());
-    netspeedLabel->setText("0.00 B/s" NEWLINE "0.00 B/s");
-    dataamountLabel->setText("0.00 B" NEWLINE "0.00 B");
     connetionStatusLabel->setText(tr("Not Connected"));
 #ifndef Q_OS_WIN
     if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
@@ -869,12 +868,7 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
     const auto downSpeed = data[CurrentStatAPIType].first.second;
     auto totalSpeedUp = FormatBytes(upSpeed) + "/s";
     auto totalSpeedDown = FormatBytes(downSpeed) + "/s";
-    auto totalDataUp = FormatBytes(data[CurrentStatAPIType].second.first);
-    auto totalDataDown = FormatBytes(data[CurrentStatAPIType].second.second);
-    //
-    netspeedLabel->setText(totalSpeedUp + NEWLINE + totalSpeedDown);
-    dataamountLabel->setText(totalDataUp + NEWLINE + totalDataDown);
-    //
+    netspeedLabel->setText("↓ " + totalSpeedDown + "     ↑ " + totalSpeedUp);
     qvAppTrayIcon->setToolTip(TrayTooltipPrefix() + NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
                               NEWLINE "Up: " + totalSpeedUp + " Down: " + totalSpeedDown);
 }

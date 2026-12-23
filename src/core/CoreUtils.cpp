@@ -179,18 +179,25 @@ namespace Qv2ray::core
 
         QStringList result;
         const auto protocol = outbound["protocol"].toString();
-        result << (protocol == "hysteria" ? QStringLiteral("Hysteria2") : protocol);
+        static const QMap<QString, QString> names{
+            { "hysteria", "Hysteria2" }, { "vmess", "VMess" }, { "vless", "VLESS" }, { "shadowsocks", "Shadowsocks" },
+            { "trojan", "Trojan" }, { "socks", "SOCKS" }, { "http", "HTTP" }, { "grpc", "gRPC" }, { "xhttp", "XHTTP" }
+        };
+        result << names.value(protocol, protocol);
 
         const auto streamSettings = outbound["streamSettings"].toObject();
 
         if (streamSettings.contains("network") && !(protocol == "hysteria" && streamSettings.value("network") == protocol))
-            result << streamSettings["network"].toString();
+        {
+            const auto network = streamSettings["network"].toString();
+            result << names.value(network, network.toUpper());
+        }
 
         const auto security = streamSettings["security"].toString();
         if (!security.isEmpty() && security != "none")
-            result << streamSettings["security"].toString();
+            result << security.toUpper();
 
-        return result.join("+");
+        return result.join(" · ");
     }
 
     const QString GetDisplayName(const ConnectionId &id, int limit)

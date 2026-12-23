@@ -17,10 +17,21 @@
 
 OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_TAG_PROXY)
 {
+    useForwardProxy = false;
     setupUi(this);
     nameTxt = new QLineEdit(this);
     nameTxt->setPlaceholderText(tr("A clear name shown in the connection list"));
     formLayout_5->insertRow(0, tr("Name"), nameTxt);
+    nameTxt->setObjectName("connectionName");
+    setTabOrder(nameTxt, outBoundTypeCombo);
+    setTabOrder(outBoundTypeCombo, ipLineEdit);
+    setTabOrder(portLineEdit, tagTxt);
+    nameTxt->setFocus();
+    label_32->setBuddy(muxEnabledCB);
+    label_23->setBuddy(useFPCB);
+    connect(advancedToggle, &QToolButton::toggled, this, &OutboundEditor::updateAdvancedSettings);
+    connect(muxEnabledCB, &QCheckBox::toggled, muxConcurrencyTxt, &QSpinBox::setEnabled);
+    muxConcurrencyTxt->setEnabled(muxEnabledCB->isChecked());
     ipLabel_3->setText(tr("Xray Outbound Tag"));
     tagTxt->setPlaceholderText(tr("Internal routing identifier (most users should not change this)"));
     tagTxt->setToolTip(tr("Used internally by Xray routing. Most users should not need to change this."));
@@ -29,7 +40,7 @@ OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_
     streamSettingsWidget->SetStreamObject({});
     if (auto *pinButton = streamSettingsWidget->findChild<QPushButton *>(QStringLiteral("pinnedPeerCertificateChainSha256Btn")))
     {
-        pinButton->setText(tr("Open pinnedPeerCertSha256 Editor"));
+        pinButton->setText(tr("Edit certificate pins…"));
         pinButton->setToolTip(
             tr("Edits the current Xray pinnedPeerCertSha256 value. Legacy pinnedPeerCertificateChainSha256 data is preserved unchanged."));
     }
@@ -58,7 +69,7 @@ OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_
         }
     }
     outBoundTypeCombo->model()->sort(0);
-    useForwardProxy = false;
+    on_outBoundTypeCombo_currentIndexChanged(outBoundTypeCombo->currentIndex());
 }
 
 OutboundEditor::OutboundEditor(const OUTBOUND &outboundEntry, QWidget *parent, const QString &displayName) : OutboundEditor(parent)
@@ -183,7 +194,11 @@ void OutboundEditor::reloadGUI()
     serverAddress = address;
     serverPort = port;
     ipLineEdit->setText(address);
-    portLineEdit->setText(QSTRN(port));
+    portLineEdit->setText(port > 0 ? QSTRN(port) : QString());
+    const bool advancedStream = GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS") &&
+                                (!originalStream.value("sockopt").toObject().isEmpty() || !originalStream.value("finalmask").toObject().isEmpty());
+    advancedToggle->setChecked(muxEnabledCB->isChecked() || useForwardProxy || (!tag.isEmpty() && tag != OUTBOUND_TAG_PROXY) || advancedStream);
+    updateAdvancedSettings();
 }
 
 void OutboundEditor::on_ipLineEdit_textEdited(const QString &arg1)
@@ -225,18 +240,28 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
         return;
     outboundTypeStackView->setCurrentWidget(newWidget);
     const auto isHysteria2 = outboundType == "hysteria";
-    streamSettingsGroupBox->setVisible(!isHysteria2);
-    groupBox->setVisible(!isHysteria2);
-    gridLayout_4->addWidget(outboundSettingsSection, 1, 0, 1, isHysteria2 ? 2 : 1);
+    const auto hasStreamSettings = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+    streamSettingsGroupBox->setVisible(hasStreamSettings);
+    gridLayout_4->addWidget(outboundSettingsSection, 1, 0, 1, hasStreamSettings ? 1 : 2);
+    updateAdvancedSettings();
     if (isHysteria2 && portLineEdit->text().toInt() == 0)
     {
         serverPort = 443;
         portLineEdit->setText(QString::number(serverPort));
     }
-    const auto hasStreamSettings = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
     const auto hasForwardProxy = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_FORWARD_PROXY");
-    streamSettingsWidget->setEnabled(hasStreamSettings);
+    streamSettingsWidget->setEnabled(hasStreamSettings && !(hasForwardProxy && useForwardProxy));
     useFPCB->setEnabled(hasForwardProxy);
-    if (!hasForwardProxy)
-        useFPCB->setToolTip(tr("Forward proxy has been disabled when using plugin outbound"));
+    useFPCB->setToolTip(hasForwardProxy ? QString() : tr("This protocol does not support a forward proxy."));
+}
+
+void OutboundEditor::updateAdvancedSettings()
+{
+    const bool expanded = advancedToggle->isChecked();
+    const bool hasStream = !streamSettingsGroupBox->isHidden();
+    advancedToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+    advancedToggle->setText(hasStream ? tr("Advanced settings") : tr("Routing tag"));
+    formLayout_5->setRowVisible(tagTxt, expanded);
+    groupBox->setVisible(expanded && hasStream);
+    streamSettingsWidget->setAdvancedVisible(expanded);
 }

@@ -96,7 +96,7 @@ RouteSettingsMatrixWidget::RuleGroup RouteSettingsMatrixWidget::AddRuleGroup(con
     header->addWidget(summary, 1);
     auto *count = new QLabel(card);
     count->setObjectName(key + "RuleCount");
-    count->setProperty("routeRuleSummary", true);
+    count->setProperty("ruleCount", true);
     header->addWidget(count);
 
     auto *panel = new QWidget(card);

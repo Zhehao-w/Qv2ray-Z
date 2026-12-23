@@ -7,6 +7,7 @@
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QMenu>
 #include <QStyle>
 
 constexpr auto INDEX_CONNECTION = 0;
@@ -36,15 +37,20 @@ void ConnectionInfoWidget::updateConnectionAction()
 void ConnectionInfoWidget::updateColorScheme()
 {
     latencyBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ping_gauge")));
-    deleteBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
+    removeAction->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
     editBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("edit")));
-    editJsonBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("code")));
+    jsonAction->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("code")));
     updateConnectionAction();
 }
 
 ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
+    auto menu = new QMenu(moreBtn);
+    jsonAction = menu->addAction(tr("Edit JSON…"), this, [this] { emit OnJsonEditRequested(connectionId); });
+    menu->addSeparator();
+    removeAction = menu->addAction(tr("Delete…"), this, &ConnectionInfoWidget::removeSelection);
+    moreBtn->setMenu(menu);
     connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &ConnectionInfoWidget::updateColorScheme);
     updateColorScheme();
     ShowDetails({});
@@ -71,13 +77,12 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
     const bool isConnection = connectionId != NullConnectionId;
     stackedWidget->setVisible(selected);
     headerDivider->setVisible(selected);
-    deleteBtn->setVisible(selected);
+    moreBtn->setVisible(selected && (isConnection || groupId != DefaultGroupId));
     latencyBtn->setVisible(selected);
-    deleteBtn->setEnabled(isConnection || groupId != DefaultGroupId);
+    removeAction->setText(isConnection ? tr("Delete connection…") : tr("Delete group…"));
     editBtn->setEnabled(isConnection);
-    editJsonBtn->setEnabled(isConnection);
     editBtn->setVisible(isConnection);
-    editJsonBtn->setVisible(isConnection);
+    jsonAction->setVisible(isConnection);
     connectBtn->setVisible(isConnection);
     updateConnectionAction();
     if (!selected)
@@ -95,8 +100,8 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
 
         auto [protocol, host, port] = GetConnectionInfo(connectionId);
         Q_UNUSED(protocol)
-        addressLabel->setText(host);
-        portLabel->setNum(port);
+        const auto address = host.contains(':') && !host.startsWith('[') ? "[" + host + "]" : host;
+        addressLabel->setText(host.isEmpty() ? tr("—") : port > 0 ? address + ":" + QString::number(port) : address);
     }
     else
     {
@@ -159,12 +164,7 @@ void ConnectionInfoWidget::on_editBtn_clicked()
     emit OnEditRequested(connectionId);
 }
 
-void ConnectionInfoWidget::on_editJsonBtn_clicked()
-{
-    emit OnJsonEditRequested(connectionId);
-}
-
-void ConnectionInfoWidget::on_deleteBtn_clicked()
+void ConnectionInfoWidget::removeSelection()
 {
     using Qv2ray::ui::group_manager_safety::ConfirmRemoval;
     if (connectionId == NullConnectionId)

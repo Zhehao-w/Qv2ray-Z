@@ -134,6 +134,13 @@ StreamSettingsWidget::StreamSettingsWidget(QWidget *parent) : QWidget(parent)
 
 }
 
+void StreamSettingsWidget::setAdvancedVisible(bool visible)
+{
+    // Keep editor state intact when hiding socket options and FinalMask.
+    for (int index = tabWidget->indexOf(tab_2); index < tabWidget->count(); ++index)
+        tabWidget->setTabVisible(index, visible);
+}
+
 StreamSettingsObject StreamSettingsWidget::GetStreamSettings() const
 {
     return stream;
@@ -432,7 +439,12 @@ void StreamSettingsWidget::on_securityTypeCB_currentIndexChanged(int arg1)
     if (hasSupportedSecurity)
         stream.security = selectedSecurity;
 
+    const bool isTls = hasSupportedSecurity && stream.security == "tls";
     const auto isReality = hasSupportedSecurity && stream.security == "reality";
+    label_6->setVisible(isTls || isReality);
+    serverNameTxt->setVisible(isTls || isReality);
+    fingerprintLabel->setVisible(isTls || isReality);
+    fingerprintTxt->setVisible(isTls || isReality);
     realityPasswordLabel->setVisible(isReality);
     realityPasswordTxt->setVisible(isReality);
     realityShortIdLabel->setVisible(isReality);
@@ -441,11 +453,11 @@ void StreamSettingsWidget::on_securityTypeCB_currentIndexChanged(int arg1)
     realityMldsa65VerifyTxt->setVisible(isReality);
     realitySpiderXLabel->setVisible(isReality);
     realitySpiderXTxt->setVisible(isReality);
-    enableSessionResumptionCB->setVisible(hasSupportedSecurity && !isReality);
-    disableSystemRoot->setVisible(hasSupportedSecurity && !isReality);
-    alpnLabel->setVisible(hasSupportedSecurity && !isReality);
-    alpnTxt->setVisible(hasSupportedSecurity && !isReality);
-    pinnedPeerCertificateChainSha256Btn->setVisible(hasSupportedSecurity && !isReality);
+    enableSessionResumptionCB->setVisible(isTls);
+    disableSystemRoot->setVisible(isTls);
+    alpnLabel->setVisible(isTls);
+    alpnTxt->setVisible(isTls);
+    pinnedPeerCertificateChainSha256Btn->setVisible(isTls);
 }
 
 void StreamSettingsWidget::on_serverNameTxt_textEdited(const QString &arg1)

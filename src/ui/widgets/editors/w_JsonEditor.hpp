@@ -14,10 +14,8 @@ class JsonEditor
 
   public:
     explicit JsonEditor(QJsonObject rootObject, QWidget *parent = nullptr);
-    ~JsonEditor();
+    void accept() override;
     QJsonObject OpenEditor();
-
-  private:
 
   private slots:
     void on_jsonEditor_textChanged();
@@ -27,6 +25,7 @@ class JsonEditor
     void on_removeCommentsBtn_clicked();
 
   private:
+    int errorPosition = -1;
     QJsonModel model;
     QJsonObject original;
     QJsonObject final;

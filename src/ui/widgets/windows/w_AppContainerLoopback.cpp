@@ -111,8 +111,10 @@ AppContainerLoopbackDialog::AppContainerLoopbackDialog(QWidget *parent) : QDialo
     actions->addWidget(enableSelected);
     actions->addWidget(disableSelected);
     actions->addStretch();
+    disableAll->setObjectName("disableAllExemptions");
     actions->addWidget(enableAll);
     actions->addWidget(disableAll);
+    actions->addSpacing(12);
     actions->addWidget(closeButton);
     layout->addLayout(actions);
 

@@ -41,7 +41,7 @@
         <number>0</number>
        </property>
        <property name="spacing">
-        <number>8</number>
+        <number>6</number>
        </property>
        <item>
         <widget name="dnsServersCard" class="QGroupBox">
@@ -50,7 +50,7 @@
          </property>
          <layout name="dnsServersCardLayout" class="QVBoxLayout">
           <property name="spacing">
-           <number>8</number>
+           <number>6</number>
           </property>
           <item>
            <layout name="dnsServerActions" class="QHBoxLayout" stretch="1,0,0,0,0">
@@ -199,7 +199,7 @@
              <item>
               <layout name="serverEndpointLayout" class="QHBoxLayout" stretch="0,1,0,0">
                <property name="spacing">
-                <number>8</number>
+                <number>6</number>
                </property>
                <item>
                 <widget name="serverAddressLabel" class="QLabel">
@@ -359,7 +359,7 @@
          </property>
          <layout name="dnsHostsCardLayout" class="QVBoxLayout">
           <property name="spacing">
-           <number>8</number>
+           <number>6</number>
           </property>
           <item>
            <layout name="hostActionsLayout" class="QHBoxLayout" stretch="1,0,0">
@@ -406,13 +406,13 @@
             <property name="minimumSize">
              <size>
               <width>0</width>
-              <height>112</height>
+              <height>100</height>
              </size>
             </property>
             <property name="maximumSize">
              <size>
               <width>16777215</width>
-              <height>112</height>
+              <height>100</height>
              </size>
             </property>
             <property name="selectionMode">
@@ -472,6 +472,7 @@
        <item>
         <widget name="dnsAdvancedPanel" class="QWidget">
          <layout name="dnsAdvancedLayout" class="QFormLayout">
+          <property name="verticalSpacing"><number>4</number></property>
           <property name="leftMargin">
            <number>5</number>
           </property>

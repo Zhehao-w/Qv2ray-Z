@@ -22,6 +22,7 @@
 #include "ui/widgets/windows/w_MainWindow.hpp"
 #include "ui/widgets/windows/w_ImportConfig.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
+#include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "core/connection/Serialization.hpp"
 #include <QProcess>
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
@@ -309,6 +310,7 @@ TEST_CASE("Preferences save Custom routing and latency toggles only after writin
     Child<QCheckBox>(preferences, "setTestLatencyCB")->click();
     Child<QCheckBox>(preferences, "setTestLatencyOnConnectedCB")->click();
     CHECK_FALSE(GlobalConfig.advancedConfig.autoRecover);
+    CHECK_FALSE(Child<QCheckBox>(preferences, "autoRecoveryCB")->isHidden());
     Child<QCheckBox>(preferences, "autoRecoveryCB")->click();
 
     const auto configFile = QV2RAY_CONFIG_FILE;
@@ -1358,6 +1360,7 @@ TEST_CASE("Session views track the active node and stop cancels crash recovery")
         }
         tabs->setCurrentIndex(0);
         CHECK_FALSE(Child<QPushButton>(window, "sessionLatency")->isEnabled());
+        CHECK_FALSE(Child<QLabel>(window, "chartEmpty")->isHidden());
         auto recovery = window.findChild<ConnectionRecovery *>();
         REQUIRE(recovery);
         CHECK_FALSE(recovery->kernelExited(pair));
@@ -1385,6 +1388,7 @@ TEST_CASE("Session views track the active node and stop cancels crash recovery")
             REQUIRE(kernel);
             CHECK(Child<QLabel>(window, "activeNode")->text().contains("Local node"));
             CHECK(Child<QPushButton>(window, "sessionLatency")->isEnabled());
+            CHECK(Child<QLabel>(window, "chartEmpty")->isHidden());
             kernel->OnStatsDataAvailable(pair, { { API_INBOUND, { 10, 20 } } });
             kernel->OnStatsDataAvailable(pair, { { API_INBOUND, { 30, 40 } } });
             CHECK(Child<QLabel>(window, "sessionInboundDown")->text() == FormatBytes(60));
@@ -1569,4 +1573,61 @@ TEST_CASE("Global route preview applies SOCKS DNS interception")
     });
     Qv2ray::ui::tools::InspectRoute(nullptr);
     CHECK(intercepted);
+}
+
+TEST_CASE("Complex DNS can inherit defaults or save an explicit override")
+{
+    Fixture fixture;
+    auto root = ComplexRoot();
+    RouteEditor custom(root);
+    auto toggle = Child<QCheckBox>(custom, "overrideDns");
+    REQUIRE(toggle->isChecked());
+    toggle->click();
+    const auto inherited = Accept(custom);
+    REQUIRE_FALSE(inherited.contains("dns"));
+    REQUIRE(inherited.value("fakedns") == root.value("fakedns"));
+
+    RouteEditor editor(inherited);
+    toggle = Child<QCheckBox>(editor, "overrideDns");
+    REQUIRE_FALSE(toggle->isChecked());
+    toggle->click();
+    EditLine(Child<QLineEdit>(editor, "dnsTagTxt"), "local");
+    CHECK(Accept(editor).value("dns").toObject().value("tag").toString() == "local");
+}
+
+TEST_CASE("JSON errors keep the draft and locate the offending line")
+{
+    Fixture fixture;
+    JsonEditor editor(QJsonObject{});
+    auto text = Child<QPlainTextEdit>(editor, "jsonEditor");
+    const auto invalid = QStringLiteral("{\n  \"name\": \"东京\",\n  \"value\": ?\n}");
+    text->setPlainText(invalid);
+    editor.accept();
+    REQUIRE(editor.result() != QDialog::Accepted);
+    CHECK(text->textCursor().blockNumber() == 2);
+    CHECK(text->toPlainText() == invalid);
+    text->setPlainText("{ // comment\n \"url\": \"https://example.com\" }");
+    Child<QPushButton>(editor, "removeCommentsBtn")->click();
+    REQUIRE(Child<QPushButton>(editor, "formatJsonBtn")->isEnabled());
+    QTimer::singleShot(0, &editor, &QDialog::accept);
+    CHECK(editor.OpenEditor().value("url").toString() == "https://example.com");
+}
+
+TEST_CASE("Security fields follow the selected mode without losing the draft")
+{
+    Fixture fixture;
+    OutboundEditor editor(OUTBOUND{});
+    auto mode = Child<QComboBox>(editor, "securityTypeCB");
+    auto sni = Child<QLineEdit>(editor, "serverNameTxt");
+    auto pin = Child<QPushButton>(editor, "pinnedPeerCertificateChainSha256Btn");
+    mode->setCurrentIndex(mode->findText("TLS", Qt::MatchFixedString));
+    REQUIRE_FALSE(sni->isHidden());
+    EditLine(sni, "example.org");
+    mode->setCurrentIndex(mode->findText("None", Qt::MatchFixedString));
+    CHECK(sni->isHidden());
+    CHECK(pin->isHidden());
+    mode->setCurrentIndex(mode->findText("Reality", Qt::MatchFixedString));
+    CHECK_FALSE(sni->isHidden());
+    CHECK(pin->isHidden());
+    CHECK(sni->text() == "example.org");
 }

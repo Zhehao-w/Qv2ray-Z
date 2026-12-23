@@ -25,7 +25,7 @@
      <property name="title">
       <string>Group Info</string>
      </property>
-     <layout class="QFormLayout" name="formLayout_2">
+     <layout class="QGridLayout" name="formLayout_2" columnstretch="0,1,0,0">
       <item row="0" column="0">
        <widget class="QLabel" name="label">
         <property name="text">
@@ -36,14 +36,14 @@
       <item row="0" column="1">
        <widget class="QLineEdit" name="groupNameTxt"/>
       </item>
-      <item row="1" column="0">
+      <item row="0" column="2">
        <widget class="QLabel" name="label_4">
         <property name="text">
-         <string>Created At</string>
+         <string>Created</string>
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
+      <item row="0" column="3">
        <widget class="QLabel" name="createdAtLabel">
         <property name="text">
          <string/>
@@ -324,7 +324,7 @@
             <item>
              <widget class="QGroupBox" name="groupBox_4">
               <property name="title">
-               <string>Import Include Filters</string>
+               <string>Include matches</string>
               </property>
               <layout class="QFormLayout" name="formLayout_4">
                <item row="0" column="0" colspan="2">
@@ -361,7 +361,7 @@
             <item>
              <widget class="QGroupBox" name="groupBox_3">
               <property name="title">
-               <string>Import Exclude Filters</string>
+               <string>Exclude matches</string>
               </property>
               <layout class="QFormLayout" name="formLayout">
                <item row="1" column="0">
@@ -417,7 +417,7 @@
        <item row="0" column="0">
         <widget class="QGroupBox" name="dnsSettingsGB">
          <property name="title">
-          <string>Use group DNS instead of global settings</string>
+          <string>Customize DNS for this group</string>
          </property>
          <property name="checkable">
           <bool>true</bool>
@@ -437,7 +437,7 @@
        <item row="0" column="0">
         <widget class="QGroupBox" name="routeSettingsGB">
          <property name="title">
-          <string>Use group rules instead of global routing</string>
+          <string>Customize routing for this group</string>
          </property>
          <property name="checkable">
           <bool>true</bool>

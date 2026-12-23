@@ -37,6 +37,7 @@ namespace Qv2ray::common
     QString Base64Decode(const QString &string);
     //
     //
+    QString RemoveJsonComments(const QString &source);
     QJsonObject JsonFromString(const QString &string);
     QString JsonToString(const QJsonObject &json, QJsonDocument::JsonFormat format = QJsonDocument::JsonFormat::Indented);
     QString JsonToString(const QJsonArray &array, QJsonDocument::JsonFormat format = QJsonDocument::JsonFormat::Indented);

@@ -51,6 +51,11 @@ ProxyAppLauncherDialog::ProxyAppLauncherDialog(QWidget *parent) : QDialog(parent
     appList->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     appList->header()->resizeSection(0, 170);
     layout->addWidget(appList, 1);
+    emptyHint = new QLabel(tr("Add an app to get started\nChoose an .exe that supports HTTP proxy environment variables."), this);
+    emptyHint->setObjectName("launcherEmpty");
+    emptyHint->setAlignment(Qt::AlignCenter);
+    emptyHint->setWordWrap(true);
+    layout->addWidget(emptyHint, 1);
 
     status = new QLabel(this);
     status->setTextFormat(Qt::PlainText);
@@ -112,6 +117,9 @@ int ProxyAppLauncherDialog::SelectedRow() const
 void ProxyAppLauncherDialog::UpdateActions()
 {
     const bool selected = SelectedRow() >= 0;
+    const bool empty = appList->topLevelItemCount() == 0;
+    appList->setVisible(!empty);
+    emptyHint->setVisible(empty);
     const auto reason = ProxyApps::UnavailableReason();
     renameButton->setEnabled(selected);
     removeButton->setEnabled(selected);
@@ -119,7 +127,7 @@ void ProxyAppLauncherDialog::UpdateActions()
     if (!reason.isEmpty())
         status->setText(reason);
     else if (appList->topLevelItemCount() == 0)
-        status->setText(tr("Add an executable to launch it with the current HTTP proxy."));
+        status->setText(tr("The proxy applies only to apps started here."));
     else
         status->setText(tr("Apps must support proxy environment variables."));
 }

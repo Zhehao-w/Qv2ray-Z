@@ -24,9 +24,9 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     auto page = new QWidget;
     page->setObjectName("hy2Page");
     auto grid = new QGridLayout(page);
-    grid->setContentsMargins(8, 4, 8, 4);
+    grid->setContentsMargins(8, 2, 8, 2);
     grid->setHorizontalSpacing(28);
-    grid->setVerticalSpacing(9);
+    grid->setVerticalSpacing(6);
     grid->setColumnStretch(0, 1);
     grid->setColumnStretch(1, 1);
     grid->setRowStretch(4, 1);
@@ -41,7 +41,7 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
         auto form = new QFormLayout;
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         form->setHorizontalSpacing(12);
-        form->setVerticalSpacing(7);
+        form->setVerticalSpacing(5);
         grid->addLayout(form, 1, column, Qt::AlignTop);
         return form;
     };
@@ -102,9 +102,8 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     }
     speed->addWidget(new QLabel(tr("Mbps")));
     transport->addRow(speed);
-    hopping = new QCheckBox(tr("Enabled"));
-    hopping->setMinimumHeight(34);
-    transport->addRow(tr("Port hopping"), hopping);
+    hopping = new QCheckBox(tr("Port hopping"));
+    transport->addRow(hopping);
     hopPorts = field(transport, tr("Ports"), tr("443,5000-5010"));
     interval = field(transport, tr("Interval (s)"), tr("30 or 30-60"));
     const auto updateTransport = [this, tls, transport]
@@ -134,6 +133,7 @@ Hysteria2OutboundEditor::Hysteria2OutboundEditor(QWidget *parent) : QvPluginEdit
     for (auto form : { control, timing })
     {
         columns->addLayout(form, 1);
+        form->setVerticalSpacing(5);
         form->setHorizontalSpacing(12);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     }

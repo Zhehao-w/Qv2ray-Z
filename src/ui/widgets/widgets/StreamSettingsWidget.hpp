@@ -14,6 +14,7 @@ class StreamSettingsWidget
 
   public:
     explicit StreamSettingsWidget(QWidget *parent = nullptr);
+    void setAdvancedVisible(bool visible);
     void SetStreamObject(const StreamSettingsObject &sso);
     StreamSettingsObject GetStreamSettings() const;
 

@@ -134,9 +134,17 @@ The top card shows the selected connection or group. The tabs below follow the r
 - **Statistics** separates this session from saved node totals. Xray reports inbound and outbound traffic separately. These counters overlap, so adding them together would count traffic twice. A dash marks unavailable session data. Reconnecting resets the session counters.
 - **Logs** switches between Xray and application logs. Right-click to copy log entries.
 
+### Editing a connection
+
+Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. Use **•••** to edit JSON or remove the selection.
+
+For standard stream protocols, choose the protocol and server first. The **Security** tab shows the fields used by TLS or REALITY. Expand **Advanced settings** for the Xray routing tag, multiplexing, forward proxy, socket options and FinalMask. Hysteria2 has its own transport options and a separate **Routing tag** control.
+
+In the JSON editor, press **Ctrl+Shift+F** to format a valid object. For an invalid draft, the status line shows the error location. Select **OK** to move the cursor there. **Remove All Comments** strips comments without discarding the rest of an invalid draft.
+
 ### Automatic recovery
 
-Enable **Preferences → General Settings → Advanced Behavior → Recovery, latency and certificates → Automatic Recovery** to reconnect the same node after network changes, wake from sleep or an unexpected Xray exit. This option is off by default.
+Enable **Preferences → General Settings → Advanced Behavior → Automatic Recovery** to reconnect the same node after network changes, wake from sleep or an unexpected Xray exit. This option is off by default.
 
 After a network change, Qv2ray-Z waits three seconds for the connection to settle, then checks the RealPing URL through the running local HTTP or SOCKS proxy. The request follows the current routing rules. A second failure three seconds later triggers a reconnect. Choose a reliable test URL that returns HTTP 2xx or 3xx over the route you want to check. Profiles without a supported inbound skip this check.
 
@@ -196,11 +204,13 @@ For a single connected node, **Test Real Latency** uses the active connection. T
 
 In **Preferences → DNS Settings**, use **Add DNS** to choose plain DNS, encrypted DNS (DoH), or the system resolver. Select a server to edit its address or domain rules. Matching domain rules take priority over the server list order. Use **Domain Overrides** to map a domain to a specific IP address or alias before Xray queries an upstream server.
 
+In the complex route editor, select **Use custom DNS for this configuration** to edit a connection-specific DNS object. Clear it and save to remove that override and inherit the group or global defaults. Explicit FakeDNS settings remain separate. Unsupported DNS shapes are preserved and must be edited as JSON.
+
 These settings are the defaults for Xray. A connection's own DNS takes priority, followed by its group's DNS override. Native fields in group DNS settings are carried into the runtime configuration. A connection's explicit FakeDNS pool remains in effect when it inherits DNS. Reconnect to apply changes. The DNS page shows the related direct lookups and DNS interception options and links to **Connection Settings**. Applications that resolve domains themselves may still use their own DNS.
 
 ### Windows AppContainer loopback exemptions
 
-If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, choose **Tools → Loopback Exemptions** in the main window. The manager is also available from **AppContainer Loopback…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
+If a packaged Windows app such as Teams cannot connect while Windows uses a local system proxy, choose **Tools → Loopback Exemptions** in the main window. The manager is also available from **Loopback Exemptions…** in the tray menu and **Preferences → General → AppContainer Loopback → Manage…**. Search for the app by name, package, or SID. Use the checkbox for a single AppContainer. To enable a group's verified related containers together, select the group and choose **Enable Selected**.
 
 **Enable All** and **Disable All** apply to every detected AppContainer, including rows hidden by search or filters. Enabling all lets those apps reach local services and reduces their local network isolation. Exemptions without a detected app appear under **Unmatched exemptions**, where you can remove them explicitly. If Windows cannot read the app list or the exemptions, use **Refresh** before making changes.
 
@@ -208,7 +218,7 @@ Windows may ask for administrator approval when you apply a change. Exemptions t
 
 ### Launch apps through the proxy
 
-Open **Tools → Launch Apps** in the main window, choose **Add App…**, and select the Windows executable. Select a saved app and click **Launch through Proxy**, or launch it directly from the tray's **Launch Apps through Proxy** menu. The list is saved in your Qv2ray-Z profile.
+Open **Tools → Launch Apps through Proxy** in the main window, choose **Add App…**, and select the Windows executable. Select a saved app and click **Launch through Proxy**, or launch it directly from the tray's **Launch Apps through Proxy** menu. The list is saved in your Qv2ray-Z profile.
 
 Connect to a server with an HTTP inbound before launching. Qv2ray-Z passes the active HTTP proxy to the new process through `HTTP_PROXY` and `HTTPS_PROXY` and adds loopback addresses to `NO_PROXY`. This also works with Windows system proxy disabled. The app and any relevant child processes must honor these variables. For apps such as Antigravity, exit any running copy first so the new process can receive the settings.
 
@@ -250,7 +260,7 @@ The tray **Routing Mode** menu shows the current default. **Global Proxy**, **By
 
 Connection validation runs in the background. The previous connection remains active during the check. Disconnecting cancels a pending switch.
 
-**Preferences → Kernel Settings → Check Core** checks the executable and required Geo files. The statistics port is reserved only when the Statistics API is enabled and the app was started without `--noAPI`. **Launch at Login** is applied when you confirm Preferences. For Windows system proxy, enable a plain HTTP inbound without authentication. With several HTTP inbounds, the app prefers `http_IN` and otherwise uses the first supported HTTP endpoint.
+**Preferences → Kernel Settings** shows the bundled version from the release manifest when the packaged executable is selected. **Check Core** verifies the selected executable and required Geo files and reports the result inline. The statistics port is reserved only when the Statistics API is enabled and the app was started without `--noAPI`. **Launch at Login** is applied when you confirm Preferences. For Windows system proxy, enable a plain HTTP inbound without authentication. With several HTTP inbounds, the app prefers `http_IN` and otherwise uses the first supported HTTP endpoint.
 
 To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once after the files change to load the data into Xray. If the files already match the latest release, Qv2ray-Z records their verified versions without replacing them.
 

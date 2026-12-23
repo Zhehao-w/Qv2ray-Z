@@ -32,9 +32,9 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
         latencyLabel->setText(tr("Not Tested"));
     else
         OnLatencyTestFinished(id.connectionId, latency, {});
-    connTypeLabel->setText(GetConnectionProtocolString(id.connectionId).toUpper());
+    connTypeLabel->setText(GetConnectionProtocolString(id.connectionId));
     auto [uplink, downlink] = GetConnectionUsageAmount(connectionId);
-    dataLabel->setText(FormatBytes(uplink) + " / " + FormatBytes(downlink));
+    dataLabel->setText("↓ " + FormatBytes(downlink) + "  ↑ " + FormatBytes(uplink));
     //
     if (ConnectionManager->IsConnected(id))
     {
@@ -128,7 +128,7 @@ void ConnectionItemWidget::OnConnected(const ConnectionGroupPair &id)
     {
         if (flexibleContext)
             SetIdentifier(id);
-        connNameLabel->setText("● " + originalItemName);
+        connNameLabel->setConnected(true);
         DEBUG("ConnectionItemWidgetOnConnected signal received for: " + id.connectionId.toString());
         emit RequestWidgetFocus(this);
     }
@@ -138,7 +138,7 @@ void ConnectionItemWidget::OnDisConnected(const ConnectionGroupPair &id)
 {
     if (id.connectionId == connectionId && id.groupId == groupId)
     {
-        connNameLabel->setText(originalItemName);
+        connNameLabel->setConnected(false);
     }
 }
 
@@ -146,14 +146,14 @@ void ConnectionItemWidget::OnConnectionStatsArrived(const ConnectionGroupPair &i
 {
     if (id.connectionId == connectionId)
     {
-        dataLabel->setText(FormatBytes(data[CurrentStatAPIType].second.first) + " / " + FormatBytes(data[CurrentStatAPIType].second.second));
+        dataLabel->setText("↓ " + FormatBytes(data[CurrentStatAPIType].second.second) + "  ↑ " + FormatBytes(data[CurrentStatAPIType].second.first));
     }
 }
 
 void ConnectionItemWidget::OnConnectionModified(const ConnectionId &id)
 {
     if (connectionId == id)
-        connTypeLabel->setText(GetConnectionProtocolString(id).toUpper());
+        connTypeLabel->setText(GetConnectionProtocolString(id));
 }
 
 void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
@@ -215,7 +215,8 @@ void ConnectionItemWidget::OnConnectionItemRenamed(const ConnectionId &id, const
 {
     if (id == connectionId)
     {
-        connNameLabel->setText((ConnectionManager->IsConnected({ connectionId, groupId }) ? "● " : "") + newName);
+        connNameLabel->setConnected(ConnectionManager->IsConnected({ connectionId, groupId }));
+        connNameLabel->setText(newName);
         originalItemName = newName;
         const auto conn = ConnectionManager->GetConnectionMetaObject(connectionId);
         this->setToolTip(newName +                                                             //
