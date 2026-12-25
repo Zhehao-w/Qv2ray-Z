@@ -316,8 +316,10 @@ namespace Qv2ray::core::kernel
             return std::nullopt;
 
         QMap<bool, QMap<QString, QString>> tagProtocolMap;
-        for (const auto isOutbound : { GlobalConfig.uiConfig.graphConfig.useOutboundStats, false })
+        for (const auto isOutbound : { false, true })
         {
+            if (isOutbound && !GlobalConfig.uiConfig.graphConfig.useOutboundStats)
+                continue;
             for (const auto &item : root[isOutbound ? "outbounds" : "inbounds"].toArray())
             {
                 const auto tag = item.toObject()["tag"].toString("");

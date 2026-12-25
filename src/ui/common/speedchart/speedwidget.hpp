@@ -60,7 +60,7 @@ class SpeedWidget : public QGraphicsView
 
     explicit SpeedWidget(QWidget *parent = nullptr);
     void UpdateSpeedPlotSettings();
-    void AddPointData(QMap<SpeedWidget::GraphType, long> data);
+    void AddPointData(const QMap<SpeedWidget::GraphType, qint64> &data);
     void Clear();
     void replot();
 

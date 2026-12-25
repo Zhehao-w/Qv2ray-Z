@@ -15,7 +15,8 @@ class JsonEditor
   public:
     explicit JsonEditor(QJsonObject rootObject, QWidget *parent = nullptr);
     void accept() override;
-    QJsonObject OpenEditor();
+    QJsonObject OpenEditor(bool fullProfile = false);
+    static QJsonObject EditUnsupported(QDialog &owner, const QJsonObject &original, bool fullProfile = false);
 
   private slots:
     void on_jsonEditor_textChanged();
@@ -25,6 +26,7 @@ class JsonEditor
     void on_removeCommentsBtn_clicked();
 
   private:
+    bool requireOutbounds = false;
     int errorPosition = -1;
     QJsonModel model;
     QJsonObject original;

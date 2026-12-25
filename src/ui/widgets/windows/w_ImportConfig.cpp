@@ -217,7 +217,7 @@ void ImportConfigWindow::previewBatch()
                                          : connectionsToNewGroup[group];
             dest.insert(name, root);
             const auto info = GetConnectionInfo(root);
-            const auto protocol = info.protocol == "hysteria" ? QStringLiteral("Hysteria2") : info.protocol;
+            const auto protocol = ProtocolDisplayName(info.protocol);
             auto item = new QListWidgetItem(tr("%1 · %2").arg(name.isEmpty() ? info.address : name, protocol), errorsList);
             item->setData(Qt::UserRole, line);
         }
@@ -302,7 +302,7 @@ void ImportConfigWindow::on_jsonEditBtn_clicked()
     previewTimer->stop();
     connectionsToExistingGroup.clear();
     JsonEditor w(QJsonObject(), this);
-    const auto result = w.OpenEditor();
+    const auto result = w.OpenEditor(true);
     const auto alias = nameTxt->text();
     const auto isChanged = w.result() == QDialog::Accepted;
 

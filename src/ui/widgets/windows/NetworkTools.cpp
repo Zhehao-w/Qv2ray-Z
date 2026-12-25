@@ -544,7 +544,7 @@ namespace Qv2ray::ui::tools
                     }
                     indices.append(entries.size());
                     const auto protocol = GetConnectionInfo(pair.connectionId).protocol;
-                    auto row = new LatencyRow(list, { GetDisplayName(pair.connectionId), name, protocol == "hysteria" ? "Hysteria2" : protocol, "—" });
+                    auto row = new LatencyRow(list, { GetDisplayName(pair.connectionId), name, ProtocolDisplayName(protocol), "—" });
                     entries.append(Entry{ pair, row });
                 }
                 content->addWidget(list, 1);

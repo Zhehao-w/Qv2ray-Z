@@ -5,6 +5,15 @@
 
 namespace Qv2ray::core::connection::connectionIO
 {
+    bool HasValidOutbounds(const QJsonObject &root)
+    {
+        const auto entries = root.value("outbounds").toArray();
+        for (const auto &entry : entries)
+            if (entry.toObject().value("protocol").toString().trimmed().isEmpty())
+                return false;
+        return !entries.isEmpty();
+    }
+
     CONFIGROOT ConvertConfigFromFile(const QString &sourceFilePath, bool importComplex)
     {
         auto root = CONFIGROOT(JsonFromString(StringFromFile(sourceFilePath)));

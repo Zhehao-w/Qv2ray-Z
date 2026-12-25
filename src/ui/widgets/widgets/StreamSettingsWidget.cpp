@@ -16,6 +16,7 @@
 StreamSettingsWidget::StreamSettingsWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
+    on_tcpHeaderTypeCB_currentIndexChanged(tcpHeaderTypeCB->currentIndex());
 
     // XHTTP is maintained programmatically so the transport/page relationship
     // is explicit instead of depending on matching Designer indices.
@@ -240,7 +241,7 @@ void StreamSettingsWidget::SetStreamObject(const StreamSettingsObject &sso)
     {
         wsPathTxt->setText(stream.wsSettings.path);
         QString wsHeaders;
-        for (const auto &[key, value] : stream.wsSettings.headers.toStdMap())
+        for (const auto [key, value] : stream.wsSettings.headers.asKeyValueRange())
         {
             wsHeaders = wsHeaders % key % "|" % value % NEWLINE;
         }
@@ -347,6 +348,9 @@ void StreamSettingsWidget::on_tProxyCB_currentIndexChanged(int arg1)
 void StreamSettingsWidget::on_tcpHeaderTypeCB_currentIndexChanged(int arg1)
 {
     stream.tcpSettings.header.type = tcpHeaderTypeCB->itemText(arg1);
+    for (auto *field : QList<QWidget *>{ label_2, label_3, tcpRequestTxt, tcpRespTxt, tcpRequestEditBtn, tcpRequestDefBtn,
+                                         tcpResponseEditBtn, tcpRespDefBtn })
+        field->setVisible(stream.tcpSettings.header.type == "http");
 }
 
 void StreamSettingsWidget::on_wsPathTxt_textEdited(const QString &arg1)

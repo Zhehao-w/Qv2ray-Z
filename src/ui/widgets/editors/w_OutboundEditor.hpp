@@ -15,7 +15,6 @@ class OutboundEditor
     Q_OBJECT
   public:
     explicit OutboundEditor(const OUTBOUND &outboundEntry, QWidget *parent = nullptr, const QString &displayName = {});
-    ~OutboundEditor();
     OUTBOUND OpenEditor();
     QString GetFriendlyName();
     QString GetDisplayName() const;
@@ -29,11 +28,11 @@ class OutboundEditor
   private slots:
     void on_ipLineEdit_textEdited(const QString &arg1);
     void on_muxConcurrencyTxt_valueChanged(int arg1);
-    void on_muxEnabledCB_stateChanged(int arg1);
+    void on_muxEnabledCB_toggled(bool checked);
     void on_outBoundTypeCombo_currentIndexChanged(int index);
     void on_portLineEdit_textEdited(const QString &arg1);
     void on_tagTxt_textEdited(const QString &arg1);
-    void on_useFPCB_stateChanged(int arg1);
+    void on_useFPCB_toggled(bool checked);
 
   private:
     QString tag;

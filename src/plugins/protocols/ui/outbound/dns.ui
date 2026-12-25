@@ -39,6 +39,7 @@
      </item>
      <item>
       <widget class="QRadioButton" name="originalCB">
+       <property name="checked"><bool>true</bool></property>
        <property name="text">
         <string>Original</string>
        </property>
@@ -78,11 +79,11 @@
    </item>
    <item row="2" column="1">
     <widget class="QSpinBox" name="portSB">
-     <property name="minimum">
-      <number>-1</number>
+     <property name="specialValueText">
+      <string>Original</string>
      </property>
-     <property name="value">
-      <number>-1</number>
+     <property name="maximum">
+      <number>65535</number>
      </property>
     </widget>
    </item>

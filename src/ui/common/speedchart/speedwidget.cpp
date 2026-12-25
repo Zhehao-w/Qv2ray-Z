@@ -43,14 +43,14 @@ SpeedWidget::SpeedWidget(QWidget *parent) : QGraphicsView(parent)
     UpdateSpeedPlotSettings();
 }
 
-void SpeedWidget::AddPointData(QMap<SpeedWidget::GraphType, long> data)
+void SpeedWidget::AddPointData(const QMap<SpeedWidget::GraphType, qint64> &data)
 {
     SpeedWidget::PointData point;
     point.x = QDateTime::currentMSecsSinceEpoch() / 1000;
-    for (const auto &[id, data] : data.toStdMap())
+    for (const auto [id, value] : data.asKeyValueRange())
     {
         if (m_properties.contains(id))
-            point.y[id] = data;
+            point.y[id] = value;
     }
 
     dataCollection.push_back(point);

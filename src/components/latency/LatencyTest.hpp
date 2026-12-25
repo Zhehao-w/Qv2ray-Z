@@ -17,6 +17,7 @@ namespace Qv2ray::components::latency
         long best = LATENCY_TEST_VALUE_ERROR;
         long avg = LATENCY_TEST_VALUE_ERROR;
         Qv2rayLatencyTestingMethod method;
+        quint64 session = 0;
     };
     struct LatencyTestRequest
     {
@@ -27,6 +28,7 @@ namespace Qv2ray::components::latency
         Qv2rayLatencyTestingMethod method;
         QUrl proxy;
         QString testUrl;
+        quint64 session = 0;
     };
 
     class LatencyTestHost : public QObject

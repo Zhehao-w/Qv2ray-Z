@@ -16,10 +16,7 @@ class InboundEditor
 
   public:
     explicit InboundEditor(INBOUND root, QWidget *parent = nullptr);
-    ~InboundEditor();
     INBOUND OpenEditor();
-
-  private:
 
   private slots:
     void on_inboundProtocolCombo_currentIndexChanged(int index);
@@ -38,26 +35,21 @@ class InboundEditor
 
     void on_sniffingGroupBox_clicked(bool checked);
 
-    void on_sniffHTTPCB_stateChanged(int arg1);
-
-    void on_sniffTLSCB_stateChanged(int arg1);
-
     void on_stackedWidget_currentChanged(int arg1);
 
     void on_sniffMetaDataOnlyCB_clicked(bool checked);
-
-    void on_sniffFakeDNSOtherCB_stateChanged(int arg1);
-
-    void on_sniffFakeDNSCB_stateChanged(int arg1);
 
   private:
     StreamSettingsWidget *streamSettingsWidget;
     INBOUND getResult();
     void loadUI();
+    void updateDestinations();
+    void updateStreamPanel();
+    QJsonObject initialStream;
     INBOUND original;
     INBOUND current;
     //
-    bool isLoading;
+    bool isLoading = true;
     QJsonObject sniffingSettings;
     QJsonObject allocateSettings;
     QString inboundProtocol;

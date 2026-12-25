@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ConfigDataSafety.hpp"
+#include "core/connection/ConnectionIO.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "core/connection/Serialization.hpp"
 #include "core/handler/RouteHandler.hpp"
@@ -189,13 +190,6 @@ namespace Qv2ray::core::handler
         }
     }
 
-    void QvConfigHandler::StartLatencyTest()
-    {
-        for (const auto &connection : connections.keys())
-            emit OnLatencyTestStarted(connection);
-        pingHelper->TestLatency(connections.keys(), GlobalConfig.networkConfig.latencyTestingMethod);
-    }
-
     void QvConfigHandler::StartLatencyTest(const GroupId &id)
     {
         for (const auto &connection : groups[id].connections)
@@ -257,11 +251,6 @@ namespace Qv2ray::core::handler
         }
         emit OnConnectionRenamed(id, originalName, newName);
         return {};
-    }
-
-    bool QvConfigHandler::RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid)
-    {
-        return RemoveMemberships({ { id, gid } });
     }
 
     static bool ContainsMembers(const QList<ConnectionId> &members, const QSet<ConnectionId> &requested)
@@ -581,6 +570,8 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &result)
     {
+        if (result.session && (result.session != kernelHandler->Session() || kernelHandler->CurrentConnection().connectionId != id))
+            return;
         RecordProbeResult(id, result.avg, result.errorMessage);
     }
 
@@ -602,7 +593,12 @@ namespace Qv2ray::core::handler
         }
 
         const auto path = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
+        if (!HasValidOutbounds(root))
+            return false;
         const auto previous = connections[id];
+        const bool changed = connectionRootCache.value(id) != root;
+        if (!changed && (name.isEmpty() || name == previous.displayName))
+            return true;
         auto &entry = connections[id];
         if (!name.isEmpty())
             entry.displayName = name;
@@ -616,7 +612,7 @@ namespace Qv2ray::core::handler
         if (previous.displayName != entry.displayName)
             emit OnConnectionRenamed(id, previous.displayName, name);
         emit OnConnectionModified(id);
-        if (kernelHandler->CurrentConnection().connectionId == id)
+        if (changed && kernelHandler->CurrentConnection().connectionId == id)
             RestartConnection();
         return true;
     }
@@ -811,7 +807,7 @@ namespace Qv2ray::core::handler
         bool incomplete = false;
         for (const auto &[name, json] : result.connections)
         {
-            if (json.value("outbounds").toArray().isEmpty())
+            if (!HasValidOutbounds(json))
                 incomplete = true;
             else
                 newConnections.append({ name, CONFIGROOT(json) });
@@ -1117,7 +1113,7 @@ namespace Qv2ray::core::handler
         if (!metadataPersistenceEnabled || entries.isEmpty())
             return {};
         for (const auto &entry : entries)
-            if (entry.root.isEmpty() || (entry.newGroupName.isEmpty() && !groups.contains(entry.group)))
+            if (!HasValidOutbounds(entry.root) || (entry.newGroupName.isEmpty() && !groups.contains(entry.group)))
                 return {};
 
         const auto oldGroups = groups;

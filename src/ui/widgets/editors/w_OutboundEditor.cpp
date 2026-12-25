@@ -54,10 +54,7 @@ OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_
 
         const auto guiInterface = plugin->pluginInterface->GetGUIInterface();
 
-        if (!guiInterface)
-            LOG("Found a plugin with COMPONENT_GUI but returns an invalid GUI interface: " + plugin->metadata.Name);
-
-        if (!guiInterface->GetComponents().contains(GUI_COMPONENT_OUTBOUND_EDITOR))
+        if (!guiInterface || !guiInterface->GetComponents().contains(GUI_COMPONENT_OUTBOUND_EDITOR))
             continue;
 
         const auto editors = guiInterface->GetOutboundEditors();
@@ -79,12 +76,10 @@ OutboundEditor::OutboundEditor(const OUTBOUND &outboundEntry, QWidget *parent, c
     reloadGUI();
 }
 
-OutboundEditor::~OutboundEditor()
-{
-}
-
 void OutboundEditor::accept()
 {
+    if (!pluginWidgets.contains(outboundType))
+        return;
     const auto candidate = generateConnectionJson();
     if (auto *editor = qobject_cast<Hysteria2OutboundEditor *>(pluginWidgets.value(outboundType)))
     {
@@ -108,6 +103,8 @@ void OutboundEditor::accept()
 
 OUTBOUND OutboundEditor::OpenEditor()
 {
+    if (!pluginWidgets.contains(outboundType))
+        return OUTBOUND(JsonEditor::EditUnsupported(*this, originalConfig));
     int resultCode = this->exec();
     return resultCode == QDialog::Accepted ? resultConfig : originalConfig;
 }
@@ -138,21 +135,12 @@ OUTBOUND OutboundEditor::generateConnectionJson()
         return result;
     }
 
-    OUTBOUNDSETTING settings;
     auto streaming = streamSettingsWidget->GetStreamSettings().toJson();
     Qv2ray::core::connection::tls_pin::FinalizeTlsPinForXray(originalConfig.value("streamSettings").toObject(), streaming);
-    if (widget)
-    {
-        widget->SetHostAddress(serverAddress, serverPort);
-        settings = OUTBOUNDSETTING(widget->GetContent());
-        if (!GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS"))
-            streaming = {};
-    }
-    else
-    {
-        QvMessageBoxWarn(this, tr("Unknown outbound type."),
-                         tr("The specified outbound type is not supported."));
-    }
+    widget->SetHostAddress(serverAddress, serverPort);
+    const OUTBOUNDSETTING settings(widget->GetContent());
+    if (!GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS"))
+        streaming = {};
     auto root = GenerateOutboundEntry(tag, outboundType, settings, streaming, muxConfig);
     root[QV2RAY_USE_FPROXY_KEY] = useForwardProxy;
     return PreserveUneditedOutboundFields(originalConfig, root);
@@ -180,12 +168,7 @@ void OutboundEditor::reloadGUI()
     //
     auto *widget = pluginWidgets.value(outboundType);
     if (!widget)
-    {
-        LOG("Outbound type: ", outboundType, " is not supported.");
-        QvMessageBoxWarn(this, tr("Unknown outbound."), tr("The specified outbound type is not supported. Use the JSON editor to edit it."));
-        reject();
         return;
-    }
     outBoundTypeCombo->setCurrentIndex(outBoundTypeCombo->findData(outboundType));
     widget->SetContent(originalConfig.value("settings").toObject());
     if (auto *editor = qobject_cast<Hysteria2OutboundEditor *>(widget))
@@ -216,9 +199,9 @@ void OutboundEditor::on_tagTxt_textEdited(const QString &arg1)
     tag = arg1;
 }
 
-void OutboundEditor::on_muxEnabledCB_stateChanged(int arg1)
+void OutboundEditor::on_muxEnabledCB_toggled(bool checked)
 {
-    muxConfig["enabled"] = arg1 == Qt::Checked;
+    muxConfig["enabled"] = checked;
 }
 
 void OutboundEditor::on_muxConcurrencyTxt_valueChanged(int arg1)
@@ -226,9 +209,9 @@ void OutboundEditor::on_muxConcurrencyTxt_valueChanged(int arg1)
     muxConfig["concurrency"] = arg1;
 }
 
-void OutboundEditor::on_useFPCB_stateChanged(int arg1)
+void OutboundEditor::on_useFPCB_toggled(bool checked)
 {
-    useForwardProxy = arg1 == Qt::Checked;
+    useForwardProxy = checked;
     streamSettingsWidget->setEnabled(!useForwardProxy);
 }
 
@@ -239,12 +222,14 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
     if (!newWidget)
         return;
     outboundTypeStackView->setCurrentWidget(newWidget);
-    const auto isHysteria2 = outboundType == "hysteria";
+    const bool hasServer = outboundType != "blackhole" && outboundType != "freedom" && outboundType != "dns" && outboundType != "loopback";
+    for (auto *field : QList<QWidget *>{ ipLabel, ipLineEdit, portLabel, portLineEdit })
+        field->setVisible(hasServer);
     const auto hasStreamSettings = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
     streamSettingsGroupBox->setVisible(hasStreamSettings);
     gridLayout_4->addWidget(outboundSettingsSection, 1, 0, 1, hasStreamSettings ? 1 : 2);
     updateAdvancedSettings();
-    if (isHysteria2 && portLineEdit->text().toInt() == 0)
+    if (outboundType == "hysteria" && portLineEdit->text().toInt() == 0)
     {
         serverPort = 443;
         portLineEdit->setText(QString::number(serverPort));

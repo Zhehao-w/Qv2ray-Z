@@ -174,6 +174,7 @@ namespace Qv2ray::components::latency::realping
     void RealPing::start()
     {
         data.totalCount = req.totalCount;
+        data.session = req.session;
         data.method = req.method;
         const QUrl url(req.testUrl);
         if (req.proxy.isEmpty() || !ValidURL(url) || req.totalCount <= 0)

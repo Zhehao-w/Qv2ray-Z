@@ -1,4 +1,5 @@
 #include "w_JsonEditor.hpp"
+#include "core/connection/ConnectionIO.hpp"
 
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
@@ -17,15 +18,32 @@ JsonEditor::JsonEditor(QJsonObject rootObject, QWidget *parent) : QDialog(parent
     connect(new QShortcut(format, this), &QShortcut::activated, this, &JsonEditor::on_formatJsonBtn_clicked);
 }
 
-QJsonObject JsonEditor::OpenEditor()
+QJsonObject JsonEditor::EditUnsupported(QDialog &owner, const QJsonObject &original, bool fullProfile)
 {
+    JsonEditor editor(original, owner.parentWidget());
+    editor.setWindowTitle(tr("Edit JSON · Graphical editing unavailable"));
+    const auto edited = editor.OpenEditor(fullProfile);
+    owner.setResult(editor.result());
+    return edited;
+}
+
+QJsonObject JsonEditor::OpenEditor(bool fullProfile)
+{
+    requireOutbounds = fullProfile;
     return exec() == QDialog::Accepted ? final : original;
 }
 
 void JsonEditor::accept()
 {
     if (errorPosition < 0)
+    {
+        if (requireOutbounds && !HasValidOutbounds(final))
+        {
+            jsonValidateStatus->setText(tr("Add at least one outbound and specify a protocol for each outbound."));
+            return;
+        }
         return QDialog::accept();
+    }
     auto cursor = jsonEditor->textCursor();
     cursor.setPosition(errorPosition);
     jsonEditor->setTextCursor(cursor);

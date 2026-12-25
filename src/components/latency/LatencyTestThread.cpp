@@ -114,6 +114,7 @@ namespace Qv2ray::components::latency
             using Qv2ray::core::handler::KernelInstance;
             if (method == REALPING && KernelInstance && KernelInstance->IsKernelRunning())
             {
+                request.session = KernelInstance->Session();
                 request.proxy = KernelInstance->CurrentHttpProxyUrl();
                 if (request.proxy.isEmpty())
                     request.proxy = KernelInstance->CurrentSocksProxyUrl();
