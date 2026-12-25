@@ -22,19 +22,12 @@ class DnsOutboundEditor
     {
         this->content = _content;
         PLUGIN_EDITOR_LOADING_SCOPE({
-            if (content.contains("network"))
-            {
-                tcpCB->setChecked(content["network"] == "tcp");
-                udpCB->setChecked(content["network"] == "udp");
-            }
-            else
-            {
-                originalCB->setChecked(true);
-            }
-            if (content.contains("address"))
-                addressTxt->setText(content["address"].toString());
-            if (content.contains("port"))
-                portSB->setValue(content["port"].toInt());
+            const auto network = content.value("network").toString();
+            tcpCB->setChecked(network == "tcp");
+            udpCB->setChecked(network == "udp");
+            originalCB->setChecked(network.isEmpty());
+            addressTxt->setText(content.value("address").toString());
+            portSB->setValue(content.value("port").toInt());
         })
     };
     const QJsonObject GetContent() const override

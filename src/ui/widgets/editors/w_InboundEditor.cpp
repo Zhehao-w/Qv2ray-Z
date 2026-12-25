@@ -1,4 +1,5 @@
 #include "w_InboundEditor.hpp"
+#include "w_JsonEditor.hpp"
 
 #include "core/CoreUtils.hpp"
 #include "core/connection/ConnectionIO.hpp"
@@ -18,21 +19,23 @@ InboundEditor::InboundEditor(INBOUND source, QWidget *parent) : QDialog(parent),
 {
     setupUi(this);
     streamSettingsWidget = new StreamSettingsWidget(this);
-    streamSettingsWidget->SetStreamObject({});
-    if (!transportFrame->layout())
-    {
-        auto l = new QGridLayout();
-        l->setHorizontalSpacing(0);
-        l->setVerticalSpacing(0);
-        transportFrame->setLayout(l);
-    }
-    transportFrame->layout()->addWidget(streamSettingsWidget);
-    this->current = source;
-    inboundProtocol = current["protocol"].toString("http");
-    allocateSettings = current["allocate"].toObject();
-    sniffingSettings = current["sniffing"].toObject();
+    gridLayout_2->addWidget(streamSettingsWidget);
+    connect(advancedToggle, &QToolButton::toggled, this, [this](bool expanded) {
+        advancedToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        groupBox_3->setVisible(expanded);
+        updateStreamPanel();
+        layout()->activate();
+        resize(expanded ? QSize(946, 624) : QSize(720, 460));
+    });
+    for (auto *box : { sniffHTTPCB, sniffTLSCB, sniffFakeDNSCB, sniffFakeDNSOtherCB })
+        connect(box, &QCheckBox::clicked, this, &InboundEditor::updateDestinations);
+    groupBox_3->hide();
+    resize(720, 460);
+    current = source;
+    inboundProtocol = current.value("protocol").toString("http");
+    allocateSettings = current.value("allocate").toObject();
+    sniffingSettings = current.value("sniffing").toObject();
 
-    isLoading = true;
     for (const auto &name : PluginHost->UsablePlugins())
     {
         const auto &plugin = PluginHost->GetPlugin(name);
@@ -59,12 +62,17 @@ InboundEditor::InboundEditor(INBOUND source, QWidget *parent) : QDialog(parent),
         }
     }
     inboundProtocolCombo->model()->sort(0);
-    isLoading = false;
     loadUI();
+    const auto stream = source.value("streamSettings").toObject();
+    advancedToggle->setChecked(allocateSettings.value("strategy").toString() == "random" ||
+                               stream.value("network").toString("tcp") != "tcp" || stream.value("security").toString("none") != "none" ||
+                               !stream.value("sockopt").toObject().isEmpty() || !stream.value("finalmask").toObject().isEmpty());
 }
 
 INBOUND InboundEditor::OpenEditor()
 {
+    if (!pluginWidgets.contains(inboundProtocol))
+        return INBOUND(JsonEditor::EditUnsupported(*this, original));
     int resultCode = this->exec();
     return resultCode == QDialog::Accepted ? getResult() : original;
 }
@@ -72,76 +80,48 @@ INBOUND InboundEditor::OpenEditor()
 INBOUND InboundEditor::getResult()
 {
     INBOUND newRoot = current;
-    for (const auto &[protocol, widget] : pluginWidgets.toStdMap())
-    {
-        if (protocol == inboundProtocol)
-        {
-            newRoot["settings"] = INBOUNDSETTING(widget->GetContent());
-            break;
-        }
-    }
-    if (streamSettingsWidget->isEnabled())
-    {
-        newRoot["streamSettings"] = streamSettingsWidget->GetStreamSettings().toJson();
-    }
+    newRoot["settings"] = pluginWidgets.value(inboundProtocol)->GetContent();
+    const auto stream = streamSettingsWidget->GetStreamSettings().toJson();
+    if (streamSettingsWidget->isEnabled() && stream != initialStream)
+        newRoot["streamSettings"] = stream;
     newRoot["protocol"] = inboundProtocol;
-    newRoot["sniffing"] = sniffingSettings;
-    newRoot["allocate"] = allocateSettings;
+    if (!sniffingSettings.isEmpty())
+        newRoot["sniffing"] = sniffingSettings;
+    if (!allocateSettings.isEmpty())
+        newRoot["allocate"] = allocateSettings;
     return newRoot;
 }
 
 void InboundEditor::loadUI()
 {
-    isLoading = true;
-    streamSettingsWidget->SetStreamObject(StreamSettingsObject::fromJson(original["streamSettings"].toObject()));
+    streamSettingsWidget->SetStreamObject(StreamSettingsObject::fromJson(original.value("streamSettings").toObject()));
+    initialStream = streamSettingsWidget->GetStreamSettings().toJson();
     {
-        inboundTagTxt->setText(current["tag"].toString());
-        inboundHostTxt->setText(current["listen"].toString());
-        inboundPortTxt->setText(current["port"].toVariant().toString());
+        inboundTagTxt->setText(current.value("tag").toString());
+        inboundHostTxt->setText(current.value("listen").toString());
+        inboundPortTxt->setText(current.value("port").toVariant().toString());
     }
     {
-        const auto allocationStrategy = allocateSettings["strategy"].toString();
-        allocateSettings["strategy"] = allocationStrategy.isEmpty() ? "always" : allocationStrategy;
-        strategyCombo->setCurrentText(allocationStrategy);
-        refreshNumberBox->setValue(allocateSettings["refresh"].toInt());
-        concurrencyNumberBox->setValue(allocateSettings["concurrency"].toInt());
+        strategyCombo->setCurrentText(allocateSettings.value("strategy").toString("always"));
+        refreshNumberBox->setValue(allocateSettings.value("refresh").toInt());
+        concurrencyNumberBox->setValue(allocateSettings.value("concurrency").toInt());
     }
     {
-        sniffingGroupBox->setChecked(sniffingSettings["enabled"].toBool());
-        sniffMetaDataOnlyCB->setChecked(sniffingSettings["metadataOnly"].toBool());
-        const auto data = sniffingSettings["destOverride"].toArray();
+        sniffingGroupBox->setChecked(sniffingSettings.value("enabled").toBool());
+        sniffMetaDataOnlyCB->setChecked(sniffingSettings.value("metadataOnly").toBool());
+        const auto data = sniffingSettings.value("destOverride").toArray();
         sniffHTTPCB->setChecked(data.contains("http"));
         sniffTLSCB->setChecked(data.contains("tls"));
         sniffFakeDNSCB->setChecked(data.contains("fakedns"));
         sniffFakeDNSOtherCB->setChecked(data.contains("fakedns+others"));
     }
-    bool processed = false;
-    const auto settings = current["settings"].toObject();
-    for (const auto &[protocol, widget] : pluginWidgets.toStdMap())
-    {
-        if (protocol == inboundProtocol)
-        {
-            widget->SetContent(settings);
-            inboundProtocolCombo->setCurrentIndex(inboundProtocolCombo->findData(protocol));
-            processed = true;
-            break;
-        }
-    }
-
-    if (!processed)
-    {
-        LOG("Inbound protocol: " + inboundProtocol + " is not supported.");
-        QvMessageBoxWarn(this, tr("Unknown inbound."),
-                         tr("The specified inbound type is invalid, this may be caused by a plugin failure.") + NEWLINE +
-                             tr("Please use the JsonEditor or reload the plugin."));
-        reject();
-    }
+    auto *widget = pluginWidgets.value(inboundProtocol);
+    if (!widget)
+        return;
+    widget->SetContent(current.value("settings").toObject());
+    inboundProtocolCombo->setCurrentIndex(inboundProtocolCombo->findData(inboundProtocol));
     isLoading = false;
     on_stackedWidget_currentChanged(0);
-}
-
-InboundEditor::~InboundEditor()
-{
 }
 
 void InboundEditor::on_inboundProtocolCombo_currentIndexChanged(int)
@@ -197,56 +177,35 @@ void InboundEditor::on_sniffMetaDataOnlyCB_clicked(bool checked)
     sniffingSettings["metadataOnly"] = checked;
 }
 
-#define SET_SNIFF_DEST_OVERRIDE                                                                                                                      \
-    do                                                                                                                                               \
-    {                                                                                                                                                \
-        const auto hasHTTP = sniffHTTPCB->isChecked();                                                                                               \
-        const auto hasTLS = sniffTLSCB->isChecked();                                                                                                 \
-        const auto hasFakeDNS = sniffFakeDNSCB->isChecked();                                                                                         \
-        const auto hasFakeDNSOthers = sniffFakeDNSOtherCB->isChecked();                                                                              \
-        QStringList list;                                                                                                                            \
-        if (hasHTTP)                                                                                                                                 \
-            list << "http";                                                                                                                          \
-        if (hasTLS)                                                                                                                                  \
-            list << "tls";                                                                                                                           \
-        if (hasFakeDNS)                                                                                                                              \
-            list << "fakedns";                                                                                                                       \
-        if (hasFakeDNSOthers)                                                                                                                        \
-            list << "fakedns+others";                                                                                                                \
-        sniffingSettings["destOverride"] = QJsonArray::fromStringList(list);                                                                         \
-    } while (0)
-
-void InboundEditor::on_sniffHTTPCB_stateChanged(int)
+void InboundEditor::updateDestinations()
 {
-    CHECKLOADING
-    SET_SNIFF_DEST_OVERRIDE;
-}
-
-void InboundEditor::on_sniffTLSCB_stateChanged(int)
-{
-    CHECKLOADING
-    SET_SNIFF_DEST_OVERRIDE;
-}
-void InboundEditor::on_sniffFakeDNSOtherCB_stateChanged(int)
-{
-    CHECKLOADING
-    SET_SNIFF_DEST_OVERRIDE;
-}
-
-void InboundEditor::on_sniffFakeDNSCB_stateChanged(int)
-{
-    CHECKLOADING
-    SET_SNIFF_DEST_OVERRIDE;
+    QStringList list;
+    if (sniffHTTPCB->isChecked())
+        list << "http";
+    if (sniffTLSCB->isChecked())
+        list << "tls";
+    if (sniffFakeDNSCB->isChecked())
+        list << "fakedns";
+    if (sniffFakeDNSOtherCB->isChecked())
+        list << "fakedns+others";
+    sniffingSettings["destOverride"] = QJsonArray::fromStringList(list);
 }
 
 void InboundEditor::on_stackedWidget_currentChanged(int)
 {
     CHECKLOADING
     inboundProtocol = inboundProtocolCombo->currentData().toString();
-    auto widget = pluginWidgets[inboundProtocol];
+    auto widget = pluginWidgets.value(inboundProtocol);
     if (!widget)
         return;
     stackedWidget->setCurrentWidget(widget);
     const auto hasStreamSettings = GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
     streamSettingsWidget->setEnabled(hasStreamSettings);
+    updateStreamPanel();
+}
+
+void InboundEditor::updateStreamPanel()
+{
+    groupBox_2->setVisible(advancedToggle->isChecked() && streamSettingsWidget->isEnabled());
+    gridLayout_4->addWidget(groupBox, 1, 0, 1, groupBox_2->isHidden() ? 2 : 1);
 }

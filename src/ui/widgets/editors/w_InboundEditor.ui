@@ -19,7 +19,7 @@
   <property name="modal">
    <bool>true</bool>
   </property>
-  <layout class="QGridLayout" name="gridLayout_4" columnstretch="2,3">
+  <layout class="QGridLayout" name="gridLayout_4">
    <item row="0" column="0" colspan="2">
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
@@ -49,7 +49,7 @@
         </widget>
        </item>
        <item row="1" column="1">
-        <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="3,0,1">
+        <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="2,0,1">
          <item>
           <widget class="QLineEdit" name="inboundHostTxt">
            <property name="placeholderText">
@@ -67,7 +67,7 @@
          <item>
           <widget class="QLineEdit" name="inboundPortTxt">
            <property name="placeholderText">
-            <string notr="true">1080|80-85</string>
+            <string>Port</string>
            </property>
           </widget>
          </item>
@@ -98,7 +98,7 @@
      <item>
       <widget class="QGroupBox" name="sniffingGroupBox">
        <property name="title">
-        <string>Sniffing Settings</string>
+        <string>Sniffing</string>
        </property>
        <property name="checkable">
         <bool>true</bool>
@@ -107,11 +107,11 @@
         <item row="1" column="3">
          <widget class="QCheckBox" name="sniffFakeDNSOtherCB">
           <property name="text">
-           <string>FakeDNS-Others</string>
+           <string>FakeDNS + Others</string>
           </property>
          </widget>
         </item>
-        <item row="2" column="0" colspan="3">
+        <item row="2" column="0" colspan="4">
          <widget class="Line" name="line">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
@@ -280,7 +280,7 @@
    <item row="1" column="1">
     <widget class="QGroupBox" name="groupBox_2">
      <property name="title">
-      <string>Stream Settings</string>
+      <string>Transport and security</string>
      </property>
      <layout class="QGridLayout" name="gridLayout_3">
       <property name="leftMargin">
@@ -319,7 +319,15 @@
      </layout>
     </widget>
    </item>
-   <item row="2" column="0" colspan="2">
+   <item row="2" column="0" alignment="Qt::AlignLeft">
+    <widget class="QToolButton" name="advancedToggle">
+     <property name="text"><string>Advanced settings</string></property>
+     <property name="checkable"><bool>true</bool></property>
+     <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
+     <property name="arrowType"><enum>Qt::RightArrow</enum></property>
+    </widget>
+   </item>
+   <item row="2" column="1">
     <widget class="QDialogButtonBox" name="buttonBox">
      <property name="orientation">
       <enum>Qt::Horizontal</enum>

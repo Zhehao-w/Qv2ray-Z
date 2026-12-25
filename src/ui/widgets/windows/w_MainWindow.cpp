@@ -915,7 +915,7 @@ void MainWindow::OnEditRequested(const ConnectionId &id)
     else
     {
         LOG("INFO: Opening single connection edit window.");
-        auto out = OUTBOUND(outBoundRoot["outbounds"].toArray().first().toObject());
+        auto out = OUTBOUND(outBoundRoot["outbounds"].toArray().at(0).toObject());
         OutboundEditor w(out, this, GetDisplayName(id));
         auto outboundEntry = w.OpenEditor();
         isChanged = w.result() == QDialog::Accepted;
@@ -931,7 +931,7 @@ void MainWindow::OnEditRequested(const ConnectionId &id)
 void MainWindow::OnEditJsonRequested(const ConnectionId &id)
 {
     JsonEditor w(ConnectionManager->GetConnectionRoot(id), this);
-    auto root = CONFIGROOT(w.OpenEditor());
+    auto root = CONFIGROOT(w.OpenEditor(true));
 
     if (w.result() == QDialog::Accepted)
     {

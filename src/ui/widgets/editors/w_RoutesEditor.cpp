@@ -1,4 +1,5 @@
 #include "w_RoutesEditor.hpp"
+#include "w_JsonEditor.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
 
@@ -97,15 +98,10 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
     SetUpLayout(chainEditorUIWidget, chainWidget);
     SetUpLayout(dnsEditorUIWidget, dnsWidget);
     //
-    if (root.contains("routing") && !root.value("routing").isObject())
-    {
-        routingEditingSupported = false;
-        routingUnsupportedReason = QStringLiteral("routing root is not an object");
-    }
-    else
-    {
-        routingEditingSupported = IsGraphicalRoutingStateSupported(root.value("routing").toObject(), &routingUnsupportedReason);
-    }
+    const auto routing = root.value("routing");
+    routingEditingSupported = routing.isUndefined() || (routing.isObject() && IsGraphicalRoutingStateSupported(routing.toObject()));
+    if (!routingEditingSupported)
+        return;
     nodeDispatcher->LoadFullConfig(root);
     dnsWidget->SetDNSObject(DNSObject{}, FakeDNSObject::fromJson(root.value("fakedns").toObject()));
     dnsWidget->SetDNSJson(root.value("dns"));
@@ -116,14 +112,14 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
         overrideDns->setText(tr("Custom DNS is read-only. Use the JSON editor to change it."));
     overrideDns->setChecked(!dns.toObject().isEmpty());
     const auto showDns = [this](bool custom) {
-        dnsEditorUIWidget->setVisible(custom);
+        dnsWidget->SetCustomDnsVisible(custom);
         overrideDns->setToolTip(custom ? tr("Uncheck and save to remove this DNS override.")
                                        : tr("DNS is inherited from group or global settings."));
     };
     connect(overrideDns, &QCheckBox::toggled, this, showDns);
     showDns(overrideDns->isChecked());
     gridLayout_5->setRowStretch(1, 1);
-    if (root.contains("fakedns") && !root.value("fakedns").isObject())
+    if (root.contains("fakeDns") || (root.contains("fakedns") && !root.value("fakedns").isObject()))
     {
         dnsWidget->findChild<QWidget *>("fakeDNSIPPool")->setEnabled(false);
         dnsWidget->findChild<QWidget *>("fakeDNSIPPoolSize")->setEnabled(false);
@@ -133,7 +129,7 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
     domainStrategyCombo->setCurrentText(domainStrategy);
     //
     // Set default outboung combo text AFTER adding all outbounds.
-    defaultOutboundTag = getTag(OUTBOUND(root.value("outbounds").toArray().first().toObject()));
+    defaultOutboundTag = getTag(OUTBOUND(root.value("outbounds").toArray().at(0).toObject()));
     defaultOutboundCombo->setCurrentText(defaultOutboundTag);
     //
     bfListenIPTxt->setText(root.value("browserForwarder").toObject()["listenAddr"].toString());
@@ -221,28 +217,32 @@ void RouteEditor::OnDispatcherEditChainRequested(const QString &)
 
 void RouteEditor::accept()
 {
-    if (overrideDns->isChecked() && dnsWidget->GetDNSJson().toObject().isEmpty())
+    if (nodeDispatcher->GetRealOutboundTags().isEmpty())
     {
-        nodesTab->setCurrentWidget(tab_2);
-        QvMessageBoxWarn(this, tr("Custom DNS"), tr("Add DNS settings or uncheck custom DNS to inherit the defaults."));
+        QvMessageBoxWarn(this, tr("Routing"), tr("Add at least one outbound before saving."));
         return;
+    }
+    if (overrideDns->isChecked())
+    {
+        auto error = dnsWidget->ValidationError();
+        if (error.isEmpty() && dnsWidget->GetDNSJson().toObject().isEmpty())
+            error = tr("Add DNS settings or uncheck custom DNS to inherit the defaults.");
+        if (!error.isEmpty())
+        {
+            nodesTab->setCurrentWidget(tab_2);
+            QvMessageBoxWarn(this, tr("Custom DNS"), error);
+            return;
+        }
     }
     QvDialog::accept();
 }
 
 CONFIGROOT RouteEditor::OpenEditor()
 {
-    auto result = this->exec();
-    if (result != QDialog::Accepted)
-        return original;
-
     if (!routingEditingSupported)
-    {
-        QvMessageBoxWarn(this, tr("Routing configuration is read-only"),
-                         tr("The graphical routing editor cannot safely represent this routing state. No changes were saved.\n\n%1")
-                             .arg(routingUnsupportedReason));
+        return CONFIGROOT(JsonEditor::EditUnsupported(*this, original, true));
+    if (exec() != QDialog::Accepted)
         return original;
-    }
 
     const auto &[inbounds, rules, outbounds] = nodeDispatcher->GetData();
     //
@@ -332,8 +332,7 @@ CONFIGROOT RouteEditor::OpenEditor()
         if (changed)
             root[key] = object;
     };
-    if (overrideDns->isChecked())
-        MergeEditedFields("fakedns", dnsWidget->GetDNSObject().second.toJson());
+    MergeEditedFields("fakedns", dnsWidget->GetDNSObject().second.toJson());
     MergeEditedFields("browserForwarder", { { "listenAddr", bfListenIPTxt->text() }, { "listenPort", bfListenPortTxt->value() } });
     MergeEditedFields("observatory", { { "subjectSelector", QJsonArray::fromStringList(SplitLines(obSubjectSelectorTxt->toPlainText())) } });
     return root;

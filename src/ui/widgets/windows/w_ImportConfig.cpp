@@ -302,7 +302,7 @@ void ImportConfigWindow::on_jsonEditBtn_clicked()
     previewTimer->stop();
     connectionsToExistingGroup.clear();
     JsonEditor w(QJsonObject(), this);
-    const auto result = w.OpenEditor();
+    const auto result = w.OpenEditor(true);
     const auto alias = nameTxt->text();
     const auto isChanged = w.result() == QDialog::Accepted;
 

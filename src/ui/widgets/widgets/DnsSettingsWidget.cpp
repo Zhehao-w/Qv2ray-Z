@@ -151,9 +151,18 @@ void DnsSettingsWidget::SetDNSObject(const DNSObject &model, const FakeDNSObject
     removeStaticHostBtn->setEnabled(false);
 }
 
+void DnsSettingsWidget::SetCustomDnsVisible(bool visible)
+{
+    dnsServersCard->setVisible(visible);
+    dnsHostsCard->setVisible(visible);
+    for (QWidget *field : QList<QWidget *>{ dnsQueryStrategyCB, dnsClientIPTxt, dnsTagTxt, dnsDisableCacheCB, dnsDisableFallbackCB })
+        dnsAdvancedLayout->setRowVisible(field, visible);
+    dnsAdvancedToggle->setText(visible ? tr("Advanced Settings") : tr("FakeDNS settings"));
+}
+
 QString DnsSettingsWidget::ValidationError()
 {
-    if (!dns.clientIp.isEmpty() && !IsValidIPAddress(dns.clientIp))
+    if ((!preserveJson || dns.clientIp != baselineDns.clientIp) && !dns.clientIp.isEmpty() && !IsValidIPAddress(dns.clientIp))
     {
         dnsAdvancedToggle->setChecked(true);
         dnsClientIPTxt->setFocus();
@@ -161,7 +170,10 @@ QString DnsSettingsWidget::ValidationError()
     }
     for (int row = 0; row < dns.servers.size(); ++row)
     {
-        if (!IsDnsEndpoint(dns.servers[row].address))
+        const auto &address = dns.servers[row].address;
+        if (preserveJson && !serverJsonStates[row].original.isUndefined() && address == serverJsonStates[row].baseline.address)
+            continue;
+        if (!IsDnsEndpoint(address))
         {
             serversTable->setCurrentCell(row, 0);
             serverAddressTxt->setFocus();

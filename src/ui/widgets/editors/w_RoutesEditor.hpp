@@ -69,7 +69,6 @@ class RouteEditor
     //
     bool isLoading = false;
     bool routingEditingSupported = true;
-    QString routingUnsupportedReason;
     QString domainStrategy;
     QJsonObject auxiliaryBaseline;
     //
