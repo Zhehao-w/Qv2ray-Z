@@ -21,6 +21,11 @@ TEST_CASE("App launcher uses the active HTTP inbound and keeps local traffic out
     using Qv2ray::components::proxy::apps::ProxyEnvironment;
     const CONFIGROOT runtime{ QJsonObject{ { "inbounds", QJsonArray{ socks, alternate, preferred } } } };
     const auto url = GetHttpProxyUrl(runtime);
+    REQUIRE(GetHttpProxyUrl(runtime, HttpProxyUse::WindowsSystem).port() == 18080);
+    REQUIRE(GetHttpProxyUrl(runtime, HttpProxyUse::GeoDownload) == url);
+    auto secure = preferred;
+    secure["streamSettings"] = QJsonObject{ { "security", "tls" } };
+    REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ secure, alternate } } } }, HttpProxyUse::GeoDownload).port() == 18080);
     REQUIRE(url.toEncoded() == QByteArray("http://local%20user:p%40ss%25@[::1]:18889"));
     REQUIRE(GetHttpProxyUrl(CONFIGROOT{ QJsonObject{ { "inbounds", QJsonArray{ socks, alternate } } } }).toEncoded() ==
             "http://127.0.0.1:18080");

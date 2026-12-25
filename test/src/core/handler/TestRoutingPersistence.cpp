@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -32,12 +33,12 @@ namespace
     }
 } // namespace
 
-TEST_CASE("routes.json malformed authority is preserved byte-for-byte")
+TEST_CASE("Invalid routes.json objects are preserved byte-for-byte")
 {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
     const auto path = QDir(directory.path()).filePath("routes.json");
-    const QByteArray original("{broken\r\nopaque-bytes");
+    const auto original = GENERATE(QByteArray("{broken\r\nopaque-bytes"), QByteArray("[\n  {\"keep\": true}\n]\n"));
     writeBytes(path, original);
 
     const auto snapshot = LoadRouteStorage(path);
@@ -47,20 +48,6 @@ TEST_CASE("routes.json malformed authority is preserved byte-for-byte")
     QString error;
     REQUIRE_FALSE(SaveRouteStorage(path, snapshot.state, QJsonObject{ { "replacement", true } }, &error));
     REQUIRE_FALSE(error.isEmpty());
-    REQUIRE(readBytes(path) == original);
-}
-
-TEST_CASE("routes.json non-object root is unsupported and preserved")
-{
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const auto path = QDir(directory.path()).filePath("routes.json");
-    const QByteArray original("[\n  {\"keep\": true}\n]\n");
-    writeBytes(path, original);
-
-    const auto snapshot = LoadRouteStorage(path);
-    REQUIRE(snapshot.state == RouteStorageState::Invalid);
-    REQUIRE_FALSE(SaveRouteStorage(path, snapshot.state, QJsonObject{}));
     REQUIRE(readBytes(path) == original);
 }
 

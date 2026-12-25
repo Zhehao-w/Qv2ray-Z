@@ -131,12 +131,14 @@ The maintained application UI is English-only.
 The top card shows the selected connection or group. The tabs below follow the running connection even when you select a different node.
 
 - **Overview** shows the connected node, duration, transfer rates, session data and speed graph. Click the latency button to test the current connection through its HTTP or SOCKS inbound. The Windows system proxy button uses the same session commands as the tray. **Other** indicates a manual proxy or PAC configuration outside Qv2ray-Z's control. The routing menu changes the global default.
-- **Statistics** separates this session from saved node totals. Xray reports inbound and outbound traffic separately. These counters overlap, so adding them together would count traffic twice. A dash marks unavailable session data. Reconnecting resets the session counters.
+- **Statistics** separates this session from saved node totals. Xray reports inbound and outbound traffic separately. These counters overlap, so adding them together would count traffic twice. A dash marks unavailable session data. The graph shows when the API is disabled, waiting for data or temporarily unavailable. Failed reads retry automatically. Reconnecting resets the session counters.
 - **Logs** switches between Xray and application logs. Right-click to copy log entries.
 
 ### Editing a connection
 
-Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. Use **•••** to edit JSON or remove the selection.
+Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. If the protocol or routing configuration requires JSON, **Edit** opens the JSON editor directly. Use **•••** to edit JSON or remove the selection. Saving a complete profile requires at least one outbound, each with a protocol.
+
+In the inbound editor, expand **Advanced settings** for allocation and transport options. In TCP transport settings, select the HTTP header type to edit the request and response.
 
 For standard stream protocols, choose the protocol and server first. The **Security** tab shows the fields used by TLS or REALITY. Expand **Advanced settings** for the Xray routing tag, multiplexing, forward proxy, socket options and FinalMask. Hysteria2 has its own transport options and a separate **Routing tag** control.
 
@@ -204,7 +206,7 @@ For a single connected node, **Test Real Latency** uses the active connection. T
 
 In **Preferences → DNS Settings**, use **Add DNS** to choose plain DNS, encrypted DNS (DoH), or the system resolver. Select a server to edit its address or domain rules. Matching domain rules take priority over the server list order. Use **Domain Overrides** to map a domain to a specific IP address or alias before Xray queries an upstream server.
 
-In the complex route editor, select **Use custom DNS for this configuration** to edit a connection-specific DNS object. Clear it and save to remove that override and inherit the group or global defaults. Explicit FakeDNS settings remain separate. Unsupported DNS shapes are preserved and must be edited as JSON.
+In the complex route editor, select **Use custom DNS for this configuration** to edit a connection-specific DNS object. Clear it and save to remove that override and inherit the group or global defaults. Use **FakeDNS settings** to edit the pool independently while inheriting DNS. Unsupported DNS shapes are preserved and must be edited as JSON.
 
 These settings are the defaults for Xray. A connection's own DNS takes priority, followed by its group's DNS override. Native fields in group DNS settings are carried into the runtime configuration. A connection's explicit FakeDNS pool remains in effect when it inherits DNS. Reconnect to apply changes. The DNS page shows the related direct lookups and DNS interception options and links to **Connection Settings**. Applications that resolve domains themselves may still use their own DNS.
 
@@ -260,7 +262,7 @@ The tray **Routing Mode** menu shows the current default. **Global Proxy**, **By
 
 Connection validation runs in the background. The previous connection remains active during the check. Disconnecting cancels a pending switch.
 
-**Preferences → Kernel Settings** shows the bundled version from the release manifest when the packaged executable is selected. **Check Core** verifies the selected executable and required Geo files and reports the result inline. The statistics port is reserved only when the Statistics API is enabled and the app was started without `--noAPI`. **Launch at Login** is applied when you confirm Preferences. For Windows system proxy, enable a plain HTTP inbound without authentication. With several HTTP inbounds, the app prefers `http_IN` and otherwise uses the first supported HTTP endpoint.
+**Preferences → Kernel Settings** shows the bundled version from the release manifest when the packaged executable is selected. **Check Core** verifies the selected executable and required Geo files and reports the result inline. The statistics port is reserved only when the Statistics API is enabled and the app was started without `--noAPI`. **Launch at Login** is applied when you confirm Preferences. For Windows system proxy, enable a plain HTTP inbound without authentication. Each feature prefers `http_IN` when compatible, then the first HTTP endpoint it supports. Geo Rules can use authenticated HTTP and falls back to SOCKS.
 
 To update the three Loyalsoldier Geo data files, open **Preferences → Connection Settings → Geo Rules** and click **Update**. While connected, downloads pass through the active Xray inbound and follow its routing rules. While disconnected, downloads use the **Qv2ray Proxy** preference. Qv2ray-Z verifies the files before saving them and asks before replacing files in a custom assets directory. After an update, focus a domain or IP rule editor to use the new completion tags. Reconnect once after the files change to load the data into Xray. If the files already match the latest release, Qv2ray-Z records their verified versions without replacing them.
 
