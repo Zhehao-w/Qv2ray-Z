@@ -168,7 +168,7 @@ namespace Qv2ray::base
         API_OUTBOUND_BLACKHOLE = 3,
     };
 
-    typedef long qvspeed;
+    using qvspeed = qint64;
     typedef quint64 qvdata;
     typedef std::pair<qvspeed, qvspeed> QvStatsSpeed;
     typedef std::pair<qvdata, qvdata> QvStatsData;

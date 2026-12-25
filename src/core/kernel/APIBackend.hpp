@@ -20,9 +20,10 @@ namespace Qv2ray::core::kernel
 
       signals:
         void onAPIDataReady(const QMap<base::StatisticsType, base::QvStatsSpeed> &data);
-        void OnAPIErrored(const QString &err);
 
       private:
+        friend class APIWorkerBackend;
+        quint64 session = 0;
         QThread *workThread = nullptr;
         APIWorkerBackend *backend = nullptr;
     };

@@ -33,8 +33,7 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     else
         OnLatencyTestFinished(id.connectionId, latency, {});
     connTypeLabel->setText(GetConnectionProtocolString(id.connectionId));
-    auto [uplink, downlink] = GetConnectionUsageAmount(connectionId);
-    dataLabel->setText("↓ " + FormatBytes(downlink) + "  ↑ " + FormatBytes(uplink));
+    OnConnectionStatsArrived(id, {});
     //
     if (ConnectionManager->IsConnected(id))
     {
@@ -142,11 +141,12 @@ void ConnectionItemWidget::OnDisConnected(const ConnectionGroupPair &id)
     }
 }
 
-void ConnectionItemWidget::OnConnectionStatsArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data)
+void ConnectionItemWidget::OnConnectionStatsArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &)
 {
     if (id.connectionId == connectionId)
     {
-        dataLabel->setText("↓ " + FormatBytes(data[CurrentStatAPIType].second.second) + "  ↑ " + FormatBytes(data[CurrentStatAPIType].second.first));
+        const auto [up, down] = GetConnectionUsageAmount(connectionId);
+        dataLabel->setText("↓ " + FormatBytes(down) + "  ↑ " + FormatBytes(up));
     }
 }
 

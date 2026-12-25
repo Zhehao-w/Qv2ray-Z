@@ -24,6 +24,8 @@ namespace Qv2ray::core::handler
         bool IsKernelRunning() const;
         const CONFIGROOT &ActiveConfig() const { return activeConfig; }
         const KernelPaths &ActivePaths() const { return activePaths; }
+        bool StatisticsEnabled() const { return vCoreInstance->apiEnabled; }
+        quint64 Session() const { return session; }
         const QUrl &CurrentHttpProxyUrl() const { return httpProxyUrl; }
         const QUrl &CurrentSocksProxyUrl() const { return socksProxyUrl; }
 
@@ -50,6 +52,7 @@ namespace Qv2ray::core::handler
         QUrl socksProxyUrl;
         V2RayKernelInstance *vCoreInstance = nullptr;
         ConnectionGroupPair currentId = {};
+        quint64 session = 0;
         bool stoppingConnection = false;
     };
     inline const KernelInstanceHandler *KernelInstance;

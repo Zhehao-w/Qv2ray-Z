@@ -61,6 +61,7 @@ namespace Qv2ray::core::handler
             StopConnection();
             return error;
         }
+        ++session;
         activeConfig = config;
         activePaths = paths;
         httpProxyUrl = GetHttpProxyUrl(config);

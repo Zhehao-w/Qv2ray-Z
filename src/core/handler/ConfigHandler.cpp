@@ -190,13 +190,6 @@ namespace Qv2ray::core::handler
         }
     }
 
-    void QvConfigHandler::StartLatencyTest()
-    {
-        for (const auto &connection : connections.keys())
-            emit OnLatencyTestStarted(connection);
-        pingHelper->TestLatency(connections.keys(), GlobalConfig.networkConfig.latencyTestingMethod);
-    }
-
     void QvConfigHandler::StartLatencyTest(const GroupId &id)
     {
         for (const auto &connection : groups[id].connections)
@@ -258,11 +251,6 @@ namespace Qv2ray::core::handler
         }
         emit OnConnectionRenamed(id, originalName, newName);
         return {};
-    }
-
-    bool QvConfigHandler::RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid)
-    {
-        return RemoveMemberships({ { id, gid } });
     }
 
     static bool ContainsMembers(const QList<ConnectionId> &members, const QSet<ConnectionId> &requested)
@@ -582,6 +570,8 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &result)
     {
+        if (result.session && (result.session != kernelHandler->Session() || kernelHandler->CurrentConnection().connectionId != id))
+            return;
         RecordProbeResult(id, result.avg, result.errorMessage);
     }
 

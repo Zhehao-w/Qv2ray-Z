@@ -130,13 +130,11 @@ namespace Qv2ray::core::handler
         const std::optional<QString> RenameConnection(const ConnectionId &id, const QString &newName);
         //
         // Connection - Group binding
-        bool RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid);
         const CONFIGROOT GetConnectionRoot(const ConnectionId &id) const;
         //
         // Misc Connection Operations
         void RecordProbeResult(const ConnectionId &id, int ms, const QString &error);
         QString SubscriptionError(const GroupId &id) const { return subscriptionErrors.value(id); }
-        void StartLatencyTest();
         void StartLatencyTest(const GroupId &id);
         void StartLatencyTest(const ConnectionId &id, Qv2rayLatencyTestingMethod method = GlobalConfig.networkConfig.latencyTestingMethod);
         //

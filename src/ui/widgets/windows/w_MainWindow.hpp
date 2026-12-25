@@ -132,6 +132,7 @@ class MainWindow
     void showLog(QTextDocument *document);
     ConnectionRecovery *recovery = nullptr;
     QElapsedTimer sessionTime;
+    QElapsedTimer sampleTime;
     QMap<StatisticsType, QvStatsData> sessionUsage;
     std::optional<bool> sessionProxyOverride;
 

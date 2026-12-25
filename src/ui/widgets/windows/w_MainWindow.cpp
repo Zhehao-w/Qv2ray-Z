@@ -824,53 +824,11 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
 {
     if (!ConnectionManager->IsConnected(id))
         return;
-    // This may not be, or may not precisely be, speed per second if the backend
-    // has "any" latency. (Hope not...)
-    //
-    QMap<SpeedWidget::GraphType, long> pointData;
-    bool isOutbound = GlobalConfig.uiConfig.graphConfig.useOutboundStats;
-    bool hasDirect = isOutbound && GlobalConfig.uiConfig.graphConfig.hasDirectStats;
-    for (const auto &[type, data] : data.toStdMap())
-    {
-        const auto upSpeed = data.first.first;
-        const auto downSpeed = data.first.second;
-        switch (type)
-        {
-            case API_INBOUND:
-                if (!isOutbound)
-                {
-                    pointData[SpeedWidget::INBOUND_UP] = upSpeed;
-                    pointData[SpeedWidget::INBOUND_DOWN] = downSpeed;
-                }
-                break;
-            case API_OUTBOUND_PROXY:
-                if (isOutbound)
-                {
-                    pointData[SpeedWidget::OUTBOUND_PROXY_UP] = upSpeed;
-                    pointData[SpeedWidget::OUTBOUND_PROXY_DOWN] = downSpeed;
-                }
-                break;
-            case API_OUTBOUND_DIRECT:
-                if (hasDirect)
-                {
-                    pointData[SpeedWidget::OUTBOUND_DIRECT_UP] = upSpeed;
-                    pointData[SpeedWidget::OUTBOUND_DIRECT_DOWN] = downSpeed;
-                }
-                break;
-            case API_OUTBOUND_BLACKHOLE: break;
-        }
-    }
-
-    speedChartWidget->AddPointData(pointData);
     updateTraffic(data);
-    //
-    const auto upSpeed = data[CurrentStatAPIType].first.first;
-    const auto downSpeed = data[CurrentStatAPIType].first.second;
-    auto totalSpeedUp = FormatBytes(upSpeed) + "/s";
-    auto totalSpeedDown = FormatBytes(downSpeed) + "/s";
-    netspeedLabel->setText("↓ " + totalSpeedDown + "     ↑ " + totalSpeedUp);
-    qvAppTrayIcon->setToolTip(TrayTooltipPrefix() + NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
-                              NEWLINE "Up: " + totalSpeedUp + " Down: " + totalSpeedDown);
+    auto tooltip = TrayTooltipPrefix() + NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId);
+    if (!netspeedLabel->text().isEmpty())
+        tooltip += NEWLINE + netspeedLabel->text();
+    qvAppTrayIcon->setToolTip(tooltip);
 }
 
 void MainWindow::OnVCoreLogAvailable(const ConnectionGroupPair &id, const QString &log)

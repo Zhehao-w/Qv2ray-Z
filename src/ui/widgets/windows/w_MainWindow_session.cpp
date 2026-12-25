@@ -113,9 +113,7 @@ void MainWindow::setSession(const ConnectionGroupPair &id)
     sessionUsage.clear();
     speedChartWidget->Clear();
     netspeedLabel->clear();
-    chartEmpty->setVisible(id.isEmpty());
-    speedChartWidget->setVisible(!id.isEmpty());
-    clearChartBtn->setVisible(!id.isEmpty());
+    sampleTime.invalidate();
     if (!id.isEmpty())
         sessionTime.start();
     sessionLatency->setEnabled(!id.isEmpty());
@@ -124,6 +122,8 @@ void MainWindow::setSession(const ConnectionGroupPair &id)
     sessionLatency->setStyleSheet({});
     updateDuration();
     updateTraffic({});
+    if (!id.isEmpty())
+        sampleTime.start();
     refreshControls();
 }
 
@@ -141,13 +141,43 @@ void MainWindow::updateTraffic(const QMap<StatisticsType, QvStatsSpeedData> &dat
     for (auto it = data.cbegin(); it != data.cend(); ++it)
     {
         auto &amount = sessionUsage[it.key()];
-        amount.first += qMax(0L, it.value().first.first);
-        amount.second += qMax(0L, it.value().first.second);
+        amount.first += qMax<qint64>(0, it.value().first.first);
+        amount.second += qMax<qint64>(0, it.value().first.second);
     }
     const auto type = CurrentStatAPIType;
-    const auto speed = data.value(type).first;
-    downloadSpeed->setText(data.contains(type) ? FormatBytes(speed.second) + "/s" : "—");
-    uploadSpeed->setText(data.contains(type) ? FormatBytes(speed.first) + "/s" : "—");
+    const bool ready = data.contains(type);
+    chartEmpty->setVisible(!ready);
+    speedChartWidget->setVisible(ready);
+    clearChartBtn->setVisible(ready);
+    if (!ready)
+    {
+        chartEmpty->setText(!sessionTime.isValid() ? tr("Connect to view live traffic") :
+                            !KernelInstance->StatisticsEnabled() ? tr("Statistics API is off") :
+                            !sampleTime.isValid() ? tr("Waiting for traffic data…") : tr("Statistics unavailable"));
+        downloadSpeed->setText("—");
+        uploadSpeed->setText("—");
+        netspeedLabel->clear();
+    }
+    else
+    {
+        const auto elapsed = qMax<qint64>(1, sampleTime.restart());
+        QMap<SpeedWidget::GraphType, qint64> points;
+        const auto plot = [&](StatisticsType key, SpeedWidget::GraphType up, SpeedWidget::GraphType down) {
+            const auto bytes = data.value(key).first;
+            points[up] = bytes.first * 1000 / elapsed;
+            points[down] = bytes.second * 1000 / elapsed;
+        };
+        const bool inbound = type == API_INBOUND;
+        const auto up = inbound ? SpeedWidget::INBOUND_UP : SpeedWidget::OUTBOUND_PROXY_UP;
+        const auto down = inbound ? SpeedWidget::INBOUND_DOWN : SpeedWidget::OUTBOUND_PROXY_DOWN;
+        plot(type, up, down);
+        if (!inbound && GlobalConfig.uiConfig.graphConfig.hasDirectStats)
+            plot(API_OUTBOUND_DIRECT, SpeedWidget::OUTBOUND_DIRECT_UP, SpeedWidget::OUTBOUND_DIRECT_DOWN);
+        speedChartWidget->AddPointData(points);
+        downloadSpeed->setText(FormatBytes(points[down]) + "/s");
+        uploadSpeed->setText(FormatBytes(points[up]) + "/s");
+        netspeedLabel->setText("↓ " + downloadSpeed->text() + "     ↑ " + uploadSpeed->text());
+    }
     const auto amount = sessionUsage.value(type);
     downloadAmount->setText(tr("This session · %1").arg(sessionUsage.contains(type) ? FormatBytes(amount.second) : "—"));
     uploadAmount->setText(tr("This session · %1").arg(sessionUsage.contains(type) ? FormatBytes(amount.first) : "—"));
@@ -164,8 +194,7 @@ void MainWindow::updateTraffic(const QMap<StatisticsType, QvStatsSpeedData> &dat
     render(API_OUTBOUND_PROXY, sessionProxyDown, sessionProxyUp, savedProxyDown, savedProxyUp);
     render(API_OUTBOUND_DIRECT, sessionDirectDown, sessionDirectUp, savedDirectDown, savedDirectUp);
     statsNote->setText(!sessionTime.isValid() ? tr("Connect to view session traffic and saved node totals.") :
-                       sessionUsage.isEmpty() ? tr("Waiting for counters. Check the Xray API in Kernel Settings.") :
-                                                tr("Inbound and outbound traffic overlap. Unavailable counters show a dash."));
+                       !ready ? chartEmpty->text() : tr("Inbound and outbound traffic overlap. Unavailable counters show a dash."));
 }
 
 #ifdef Q_OS_WIN
