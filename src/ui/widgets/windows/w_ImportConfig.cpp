@@ -217,7 +217,7 @@ void ImportConfigWindow::previewBatch()
                                          : connectionsToNewGroup[group];
             dest.insert(name, root);
             const auto info = GetConnectionInfo(root);
-            const auto protocol = info.protocol == "hysteria" ? QStringLiteral("Hysteria2") : info.protocol;
+            const auto protocol = ProtocolDisplayName(info.protocol);
             auto item = new QListWidgetItem(tr("%1 · %2").arg(name.isEmpty() ? info.address : name, protocol), errorsList);
             item->setData(Qt::UserRole, line);
         }

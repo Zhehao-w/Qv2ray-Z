@@ -87,15 +87,17 @@ bool MainWindow::MWSetSystemProxy()
         return false;
     }
 
-    const auto &http = KernelInstance->CurrentHttpProxyUrl();
     const auto &socks = KernelInstance->CurrentSocksProxyUrl();
 #ifdef Q_OS_WIN
-    if (http.scheme() != "http" || !http.userInfo().isEmpty())
+    const auto http = GetHttpProxyUrl(KernelInstance->ActiveConfig(), HttpProxyUse::WindowsSystem);
+    if (http.isEmpty())
     {
         if (explicitEnable || !GlobalConfig.uiConfig.quietMode)
             QvWidgetApplication->ShowTrayMessage(tr("Windows system proxy requires a plain HTTP inbound without authentication."));
         return false;
     }
+#else
+    const auto &http = KernelInstance->CurrentHttpProxyUrl();
 #endif
     const auto proxyAddress = http.isEmpty() ? socks.host() : http.host();
     const int httpPort = http.port(0);

@@ -473,9 +473,9 @@ void PreferencesWindow::SetupGeoRulesUpdate()
         std::optional<QNetworkProxy> proxy;
         if (KernelInstance && KernelInstance->IsKernelRunning())
         {
-            const auto &http = KernelInstance->CurrentHttpProxyUrl();
+            const auto http = GetHttpProxyUrl(KernelInstance->ActiveConfig(), HttpProxyUse::GeoDownload);
             const auto &socks = KernelInstance->CurrentSocksProxyUrl();
-            const bool useHttp = http.scheme() == "http";
+            const bool useHttp = !http.isEmpty();
             const auto &url = useHttp ? http : socks;
             if (url.isEmpty())
             {

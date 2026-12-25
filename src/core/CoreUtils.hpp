@@ -46,12 +46,11 @@ namespace Qv2ray::core
     bool HasRoutingScript(const CONFIGROOT &root);
     bool IsComplexConfig(const ConnectionId &id);
     //
+    QString ProtocolDisplayName(const QString &protocol);
     const QString GetConnectionProtocolString(const ConnectionId &id);
     //
     const QString GetDisplayName(const ConnectionId &id, int limit = -1);
     const QString GetDisplayName(const GroupId &id, int limit = -1);
-    //
-    // const GroupId GetConnectionGroupId(const ConnectionId &id);
     //
     bool GetInboundInfo(const INBOUND &in, QString *listen, int *port, QString *protocol);
     inline ProtocolSettingsInfoObject GetInboundInfo(const INBOUND &in)
@@ -63,7 +62,8 @@ namespace Qv2ray::core
 
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const CONFIGROOT &root);
     const QMap<QString, ProtocolSettingsInfoObject> GetInboundInfo(const ConnectionId &id);
-    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig);
+    enum class HttpProxyUse { General, WindowsSystem, GeoDownload };
+    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig, HttpProxyUse use = HttpProxyUse::General);
     QUrl GetSocksProxyUrl(const CONFIGROOT &runtimeConfig);
 } // namespace Qv2ray::core
 

@@ -52,7 +52,7 @@ namespace Qv2ray::core
             return url;
         }
 
-        QUrl GetProxyUrl(const CONFIGROOT &runtimeConfig, const QString &protocol, const QString &preferredTag)
+        QUrl GetProxyUrl(const CONFIGROOT &runtimeConfig, const QString &protocol, const QString &preferredTag, HttpProxyUse use = HttpProxyUse::General)
         {
             QUrl fallback;
             const auto inbounds = runtimeConfig.value("inbounds").toArray();
@@ -61,6 +61,10 @@ namespace Qv2ray::core
                 const INBOUND inbound{ value.toObject() };
                 const auto url = ProxyInboundUrl(inbound, protocol);
                 if (url.isEmpty())
+                    continue;
+                if (use != HttpProxyUse::General && url.scheme() != "http")
+                    continue;
+                if (use == HttpProxyUse::WindowsSystem && !url.userInfo().isEmpty())
                     continue;
                 if (getTag(inbound) == preferredTag)
                     return url;
@@ -166,6 +170,15 @@ namespace Qv2ray::core
         return std::max(connection.latency, {});
     }
 
+    QString ProtocolDisplayName(const QString &protocol)
+    {
+        static const QMap<QString, QString> names{
+            { "hysteria", "Hysteria2" }, { "vmess", "VMess" }, { "vless", "VLESS" }, { "shadowsocks", "Shadowsocks" },
+            { "trojan", "Trojan" }, { "socks", "SOCKS" }, { "http", "HTTP" }, { "grpc", "gRPC" }, { "xhttp", "XHTTP" }
+        };
+        return names.value(protocol, protocol);
+    }
+
     const QString GetConnectionProtocolString(const ConnectionId &id)
     {
         // Don't bother with the complex connection configs.
@@ -175,22 +188,18 @@ namespace Qv2ray::core
         }
 
         const auto root = ConnectionManager->GetConnectionRoot(id);
-        const auto outbound = root["outbounds"].toArray().first().toObject();
+        const auto outbound = root["outbounds"].toArray().at(0).toObject();
 
         QStringList result;
         const auto protocol = outbound["protocol"].toString();
-        static const QMap<QString, QString> names{
-            { "hysteria", "Hysteria2" }, { "vmess", "VMess" }, { "vless", "VLESS" }, { "shadowsocks", "Shadowsocks" },
-            { "trojan", "Trojan" }, { "socks", "SOCKS" }, { "http", "HTTP" }, { "grpc", "gRPC" }, { "xhttp", "XHTTP" }
-        };
-        result << names.value(protocol, protocol);
+        result << ProtocolDisplayName(protocol);
 
         const auto streamSettings = outbound["streamSettings"].toObject();
 
         if (streamSettings.contains("network") && !(protocol == "hysteria" && streamSettings.value("network") == protocol))
         {
             const auto network = streamSettings["network"].toString();
-            result << names.value(network, network.toUpper());
+            result << (network == "grpc" ? QStringLiteral("gRPC") : network.toUpper());
         }
 
         const auto security = streamSettings["security"].toString();
@@ -232,9 +241,9 @@ namespace Qv2ray::core
         return inboundPorts;
     }
 
-    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig)
+    QUrl GetHttpProxyUrl(const CONFIGROOT &runtimeConfig, HttpProxyUse use)
     {
-        return GetProxyUrl(runtimeConfig, QStringLiteral("http"), QStringLiteral("http_IN"));
+        return GetProxyUrl(runtimeConfig, QStringLiteral("http"), QStringLiteral("http_IN"), use);
     }
 
     QUrl GetSocksProxyUrl(const CONFIGROOT &runtimeConfig)
