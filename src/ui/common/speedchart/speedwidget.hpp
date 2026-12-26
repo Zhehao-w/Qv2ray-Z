@@ -43,19 +43,11 @@ class SpeedWidget : public QGraphicsView
         OUTBOUND_PROXY_DOWN,
         OUTBOUND_DIRECT_UP,
         OUTBOUND_DIRECT_DOWN,
-        OUTBOUND_BLOCK_UP,
-        OUTBOUND_BLOCK_DOWN,
         NB_GRAPHS,
     };
     struct PointData
     {
-        qint64 x;
-        quint64 y[NB_GRAPHS];
-        PointData()
-        {
-            for (auto i = 0; i < NB_GRAPHS; i++)
-                y[i] = 0;
-        }
+        quint64 y[NB_GRAPHS]{};
     };
 
     explicit SpeedWidget(QWidget *parent = nullptr);

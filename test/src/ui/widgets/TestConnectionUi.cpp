@@ -5,7 +5,6 @@
 #include "ui/widgets/windows/NetworkTools.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
-#include <QProcess>
 #include "plugins/protocols/ui/outbound/hysteria2.hpp"
 
 using namespace UiTest;
@@ -63,16 +62,7 @@ TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
     auto &mode = GlobalConfig.defaultRouteConfig.connectionConfig;
     mode.bypassCN = mode.bypassLAN = false;
     CONFIGROOT input(QJsonObject{ { "outbounds", QJsonArray{ edited } } });
-    const auto generated = RouteManager->GenerateFinalConfig(input, NullRoutingId, false);
-    const auto path = fixture.directory.filePath("runtime.json");
-    REQUIRE(StringToFile(JsonToString(generated), path));
-    QProcess check;
-    check.setProcessChannelMode(QProcess::MergedChannels);
-    check.start(binary, { "run", "-test", "-c", path });
-    REQUIRE(check.waitForFinished(10000));
-    INFO(check.readAll().toStdString());
-    REQUIRE(check.exitStatus() == QProcess::NormalExit);
-    REQUIRE(check.exitCode() == 0);
+    fixture.ValidateRuntime(RouteManager->GenerateFinalConfig(input, NullRoutingId, false));
 }
 
 TEST_CASE("A cancelled validation cannot replace a newer request or show a stale error")
@@ -188,7 +178,11 @@ TEST_CASE("Session views track the active node and stop cancels crash recovery")
             auto kernel = ConnectionManager->findChild<KernelInstanceHandler *>();
             REQUIRE(kernel);
             CHECK(Child<QLabel>(window, "activeNode")->text().contains("Local node"));
-            CHECK(Child<QPushButton>(window, "sessionLatency")->isEnabled());
+            auto *latency = Child<QPushButton>(window, "sessionLatency");
+            REQUIRE(latency->isEnabled());
+            const auto idle = latency->text();
+            ConnectionManager->RecordProbeResult(pair.connectionId, 123, {});
+            CHECK(latency->text() == idle);
             auto empty = Child<QLabel>(window, "chartEmpty");
             CHECK(empty->text().contains("off"));
             kernel->OnStatsDataAvailable(pair, { { API_INBOUND, { 10, 20 } } });
@@ -200,7 +194,12 @@ TEST_CASE("Session views track the active node and stop cancels crash recovery")
             CHECK(Child<QLabel>(window, "sessionInboundUp")->text() == FormatBytes(40));
             CHECK(empty->isHidden());
             recovery->networkChanged();
+            GlobalConfig.networkConfig.latencyRealPingTestURL = "http://127.0.0.1:1/";
+            latency->click();
+            REQUIRE_FALSE(latency->isEnabled());
             ConnectionManager->StopConnection();
+            for (auto *label : window.findChildren<QLabel *>("latencyLabel"))
+                CHECK_FALSE(label->text().contains("Testing"));
             CHECK(Child<QLabel>(window, "sessionInboundDown")->text() == "—");
             CHECK_FALSE(Child<QPushButton>(window, "proxyControl")->isEnabled());
             CHECK(ConnectionManager->PendingValidation().isEmpty());
@@ -418,7 +417,7 @@ TEST_CASE("Security fields follow the selected mode without losing the draft")
     CHECK(sni->text() == "example.org");
 }
 
-TEST_CASE("Unsupported outbounds use JSON and incomplete profiles cannot overwrite a connection")
+TEST_CASE("Editing a profile preserves unsupported outbounds and name-only edits and rejects invalid saves")
 {
     Fixture fixture;
     const OUTBOUND raw(QJsonObject{ { "protocol", "trojan" }, { "settings", QJsonObject{ { "servers", QJsonArray{ "preserve" } } } } });
@@ -430,8 +429,17 @@ TEST_CASE("Unsupported outbounds use JSON and incomplete profiles cannot overwri
             dialog->accept();
     });
     REQUIRE(editor.OpenEditor() == raw);
-    const auto root = ComplexRoot();
+    QString name, error;
+    const auto imported = ConvertConfigFromString("vless://11111111-1111-4111-8111-111111111111@server.example:443?security=tls", &name, &error);
+    REQUIRE(imported.size() == 1);
+    const auto root = imported.first().second;
+    const OUTBOUND out(root.value("outbounds").toArray().first().toObject());
+    OutboundEditor rename(out, nullptr, "existing");
+    EditLine(Child<QLineEdit>(rename, "connectionName"), "new name");
+    QTimer::singleShot(0, &rename, &QDialog::accept);
+    CHECK(rename.OpenEditor() == out);
     const auto id = ConnectionManager->CreateConnection(root, "existing", DefaultGroupId).connectionId;
+    REQUIRE_FALSE(ConnectionManager->UpdateConnection(id, CONFIGROOT(QJsonObject{ { "outbounds", QJsonArray{ QJsonObject{} } } })));
     REQUIRE_FALSE(ConnectionManager->UpdateConnection(id, CONFIGROOT(QJsonObject{ { "outbounds", QJsonArray{} } })));
     REQUIRE(ConnectionManager->GetConnectionRoot(id) == root);
 }

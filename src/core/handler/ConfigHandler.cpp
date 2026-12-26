@@ -199,7 +199,7 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::StartLatencyTest(const ConnectionId &id, Qv2rayLatencyTestingMethod method)
     {
-        emit OnLatencyTestStarted(id);
+        emit OnLatencyTestStarted(id, method == REALPING);
         pingHelper->TestLatency(id, method);
     }
 
@@ -572,15 +572,15 @@ namespace Qv2ray::core::handler
     {
         if (result.session && (result.session != kernelHandler->Session() || kernelHandler->CurrentConnection().connectionId != id))
             return;
-        RecordProbeResult(id, result.avg, result.errorMessage);
+        RecordProbeResult(id, result.avg, result.errorMessage, result.session != 0);
     }
 
-    void QvConfigHandler::RecordProbeResult(const ConnectionId &id, int ms, const QString &error)
+    void QvConfigHandler::RecordProbeResult(const ConnectionId &id, int ms, const QString &error, bool activeProbe)
     {
         if (!connections.contains(id))
             return;
         connections[id].latency = ms;
-        emit OnLatencyTestFinished(id, ms, error);
+        emit OnLatencyTestFinished(id, ms, error, activeProbe);
     }
 
     bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, const QString &name)
@@ -596,9 +596,8 @@ namespace Qv2ray::core::handler
         if (!HasValidOutbounds(root))
             return false;
         const auto previous = connections[id];
-        const bool changed = connectionRootCache.value(id) != root;
-        if (!changed && (name.isEmpty() || name == previous.displayName))
-            return true;
+        if (connectionRootCache.value(id) == root)
+            return name.isEmpty() || name == previous.displayName || !RenameConnection(id, name);
         auto &entry = connections[id];
         if (!name.isEmpty())
             entry.displayName = name;
@@ -612,7 +611,7 @@ namespace Qv2ray::core::handler
         if (previous.displayName != entry.displayName)
             emit OnConnectionRenamed(id, previous.displayName, name);
         emit OnConnectionModified(id);
-        if (changed && kernelHandler->CurrentConnection().connectionId == id)
+        if (kernelHandler->CurrentConnection().connectionId == id)
             RestartConnection();
         return true;
     }

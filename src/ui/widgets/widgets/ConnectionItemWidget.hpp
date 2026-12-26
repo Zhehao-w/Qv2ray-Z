@@ -17,7 +17,6 @@ class ConnectionItemWidget
     void BeginConnection();
     void SetIdentifier(const ConnectionGroupPair &id);
     void SetFlexibleContext(bool enabled) { flexibleContext = enabled; }
-    ~ConnectionItemWidget();
     //
     void BeginRename();
     void CancelRename();
@@ -40,7 +39,7 @@ class ConnectionItemWidget
     void OnConnected(const ConnectionGroupPair &id);
     void OnDisConnected(const ConnectionGroupPair &id);
     void OnConnectionStatsArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data);
-    void OnLatencyTestStart(const ConnectionId &id);
+    void OnLatencyTestStart(const ConnectionId &id, bool activeProbe);
     void OnConnectionModified(const ConnectionId &id);
     void OnLatencyTestFinished(const ConnectionId &id, int average, const QString &error);
     void RecalculateConnectionsCount();
@@ -53,5 +52,6 @@ class ConnectionItemWidget
     QString originalItemName;
     ConnectionId connectionId;
     GroupId groupId;
+    bool testingSession = false;
     bool flexibleContext = false;
 };

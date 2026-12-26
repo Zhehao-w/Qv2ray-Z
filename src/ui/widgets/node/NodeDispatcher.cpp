@@ -18,10 +18,6 @@ NodeDispatcher::NodeDispatcher(QObject *parent) : QObject(parent)
 {
 }
 
-NodeDispatcher::~NodeDispatcher()
-{
-}
-
 void NodeDispatcher::InitializeScenes(ConfigGraphScene *rule, ConfigGraphScene *chain)
 {
     ruleScene = rule;
@@ -34,11 +30,11 @@ std::tuple<QMap<QString, INBOUND>, QMap<QString, RuleObject>, QMap<QString, Outb
     QMap<QString, INBOUND> _inbounds;
     QMap<QString, RuleObject> _rules;
     QMap<QString, OutboundObjectMeta> _outbounds;
-    for (const auto &[key, val] : inbounds.toStdMap())
+    for (const auto &[key, val] : inbounds.asKeyValueRange())
         _inbounds[key] = *val;
-    for (const auto &[key, val] : rules.toStdMap())
+    for (const auto &[key, val] : rules.asKeyValueRange())
         _rules[key] = *val;
-    for (const auto &[key, val] : outbounds.toStdMap())
+    for (const auto &[key, val] : outbounds.asKeyValueRange())
         _outbounds[key] = *val;
     return std::make_tuple(_inbounds, _rules, _outbounds);
 }
@@ -123,58 +119,28 @@ void NodeDispatcher::OnNodeDeleted(QtNodes::NodeId nodeId)
 {
     if (isOperationLocked)
         return;
-    bool isInbound = inboundNodes.values().contains(nodeId);
-    bool isOutbound = outboundNodes.values().contains(nodeId);
-    bool isRule = ruleNodes.values().contains(nodeId);
-    // Lots of duplicated checks.
+    if (const auto tag = inboundNodes.key(nodeId); !tag.isNull())
     {
-        Q_ASSERT_X(isInbound || isOutbound || isRule, "Delete Node", "Node type error.");
-        if (isInbound)
-            Q_ASSERT_X(!isOutbound && !isRule, "Delete Node", "Node Type Error");
-        if (isOutbound)
-            Q_ASSERT_X(!isInbound && !isRule, "Delete Node", "Node Type Error");
-        if (isRule)
-            Q_ASSERT_X(!isInbound && !isOutbound, "Delete Node", "Node Type Error");
+        inboundNodes.remove(tag);
+        inbounds.remove(tag);
     }
-
-#define CLEANUP(type)                                                                                                                                \
-    if (!type##Nodes.values().contains(nodeId))                                                                                                      \
-    {                                                                                                                                                \
-        LOG("Could not find a " #type " with id: " + QString::number(nodeId));                                                                             \
-        return;                                                                                                                                      \
-    }                                                                                                                                                \
-    const auto type##Tag = type##Nodes.key(nodeId);                                                                                                  \
-    const auto type = type##s.value(type##Tag);                                                                                                      \
-                                                                                                                                                     \
-    type##Nodes.remove(type##Tag);                                                                                                                   \
-    type##s.remove(type##Tag);
-
-    if (isInbound)
+    else if (const auto tag = outboundNodes.key(nodeId); !tag.isNull())
     {
-        CLEANUP(inbound);
+        outboundNodes.remove(tag);
+        balancerJsonState.remove(tag);
+        const auto out = outbounds.take(tag);
+        if (out->metaType == METAOUTBOUND_CHAIN)
+            emit OnChainedDeleted(*out);
+        else if (out->metaType != METAOUTBOUND_BALANCER)
+            emit OnChainedOutboundDeleted(*out);
+        emit OnOutboundDeleted(*out);
     }
-    else if (isOutbound)
+    else if (const auto tag = ruleNodes.key(nodeId); !tag.isNull())
     {
-        CLEANUP(outbound);
-        balancerJsonState.remove(outboundTag);
-        const auto object = *outbound;
-        if (object.metaType == METAOUTBOUND_CHAIN)
-        {
-            emit OnChainedOutboundDeleted(object);
-        }
-        emit OnOutboundDeleted(object);
+        ruleNodes.remove(tag);
+        ruleJsonState.remove(tag);
+        emit OnRuleDeleted(*rules.take(tag));
     }
-    else if (isRule)
-    {
-        CLEANUP(rule);
-        ruleJsonState.remove(ruleTag);
-        emit OnRuleDeleted(*rule);
-    }
-    else
-    {
-        Q_UNREACHABLE();
-    }
-#undef CLEANUP
 }
 
 QString NodeDispatcher::CreateInbound(INBOUND in)

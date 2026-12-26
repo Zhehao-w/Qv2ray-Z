@@ -15,7 +15,7 @@ class OutboundEditor
     Q_OBJECT
   public:
     explicit OutboundEditor(const OUTBOUND &outboundEntry, QWidget *parent = nullptr, const QString &displayName = {});
-    OUTBOUND OpenEditor();
+    OUTBOUND OpenEditor(bool routeNode = false);
     QString GetFriendlyName();
     QString GetDisplayName() const;
 
@@ -42,6 +42,7 @@ class OutboundEditor
     bool useForwardProxy;
     OUTBOUND generateConnectionJson();
     OUTBOUND originalConfig;
+    OUTBOUND initialConfig;
     OUTBOUND resultConfig;
     QJsonObject muxConfig;
     QString serverAddress;

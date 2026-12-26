@@ -46,7 +46,6 @@ SpeedWidget::SpeedWidget(QWidget *parent) : QGraphicsView(parent)
 void SpeedWidget::AddPointData(const QMap<SpeedWidget::GraphType, qint64> &data)
 {
     SpeedWidget::PointData point;
-    point.x = QDateTime::currentMSecsSinceEpoch() / 1000;
     for (const auto [id, value] : data.asKeyValueRange())
     {
         if (m_properties.contains(id))
@@ -62,7 +61,6 @@ void SpeedWidget::AddPointData(const QMap<SpeedWidget::GraphType, qint64> &data)
     replot();
 }
 
-// use binary prefix standards from IEC 60027-2
 // see http://en.wikipedia.org/wiki/Kilobyte
 enum SizeUnit : int
 {
@@ -105,7 +103,7 @@ struct SplittedValue
         auto size = arg;
         for (int i = 0; i < static_cast<int>(unit); ++i)
         {
-            size *= 1024;
+            size *= 1000;
         }
         return size;
     }
@@ -209,7 +207,6 @@ void SpeedWidget::UpdateSpeedPlotSettings()
 void SpeedWidget::Clear()
 {
     dataCollection.clear();
-    m_properties.clear();
     UpdateSpeedPlotSettings();
     replot();
 }

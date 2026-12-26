@@ -5,7 +5,6 @@
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
-#include <QStyleFactory>
 
 #define QV_MODULE_NAME "ConnectionItemWidget"
 
@@ -27,11 +26,7 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     //
     indentSpacer->changeSize(0, indentSpacer->sizeHint().height());
     //
-    const auto latency = GetConnectionLatency(id.connectionId);
-    if (latency == LATENCY_TEST_VALUE_NODATA)
-        latencyLabel->setText(tr("Not Tested"));
-    else
-        OnLatencyTestFinished(id.connectionId, latency, {});
+    OnLatencyTestFinished(id.connectionId, GetConnectionLatency(id.connectionId), {});
     connTypeLabel->setText(GetConnectionProtocolString(id.connectionId));
     OnConnectionStatsArrived(id, {});
     //
@@ -135,6 +130,8 @@ void ConnectionItemWidget::OnConnected(const ConnectionGroupPair &id)
 
 void ConnectionItemWidget::OnDisConnected(const ConnectionGroupPair &id)
 {
+    if (id.connectionId == connectionId && testingSession)
+        OnLatencyTestFinished(connectionId, GetConnectionLatency(connectionId), {});
     if (id.connectionId == connectionId && id.groupId == groupId)
     {
         connNameLabel->setConnected(false);
@@ -156,10 +153,11 @@ void ConnectionItemWidget::OnConnectionModified(const ConnectionId &id)
         connTypeLabel->setText(GetConnectionProtocolString(id));
 }
 
-void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
+void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id, bool activeProbe)
 {
     if (id == connectionId)
     {
+        testingSession = activeProbe;
         latencyLabel->setToolTip({});
         latencyLabel->setStyleSheet({});
         latencyLabel->setText(tr("Testing..."));
@@ -169,6 +167,12 @@ void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, int ave
 {
     if (id == connectionId)
     {
+        testingSession = false;
+        if (average == LATENCY_TEST_VALUE_NODATA)
+        {
+            latencyLabel->setText(tr("Not Tested"));
+            return;
+        }
         latencyLabel->setToolTip(average == LATENCY_TEST_VALUE_ERROR ? error : QString{});
         const bool failed = average == LATENCY_TEST_VALUE_ERROR;
         latencyLabel->setStyleSheet("color: " + Qv2ray::ui::LatencyColor(failed ? -1 : average, palette()).name());
@@ -186,15 +190,10 @@ void ConnectionItemWidget::BeginRename()
     if (IsConnection())
     {
         stackedWidget->setCurrentIndex(1);
-        renameTxt->setStyle(QStyleFactory::create("Fusion"));
         renameTxt->setStyleSheet("background-color: " + this->palette().color(this->backgroundRole()).name(QColor::HexRgb));
         renameTxt->setText(originalItemName);
         renameTxt->setFocus();
     }
-}
-
-ConnectionItemWidget::~ConnectionItemWidget()
-{
 }
 
 void ConnectionItemWidget::on_doRenameBtn_clicked()

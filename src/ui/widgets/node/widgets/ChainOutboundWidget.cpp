@@ -4,8 +4,8 @@ ChainOutboundWidget::ChainOutboundWidget(std::shared_ptr<NodeDispatcher> _dispat
 {
     setupUi(this);
     // Simple slot to update UI
-    connect(_dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, [this](ComplexTagNodeMode, const QString _t2, const QString _t3) {
-        if (tagLabel->text() == _t2)
+    connect(_dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, this, [this](ComplexTagNodeMode mode, const QString _t2, const QString _t3) {
+        if (mode == NODE_OUTBOUND && tagLabel->text() == _t2)
         {
             tagLabel->setText(_t3);
             emit OnSizeUpdated();

@@ -27,8 +27,6 @@ class InboundOutboundWidget
     std::shared_ptr<INBOUND> inboundObject;
     std::shared_ptr<OutboundObjectMeta> outboundObject;
     bool isExternalOutbound = false;
-
-  private:
-    const QString editExternalMsg = tr("You are trying to edit an external connection config, is this what you want?");
-    void saveExternalOutbound(const ConnectionId &id, CONFIGROOT root, const OUTBOUND &outbound);
+    void edit(bool json);
+    bool renameTag(const QString &tag);
 };

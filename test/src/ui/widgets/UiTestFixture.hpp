@@ -101,6 +101,17 @@ namespace UiTest
             RouteManager = new RouteHandler;
             ConnectionManager = new QvConfigHandler;
         }
+        void ValidateRuntime(const CONFIGROOT &root) const
+        {
+            const auto binary = qEnvironmentVariable("XRAY_BIN");
+            GlobalConfig.kernelConfig.KernelPath(binary);
+            GlobalConfig.kernelConfig.AssetsPath(qEnvironmentVariable("GEO_DIR", QFileInfo(binary).absolutePath()));
+            const auto path = directory.filePath("runtime.json");
+            REQUIRE(StringToFile(JsonToString(root), path));
+            const auto error = V2RayKernelInstance::ValidateConfig(path);
+            INFO(error.value_or("").toStdString());
+            REQUIRE_FALSE(error);
+        }
         ~Fixture()
         {
             delete ConnectionManager;
