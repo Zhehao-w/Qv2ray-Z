@@ -63,6 +63,9 @@ void BalancerWidget::OnTagChanged(ComplexTagNodeMode type, const QString origina
     const auto index = balancerSelectionCombo->findText(originalTag);
     if (index >= 0)
         balancerSelectionCombo->setItemText(index, newTag);
+    std::replace(outboundData->outboundTags.begin(), outboundData->outboundTags.end(), originalTag, newTag);
+    for (auto *item : balancerList->findItems(originalTag, Qt::MatchExactly))
+        item->setText(newTag);
 }
 
 void BalancerWidget::on_balancerDelBtn_clicked()
@@ -71,7 +74,7 @@ void BalancerWidget::on_balancerDelBtn_clicked()
         return;
 
     outboundData->outboundTags.removeOne(balancerList->currentItem()->text());
-    balancerList->takeItem(balancerList->currentRow());
+    delete balancerList->takeItem(balancerList->currentRow());
 }
 
 void BalancerWidget::on_balancerTagTxt_textEdited(const QString &arg1)

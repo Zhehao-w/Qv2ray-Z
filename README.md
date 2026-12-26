@@ -130,13 +130,17 @@ The maintained application UI is English-only.
 
 The top card shows the selected connection or group. The tabs below follow the running connection even when you select a different node.
 
-- **Overview** shows the connected node, duration, transfer rates, session data and speed graph. Click the latency button to test the current connection through its HTTP or SOCKS inbound. The Windows system proxy button uses the same session commands as the tray. **Other** indicates a manual proxy or PAC configuration outside Qv2ray-Z's control. The routing menu changes the global default.
+- **Overview** shows the connected node, duration, transfer rates, session data and speed graph. Click the latency button to test the current connection through its HTTP or SOCKS inbound. Periodic pings and batch tests update the connection list without replacing this result. The Windows system proxy button uses the same session commands as the tray. **Other** indicates a manual proxy or PAC configuration outside Qv2ray-Z's control. The routing menu changes the global default.
 - **Statistics** separates this session from saved node totals. Xray reports inbound and outbound traffic separately. These counters overlap, so adding them together would count traffic twice. A dash marks unavailable session data. The graph shows when the API is disabled, waiting for data or temporarily unavailable. Failed reads retry automatically. Reconnecting resets the session counters.
 - **Logs** switches between Xray and application logs. Right-click to copy log entries.
 
 ### Editing a connection
 
-Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. If the protocol or routing configuration requires JSON, **Edit** opens the JSON editor directly. Use **•••** to edit JSON or remove the selection. Saving a complete profile requires at least one outbound, each with a protocol.
+Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. If the protocol or routing configuration requires JSON, **Edit** opens the JSON editor directly. Use **•••** to edit JSON or remove the selection. Renaming a connection leaves the running session in place.
+
+In **Route Editor**, choose a group and a source connection. **Copy Existing** makes an independent copy of its first outbound. **Link Existing** uses the saved connection’s first outbound and picks up changes on reconnect. Keep the source connection while the link is in use.
+
+For a proxy chain, add the outbounds, choose **Chain**, then connect at least two nodes in **Chain Editor**. Choose the chain under **Default Outbound** to use it when no routing rule matches. Each ordinary outbound needs a protocol. Qv2ray-Z resolves links and chains when it builds the Xray configuration.
 
 In the inbound editor, expand **Advanced settings** for allocation and transport options. In TCP transport settings, select the HTTP header type to edit the request and response.
 

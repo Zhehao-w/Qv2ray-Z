@@ -1,5 +1,6 @@
 #include "CoreUtils.hpp"
 
+#include "base/models/QvComplexConfigModels.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 
 #include "core/connection/Serialization.hpp"
@@ -82,14 +83,11 @@ namespace Qv2ray::core
     bool IsComplexConfig(const CONFIGROOT &root)
     {
         const auto routing = root.value("routing").toObject();
-        const bool hasRouting = !routing.value("rules").toArray().isEmpty() || HasRoutingScript(root);
-        //
-        bool cInbounds = root.contains("inbounds");
-        bool cInboundCount = cInbounds && root["inbounds"].toArray().count() > 0;
-        //
-        bool cOutbounds = root.contains("outbounds");
-        bool cOutboundCount = cOutbounds && root["outbounds"].toArray().count() > 1;
-        return hasRouting || cInboundCount || cOutboundCount;
+        const auto outbounds = root.value("outbounds").toArray();
+        if (outbounds.size() > 1 || !root.value("inbounds").toArray().isEmpty() || !routing.value("rules").toArray().isEmpty() || HasRoutingScript(root))
+            return true;
+        const auto first = outbounds.at(0).toObject();
+        return first.contains(META_OUTBOUND_KEY_NAME) && OutboundObjectMeta::loadFromOutbound(OUTBOUND(first)).metaType == METAOUTBOUND_EXTERNAL;
     }
 
     bool HasRoutingScript(const CONFIGROOT &root)

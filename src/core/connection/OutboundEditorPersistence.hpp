@@ -26,18 +26,6 @@ namespace Qv2ray::core::connection
         }
     }
 
-    inline void PreserveUnknownStreamObjectFields(const QJsonObject &originalStream, QJsonObject &editedStream, const QString &field,
-                                                  const QSet<QString> &managedFields)
-    {
-        const auto originalObject = originalStream.value(field).toObject();
-        if (originalObject.isEmpty())
-            return;
-
-        auto editedObject = editedStream.value(field).toObject();
-        PreserveUnknownObjectFields(originalObject, editedObject, managedFields);
-        editedStream.insert(field, editedObject);
-    }
-
     inline void PreserveUnknownNestedObjectFields(const QJsonObject &originalParent, QJsonObject &editedParent, const QString &field,
                                                   const QSet<QString> &managedFields)
     {
@@ -142,50 +130,50 @@ namespace Qv2ray::core::connection
         // authoritative. TLS certificates are intentionally not managed here:
         // the current certificate editor is inactive, so preserve that array
         // wholesale instead of rebuilding it through the narrower typed model.
-        PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("sockopt"),
+        PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("sockopt"),
                                           { "mark", "tcpFastOpen", "tproxy", "tcpKeepAliveInterval" });
 
         if (originalSecurity == editedSecurity)
         {
             if (editedSecurity == QStringLiteral("tls"))
             {
-                PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("tlsSettings"),
+                PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("tlsSettings"),
                                                   { "serverName", "fingerprint", "enableSessionResumption", "disableSystemRoot", "alpn",
                                                     "pinnedPeerCertSha256" });
             }
             else if (editedSecurity == QStringLiteral("reality"))
             {
-                PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("realitySettings"),
+                PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("realitySettings"),
                                                   { "serverName", "fingerprint", "password", "shortId", "mldsa65Verify", "spiderX" });
             }
         }
 
         if (editedNetwork == QStringLiteral("tcp"))
         {
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("tcpSettings"), { "header" });
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("tcpSettings"), { "header" });
             PreserveTypedTransportHeaderFields(originalStream, editedStream, QStringLiteral("tcpSettings"), true);
         }
         else if (editedNetwork == QStringLiteral("http"))
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("httpSettings"), { "host", "path", "method", "headers" });
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("httpSettings"), { "host", "path", "method", "headers" });
         else if (editedNetwork == QStringLiteral("ws"))
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("wsSettings"),
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("wsSettings"),
                                               { "path", "headers", "maxEarlyData", "useBrowserForwarding", "earlyDataHeaderName" });
         else if (editedNetwork == QStringLiteral("kcp"))
         {
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("kcpSettings"),
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("kcpSettings"),
                                               { "mtu", "tti", "uplinkCapacity", "downlinkCapacity", "congestion", "readBufferSize",
                                                 "writeBufferSize", "header", "seed" });
             PreserveTypedTransportHeaderFields(originalStream, editedStream, QStringLiteral("kcpSettings"), false);
         }
         else if (editedNetwork == QStringLiteral("ds"))
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("dsSettings"), { "path" });
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("dsSettings"), { "path" });
         else if (editedNetwork == QStringLiteral("quic"))
         {
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("quicSettings"), { "security", "key", "header" });
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("quicSettings"), { "security", "key", "header" });
             PreserveTypedTransportHeaderFields(originalStream, editedStream, QStringLiteral("quicSettings"), false);
         }
         else if (editedNetwork == QStringLiteral("grpc"))
-            PreserveUnknownStreamObjectFields(originalStream, editedStream, QStringLiteral("grpcSettings"), { "serviceName", "multiMode" });
+            PreserveUnknownNestedObjectFields(originalStream, editedStream, QStringLiteral("grpcSettings"), { "serviceName", "multiMode" });
         // xhttpSettings and finalmask are already stored as opaque QJsonObject
         // values and therefore retain unknown nested fields without help here.
 

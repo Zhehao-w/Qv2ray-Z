@@ -11,6 +11,8 @@ InboundOutboundWidget::InboundOutboundWidget(ComplexTagNodeMode mode, std::share
 {
     workingMode = mode;
     setupUi(this);
+    editBtn->setToolTip(tr("Edit settings"));
+    editJsonBtn->setToolTip(tr("Edit JSON"));
     editBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("edit")));
     editJsonBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("code")));
 }
@@ -28,7 +30,7 @@ void InboundOutboundWidget::setValue(std::shared_ptr<OutboundObjectMeta> data)
     outboundObject = data;
     tagTxt->setText(outboundObject->getDisplayName());
     isExternalOutbound = outboundObject->metaType == METAOUTBOUND_EXTERNAL;
-    statusLabel->setText(isExternalOutbound ? tr("External Config") : "");
+    statusLabel->setText(isExternalOutbound ? tr("Linked") : "");
     tagTxt->setEnabled(!isExternalOutbound);
 }
 
@@ -46,119 +48,89 @@ void InboundOutboundWidget::changeEvent(QEvent *e)
     }
 }
 
-void InboundOutboundWidget::saveExternalOutbound(const ConnectionId &id, CONFIGROOT root, const OUTBOUND &outbound)
-{
-    auto entries = root.value("outbounds").toArray();
-    if (entries.isEmpty())
-        return;
-    entries[0] = outbound;
-    root["outbounds"] = entries;
-    while (!ConnectionManager->UpdateConnection(id, root))
-        if (QvMessageBoxAsk(parentWidget(), tr("Edit Outbound"), tr("Could not save the external connection. Retry?")) != Yes)
-            return;
-}
-
 void InboundOutboundWidget::on_editBtn_clicked()
 {
-    if (workingMode == NODE_INBOUND)
-    {
-        InboundEditor editor{ *inboundObject, parentWidget() };
-        *inboundObject = editor.OpenEditor();
-        // Set tag
-        const auto newTag = getTag(*inboundObject);
-        tagTxt->setText(newTag);
-        (*inboundObject)["tag"] = newTag;
-    }
-    else
-    {
-        if (isExternalOutbound)
-        {
-            if (QvMessageBoxAsk(parentWidget(), tr("Edit Outbound"), editExternalMsg) != Yes)
-            {
-                return;
-            }
-            const auto externalId = outboundObject->connectionId;
-            const auto root = ConnectionManager->GetConnectionRoot(externalId);
-            OUTBOUND outbound{ QJsonIO::GetValue(root, "outbounds", 0).toObject() };
-            OutboundEditor editor{ outbound, parentWidget() };
-            outbound = editor.OpenEditor();
-            if (editor.result() == QDialog::Accepted)
-                saveExternalOutbound(externalId, root, outbound);
-        }
-        else
-        {
-            OutboundEditor editor{ outboundObject->realOutbound, parentWidget() };
-            outboundObject->realOutbound = editor.OpenEditor();
-            // Set tag
-            const auto newTag = getTag(outboundObject->realOutbound);
-            tagTxt->setText(newTag);
-            outboundObject->realOutbound["tag"] = newTag;
-        }
-    }
+    edit(false);
 }
 
 void InboundOutboundWidget::on_editJsonBtn_clicked()
 {
-    if (workingMode == NODE_INBOUND)
-    {
-        JsonEditor editor{ *inboundObject, parentWidget() };
-        *inboundObject = INBOUND{ editor.OpenEditor() };
-        const auto newTag = getTag(*inboundObject);
-        // Set tag
-        tagTxt->setText(newTag);
-        (*inboundObject)["tag"] = newTag;
-    }
-    else
-    {
-        if (isExternalOutbound)
-        {
-            if (QvMessageBoxAsk(parentWidget(), tr("Edit Outbound"), editExternalMsg) != Yes)
-                return;
-            const auto externalId = outboundObject->connectionId;
-            const auto root = ConnectionManager->GetConnectionRoot(externalId);
-
-            OUTBOUND outbound{ QJsonIO::GetValue(root, "outbounds", 0).toObject() };
-            JsonEditor editor{ outbound, parentWidget() };
-            outbound = OUTBOUND{ editor.OpenEditor() };
-            if (editor.result() == QDialog::Accepted)
-                saveExternalOutbound(externalId, root, outbound);
-        }
-        else
-        {
-            // Open Editor
-            JsonEditor editor{ outboundObject->realOutbound, parentWidget() };
-            outboundObject->realOutbound = OUTBOUND{ editor.OpenEditor() };
-            //
-            // Set tag (only for local connections)
-            const auto newTag = getTag(outboundObject->realOutbound);
-            tagTxt->setText(newTag);
-            outboundObject->realOutbound["tag"] = newTag;
-        }
-    }
+    edit(true);
 }
 
-void InboundOutboundWidget::on_tagTxt_textEdited(const QString &arg1)
+void InboundOutboundWidget::edit(bool json)
 {
-    if (workingMode == NODE_INBOUND)
+    const bool inbound = workingMode == NODE_INBOUND;
+    const auto externalId = isExternalOutbound ? outboundObject->connectionId : NullConnectionId;
+    CONFIGROOT root;
+    QJsonObject original;
+    if (isExternalOutbound)
     {
-        const auto originalTag = (*inboundObject)["tag"].toString();
-        if (originalTag == arg1 || dispatcher->RenameTag<NODE_INBOUND>(originalTag, arg1))
-        {
-            BLACK(tagTxt);
-            (*inboundObject)["tag"] = arg1;
+        if (QvMessageBoxAsk(parentWidget(), tr("Linked connection"), tr("Edit the original saved connection?")) != Yes)
             return;
-        }
-        RED(tagTxt);
+        root = ConnectionManager->GetConnectionRoot(externalId);
+        original = root.value("outbounds").toArray().at(0).toObject();
+        if (original.isEmpty())
+            return;
     }
     else
+        original = inbound ? inboundObject->raw() : outboundObject->realOutbound.raw();
+
+    QJsonObject edited;
+    if (json)
+        edited = JsonEditor(original, parentWidget()).OpenEditor();
+    else if (inbound)
+        edited = InboundEditor(INBOUND(original), parentWidget()).OpenEditor();
+    else
+        edited = OutboundEditor(OUTBOUND(original), parentWidget()).OpenEditor(true);
+    if (original == edited)
+        return;
+
+    if (!inbound && edited.value("protocol").toString().trimmed().isEmpty())
     {
-        const auto originalTag = outboundObject->getDisplayName();
-        if (originalTag == arg1 || dispatcher->RenameTag<NODE_OUTBOUND>(originalTag, arg1))
-        {
-            BLACK(tagTxt);
-            outboundObject->realOutbound["tag"] = arg1;
-            return;
-        }
-        RED(tagTxt);
+        QvMessageBoxWarn(parentWidget(), tr("Edit Outbound"), tr("Specify an outbound protocol. The previous settings were kept."));
+        return;
     }
+    if (isExternalOutbound)
+    {
+        root = Qv2ray::core::connection::ReplaceEditedSingleOutbound(root, OUTBOUND(edited));
+        while (!ConnectionManager->UpdateConnection(externalId, root))
+            if (QvMessageBoxAsk(parentWidget(), tr("Edit Outbound"), tr("Could not save the external connection. Retry?")) != Yes)
+                return;
+        return;
+    }
+
+    const auto tag = edited.value("tag").toString();
+    if (!renameTag(tag))
+    {
+        QvMessageBoxWarn(parentWidget(), tr("Routing tag"), tr("The tag is empty or already in use. The previous tag was kept."));
+        edited["tag"] = original.value("tag");
+    }
+    if (inbound)
+        *inboundObject = INBOUND(edited);
+    else
+        outboundObject->realOutbound = OUTBOUND(edited);
+    tagTxt->setText(edited.value("tag").toString());
+    BLACK(tagTxt);
+}
+
+bool InboundOutboundWidget::renameTag(const QString &tag)
+{
+    const bool inbound = workingMode == NODE_INBOUND;
+    const auto old = inbound ? getTag(*inboundObject) : outboundObject->getDisplayName();
+    return old == tag || (inbound ? dispatcher->RenameTag<NODE_INBOUND>(old, tag) : dispatcher->RenameTag<NODE_OUTBOUND>(old, tag));
+}
+
+void InboundOutboundWidget::on_tagTxt_textEdited(const QString &tag)
+{
+    if (!renameTag(tag))
+    {
+        RED(tagTxt);
+        return;
+    }
+    BLACK(tagTxt);
+    if (workingMode == NODE_INBOUND)
+        (*inboundObject)["tag"] = tag;
+    else
+        outboundObject->realOutbound["tag"] = tag;
 }

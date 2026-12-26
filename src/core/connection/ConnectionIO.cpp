@@ -1,5 +1,6 @@
 #include "ConnectionIO.hpp"
 
+#include "base/models/QvComplexConfigModels.hpp"
 #include "Serialization.hpp"
 #include "utils/QvHelpers.hpp"
 
@@ -9,8 +10,19 @@ namespace Qv2ray::core::connection::connectionIO
     {
         const auto entries = root.value("outbounds").toArray();
         for (const auto &entry : entries)
-            if (entry.toObject().value("protocol").toString().trimmed().isEmpty())
+        {
+            const auto out = entry.toObject();
+            if (!out.value("protocol").toString().trimmed().isEmpty())
+                continue;
+            // Linked nodes and chains acquire a protocol only when the runtime config is built.
+            const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(out));
+            if (meta.displayName.isEmpty())
                 return false;
+            if (meta.metaType == METAOUTBOUND_EXTERNAL && meta.connectionId != NullConnectionId && !meta.connectionId.toString().isEmpty())
+                continue;
+            if (meta.metaType != METAOUTBOUND_CHAIN || meta.outboundTags.size() < 2)
+                return false;
+        }
         return !entries.isEmpty();
     }
 

@@ -8,13 +8,6 @@
 
 #include <QtNodes/Definitions>
 
-enum ROUTE_EDIT_MODE
-{
-    RENAME_INBOUND,
-    RENAME_OUTBOUND,
-    RENAME_RULE,
-};
-
 class NodeDispatcher;
 class ChainEditorWidget;
 class RoutingEditorWidget;
@@ -42,7 +35,6 @@ class RouteEditor
     void on_addDefaultBtn_clicked();
     void on_addInboundBtn_clicked();
     void on_addOutboundBtn_clicked();
-    void on_defaultOutboundCombo_currentTextChanged(const QString &arg1);
     void on_domainStrategyCombo_currentIndexChanged(int arg1);
     void on_importExistingBtn_clicked();
     void on_importGroupBtn_currentIndexChanged(int index);
@@ -61,7 +53,7 @@ class RouteEditor
     void OnDispatcherObjectTagChanged(ComplexTagNodeMode, const QString, const QString);
 
   private:
-    QString defaultOutboundTag;
+    void addExisting(bool link);
     std::shared_ptr<NodeDispatcher> nodeDispatcher;
     ChainEditorWidget *chainWidget;
     RoutingEditorWidget *ruleWidget;

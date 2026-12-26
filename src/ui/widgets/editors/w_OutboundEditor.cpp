@@ -74,6 +74,8 @@ OutboundEditor::OutboundEditor(const OUTBOUND &outboundEntry, QWidget *parent, c
     originalConfig = outboundEntry;
     nameTxt->setText(displayName);
     reloadGUI();
+    if (!originalConfig.isEmpty() && pluginWidgets.contains(outboundType))
+        initialConfig = generateConnectionJson();
 }
 
 void OutboundEditor::accept()
@@ -97,14 +99,15 @@ void OutboundEditor::accept()
         return;
     }
 
-    resultConfig = candidate;
+    resultConfig = candidate == initialConfig ? originalConfig : candidate;
     QDialog::accept();
 }
 
-OUTBOUND OutboundEditor::OpenEditor()
+OUTBOUND OutboundEditor::OpenEditor(bool routeNode)
 {
     if (!pluginWidgets.contains(outboundType))
         return OUTBOUND(JsonEditor::EditUnsupported(*this, originalConfig));
+    formLayout_5->setRowVisible(nameTxt, !routeNode);
     int resultCode = this->exec();
     return resultCode == QDialog::Accepted ? resultConfig : originalConfig;
 }

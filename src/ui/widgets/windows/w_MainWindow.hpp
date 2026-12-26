@@ -29,11 +29,6 @@ class MainWindow
     ~MainWindow() override;
     void ProcessCommand(QString command, QStringList commands, QMap<QString, QString> args);
 
-  signals:
-    void StartConnection() const;
-    void StopConnection() const;
-    void RestartConnection() const;
-
   private slots:
     void on_activatedTray(QSystemTrayIcon::ActivationReason reason);
     void on_preferencesBtn_clicked();

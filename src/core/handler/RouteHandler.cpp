@@ -83,10 +83,9 @@ namespace Qv2ray::core::handler
     {
         // Proxy Chain Expansion
         const auto outbounds = root["outbounds"].toArray();
-        const auto inbounds = root["inbounds"].toArray();
-        const auto rules = root["routing"].toObject()["rules"].toArray();
-
-        QJsonArray newOutbounds, newInbounds, newRules;
+        auto inbounds = root.value("inbounds").toArray();
+        auto rules = root.value("routing").toObject().value("rules").toArray();
+        QJsonArray newOutbounds;
 
         QMap<QString, QJsonObject> outboundCache;
         // First pass - Resolve Indexes (tags), build cache
@@ -109,103 +108,44 @@ namespace Qv2ray::core::handler
                 continue;
             }
 
-            if (meta.outboundTags.isEmpty())
+            const auto &tags = meta.outboundTags;
+            if (tags.size() < 2 || !outboundCache.contains(tags.first()))
+                return false;
+
+            // Only the redirected hops need copies. The final rule uses the existing first node.
+            int port = meta.chainPortAllocation;
+            auto tag = meta.getDisplayName();
+            for (auto i = tags.size() - 1; i > 0; --i, ++port)
             {
-                LOG("Trying to expand an empty chain.");
-                continue;
-            }
-
-            int nextInboundPort = meta.chainPortAllocation;
-            const auto firstOutboundTag = meta.getDisplayName();
-            const auto lastOutboundTag = meta.outboundTags.first();
-
-            OutboundInfoObject lastOutbound;
-
-            const auto outbountTagCount = meta.outboundTags.count();
-
-            for (auto i = outbountTagCount - 1; i >= 0; i--)
-            {
-                const auto chainOutboundTag = meta.outboundTags[i];
-
-                const auto isFirstOutbound = i == outbountTagCount - 1;
-                const auto isLastOutbound = i == 0;
-                const auto newOutboundTag = [&]() {
-                    if (isFirstOutbound)
-                        return firstOutboundTag;
-                    else if (isLastOutbound)
-                        return lastOutboundTag;
-                    else
-                        return (firstOutboundTag + "_" + chainOutboundTag + "_" + QSTRN(nextInboundPort));
-                }();
-
-                if (!outboundCache.contains(chainOutboundTag))
-                {
-                    LOG("Cannot build outbound chain: Missing tag: " + firstOutboundTag);
+                auto hop = outboundCache.value(tags[i]);
+                const auto protocol = hop.value("protocol").toString();
+                auto settings = hop.value("settings").toObject();
+                bool supported = false;
+                const auto server = PluginHost->GetOutboundInfo(protocol, settings, supported);
+                if (!supported || server.value(INFO_SERVER).toString().isEmpty() || server.value(INFO_PORT).toInt() <= 0)
                     return false;
-                }
-                auto newOutbound = outboundCache[chainOutboundTag];
 
-                // Create Inbound
-                if (!isFirstOutbound)
-                {
-                    const auto inboundTag = firstOutboundTag + ":" + QSTRN(nextInboundPort) + "->" + newOutboundTag;
-                    const auto inboundSettings = GenerateDokodemoIN(lastOutbound[INFO_SERVER].toString(), lastOutbound[INFO_PORT].toInt(), "tcp,udp");
-                    const auto newInbound = GenerateInboundEntry(inboundTag, "dokodemo-door", "127.0.0.1", nextInboundPort, inboundSettings);
-                    nextInboundPort++;
-                    newInbounds << newInbound;
-                    //
-                    QJsonObject ruleObject;
-                    ruleObject["type"] = "field";
-                    ruleObject["inboundTag"] = QJsonArray{ inboundTag };
-                    ruleObject["outboundTag"] = newOutboundTag;
-                    newRules.prepend(ruleObject);
-                }
+                OutboundInfoObject local;
+                local[INFO_SERVER] = "127.0.0.1";
+                local[INFO_PORT] = port;
+                PluginHost->SetOutboundInfo(protocol, local, settings);
+                hop["settings"] = settings;
+                hop["tag"] = tag;
+                newOutbounds << hop;
 
-                if (!isLastOutbound)
-                {
-                    // Begin process outbound.
-                    const auto outboundProtocol = newOutbound["protocol"].toString();
-                    auto outboundSettings = newOutbound["settings"].toObject();
-                    // Get Outbound Info for next Inbound
-                    bool getOutboundInfoStatus = false;
-                    lastOutbound = PluginHost->GetOutboundInfo(outboundProtocol, outboundSettings, getOutboundInfoStatus);
-                    if (!getOutboundInfoStatus)
-                    {
-                        LOG("Cannot get outbound info for: " + chainOutboundTag);
-                        return false;
-                    }
-
-                    // Update allocated port as outbound server/port
-                    OutboundInfoObject newOutboundInfo;
-                    newOutboundInfo[INFO_SERVER] = "127.0.0.1";
-                    newOutboundInfo[INFO_PORT] = nextInboundPort;
-                    // For those kernels deducing SNI from the server name.
-                    if (!lastOutbound.contains(INFO_SNI) || lastOutbound[INFO_SNI].toString().trimmed().isEmpty())
-                        newOutboundInfo[INFO_SNI] = lastOutbound[INFO_SERVER];
-                    //
-                    PluginHost->SetOutboundInfo(outboundProtocol, newOutboundInfo, outboundSettings);
-                    newOutbound.insert("settings", outboundSettings);
-
-                    // Create new outbound
-                    newOutbound.insert("tag", newOutboundTag);
-                }
-                newOutbounds << newOutbound;
+                tag = i == 1 ? tags.first() : meta.displayName + "_" + tags[i - 1] + "_" + QSTRN(port);
+                const auto inboundTag = meta.displayName + ":" + QSTRN(port) + "->" + tag;
+                const auto target = GenerateDokodemoIN(server.value(INFO_SERVER).toString(), server.value(INFO_PORT).toInt(), "tcp,udp");
+                inbounds << GenerateInboundEntry(inboundTag, "dokodemo-door", "127.0.0.1", port, target);
+                rules.prepend(QJsonObject{ { "type", "field" }, { "inboundTag", QJsonArray{ inboundTag } }, { "outboundTag", tag } });
             }
         }
 
-        //
-        // Finalize
+        root["outbounds"] = newOutbounds;
+        if (inbounds.size() != root.value("inbounds").toArray().size())
         {
-            QJsonArray _newInbounds = inbounds, _newRules = rules;
-            for (const auto &in : newInbounds)
-                _newInbounds << in;
-            for (const auto &rule : newRules)
-                _newRules.prepend(rule);
-
-            root["outbounds"] = newOutbounds;
-            root["inbounds"] = _newInbounds;
-            if (!newRules.isEmpty())
-                QJsonIO::SetValue(root, _newRules, "routing", "rules");
+            root["inbounds"] = inbounds;
+            QJsonIO::SetValue(root, rules, "routing", "rules");
         }
         return true;
     }
@@ -219,7 +159,7 @@ namespace Qv2ray::core::handler
             const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(outObject));
             if (meta.metaType == METAOUTBOUND_EXTERNAL)
             {
-                outObject = ConnectionManager->GetConnectionRoot(meta.connectionId)["outbounds"].toArray().first().toObject();
+                outObject = ConnectionManager->GetConnectionRoot(meta.connectionId)["outbounds"].toArray().at(0).toObject();
                 outObject["tag"] = meta.getDisplayName();
             }
             result << outObject;

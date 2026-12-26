@@ -306,22 +306,45 @@ TEST_CASE("Editing QtNodes edges preserves unrelated routing rule fields")
     graph.addConnection(*remove);
     REQUIRE(graph.deleteConnection(*remove));
 
+    for (const auto &edge : graph.Connections())
+    {
+        if (auto *node = graph.delegateModel<OutboundNodeModel>(edge.inNodeId))
+        {
+            QTimer::singleShot(0, [] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                EditLine(Child<QLineEdit>(*dialog, "tagTxt"), "renamed");
+                dialog->accept();
+            });
+            Child<QPushButton>(*node->embeddedWidget(), "editBtn")->click();
+        }
+    }
     const auto saved = Accept(editor).value("routing").toObject().value("rules").toArray().first().toObject();
     const auto expectedInbounds = QJsonArray{ "local-a" };
     CHECK(saved.value("inboundTag") == expectedInbounds);
-    CHECK(saved.value("outboundTag") == "direct");
+    CHECK(saved.value("outboundTag") == "renamed");
     CHECK(saved.value("futureRule").toBool());
 }
 
-TEST_CASE("QtNodes chain editor saves edge changes in existing outbound metadata")
+TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray expansion")
 {
     Fixture fixture;
-    auto root = ComplexRoot();
-    const auto chain = make_chained_outbound({ "direct", "second", "third" }, "chain");
-    auto outbounds = root.value("outbounds").toArray();
-    outbounds.append(QJsonObject{ { "tag", "second" }, { "protocol", "freedom" } });
+    const QJsonObject server{ { "address", "127.0.0.1" }, { "port", 11001 } };
+    const QJsonObject socks{ { "protocol", "socks" }, { "settings", QJsonObject{ { "servers", QJsonArray{ server } } } } };
+    CONFIGROOT root;
+    root["outbounds"] = QJsonArray{ socks };
+    const auto source = ConnectionManager->CreateConnection(root, "source", DefaultGroupId);
+    const auto link = make_external_outbound(source.connectionId, "second");
+    QJsonArray outbounds{ QJsonObject{ { META_OUTBOUND_KEY_NAME, link.toJson() } } };
+    root["outbounds"] = outbounds;
+    REQUIRE(IsComplexConfig(root));
+    const auto pair = ConnectionManager->CreateConnection(root, "linked", DefaultGroupId);
+    REQUIRE_FALSE(pair.isEmpty());
+    CHECK(RouteManager->GenerateFinalConfig(pair, false)["outbounds"].toArray().first().toObject()["protocol"] == "socks");
+
+    const auto chain = make_chained_outbound({ "direct", "second", "third" }, "zz-chain");
+    outbounds.prepend(QJsonObject{ { META_OUTBOUND_KEY_NAME, chain.toJson() } });
+    outbounds.append(QJsonObject{ { "tag", "direct" }, { "protocol", "freedom" } });
     outbounds.append(QJsonObject{ { "tag", "third" }, { "protocol", "freedom" } });
-    outbounds.append(QJsonObject{ { META_OUTBOUND_KEY_NAME, chain.toJson() } });
     root["outbounds"] = outbounds;
     RouteEditor editor(root);
     auto &graph = Graph(editor, "chainEditorUIWidget");
@@ -336,18 +359,18 @@ TEST_CASE("QtNodes chain editor saves edge changes in existing outbound metadata
     REQUIRE(tail);
     REQUIRE(graph.deleteConnection(*tail));
 
-    const auto saved = Accept(editor).value("outbounds").toArray();
-    bool found = false;
-    for (const auto &item : saved)
-    {
-        const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(item.toObject()));
-        if (meta.metaType != METAOUTBOUND_CHAIN)
-            continue;
-        found = true;
-        const QStringList expected{ "direct", "second" };
-        CHECK(meta.outboundTags == expected);
-    }
-    REQUIRE(found);
+    const auto saved = Accept(editor);
+    REQUIRE(ConnectionManager->UpdateConnection(pair.connectionId, saved));
+    delete ConnectionManager;
+    ConnectionManager = new QvConfigHandler;
+    REQUIRE(ConnectionManager->GetConnectionRoot(pair.connectionId) == saved);
+    const auto runtime = RouteManager->GenerateFinalConfig(pair, false);
+    const auto hops = runtime.value("outbounds").toArray();
+    REQUIRE(hops.size() == 4);
+    CHECK(hops.first().toObject().value("tag") == "zz-chain");
+    CHECK(hops.first().toObject().value("protocol") == "socks");
+    if (!qEnvironmentVariableIsEmpty("XRAY_BIN"))
+        fixture.ValidateRuntime(runtime);
 }
 
 TEST_CASE("Route DNS edits patch managed fields without flattening opaque server or host values")

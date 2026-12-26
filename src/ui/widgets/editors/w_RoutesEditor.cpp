@@ -1,5 +1,5 @@
 #include "w_RoutesEditor.hpp"
-#include "w_JsonEditor.hpp"
+#include "core/connection/ConnectionIO.hpp"
 
 #include "ui/common/QvMessageBus.hpp"
 
@@ -50,8 +50,6 @@ namespace
 #define LOADINGCHECK                                                                                                                                 \
     if (isLoading)                                                                                                                                   \
         return;
-#define LOAD_FLAG_BEGIN isLoading = true;
-#define LOAD_FLAG_END isLoading = false;
 
 void RouteEditor::updateColorScheme()
 {
@@ -128,10 +126,6 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
     domainStrategy = root.value("routing").toObject()["domainStrategy"].toString();
     domainStrategyCombo->setCurrentText(domainStrategy);
     //
-    // Set default outboung combo text AFTER adding all outbounds.
-    defaultOutboundTag = getTag(OUTBOUND(root.value("outbounds").toArray().at(0).toObject()));
-    defaultOutboundCombo->setCurrentText(defaultOutboundTag);
-    //
     bfListenIPTxt->setText(root.value("browserForwarder").toObject()["listenAddr"].toString());
     bfListenPortTxt->setValue(root.value("browserForwarder").toObject()["listenPort"].toInt());
     obSubjectSelectorTxt->setPlainText(root.value("observatory").toObject()["subjectSelector"].toVariant().toStringList().join(NEWLINE));
@@ -173,7 +167,7 @@ void RouteEditor::OnDispatcherRuleDeleted(const RuleObject &rule)
 {
     const auto items = ruleListWidget->findItems(rule.QV2RAY_RULE_TAG, Qt::MatchExactly);
     if (!items.isEmpty())
-        ruleListWidget->takeItem(ruleListWidget->row(items.first()));
+        delete ruleListWidget->takeItem(ruleListWidget->row(items.first()));
 }
 
 void RouteEditor::OnDispatcherOutboundDeleted(const OutboundObjectMeta &data)
@@ -187,14 +181,7 @@ void RouteEditor::OnDispatcherOutboundDeleted(const OutboundObjectMeta &data)
 
 void RouteEditor::OnDispatcherObjectTagChanged(ComplexTagNodeMode t, const QString original, const QString current)
 {
-    Q_UNUSED(original)
-    Q_UNUSED(current)
-    //
-    if (t == NODE_INBOUND)
-    {
-        // Pass
-    }
-    else if (t == NODE_RULE)
+    if (t == NODE_RULE)
     {
         for (auto i = 0; i < ruleListWidget->count(); i++)
         {
@@ -217,7 +204,7 @@ void RouteEditor::OnDispatcherEditChainRequested(const QString &)
 
 void RouteEditor::accept()
 {
-    if (nodeDispatcher->GetRealOutboundTags().isEmpty())
+    if (!defaultOutboundCombo->count())
     {
         QvMessageBoxWarn(this, tr("Routing"), tr("Add at least one outbound before saving."));
         return;
@@ -234,16 +221,6 @@ void RouteEditor::accept()
             return;
         }
     }
-    QvDialog::accept();
-}
-
-CONFIGROOT RouteEditor::OpenEditor()
-{
-    if (!routingEditingSupported)
-        return CONFIGROOT(JsonEditor::EditUnsupported(*this, original, true));
-    if (exec() != QDialog::Accepted)
-        return original;
-
     const auto &[inbounds, rules, outbounds] = nodeDispatcher->GetData();
     //
     // Inbounds
@@ -291,24 +268,17 @@ CONFIGROOT RouteEditor::OpenEditor()
     const auto originalRouting = original.value("routing").toObject();
     root["routing"] = MergeRoutingRoot(originalRouting, originalRouting.value("domainStrategy").toString(), domainStrategy, rulesJsonArray, balancersArray);
 
-    // QJsonArray Outbounds
+    // The combo follows insertion order, unlike the tag-sorted dispatcher map.
     QJsonArray outboundsArray;
-
-    for (const auto &out : outbounds)
+    for (int i = 0; i < defaultOutboundCombo->count(); ++i)
     {
-        QJsonObject outboundJsonObject;
-        if (out.metaType == METAOUTBOUND_BALANCER)
-            continue;
-        if (out.metaType == METAOUTBOUND_ORIGINAL)
-        {
-            outboundJsonObject = out.realOutbound;
-        }
-        outboundJsonObject[META_OUTBOUND_KEY_NAME] = out.toJson();
-        const auto displayName = out.getDisplayName();
-        if (displayName == defaultOutboundTag)
-            outboundsArray.prepend(outboundJsonObject);
+        const auto &out = outbounds[defaultOutboundCombo->itemText(i)];
+        auto object = out.realOutbound;
+        object[META_OUTBOUND_KEY_NAME] = out.toJson();
+        if (i == defaultOutboundCombo->currentIndex())
+            outboundsArray.prepend(object);
         else
-            outboundsArray.append(outboundJsonObject);
+            outboundsArray.append(object);
     }
     root["outbounds"] = outboundsArray;
     // Preserve opaque fields and patch only values changed from the displayed state.
@@ -335,7 +305,19 @@ CONFIGROOT RouteEditor::OpenEditor()
     MergeEditedFields("fakedns", dnsWidget->GetDNSObject().second.toJson());
     MergeEditedFields("browserForwarder", { { "listenAddr", bfListenIPTxt->text() }, { "listenPort", bfListenPortTxt->value() } });
     MergeEditedFields("observatory", { { "subjectSelector", QJsonArray::fromStringList(SplitLines(obSubjectSelectorTxt->toPlainText())) } });
-    return root;
+    if (!HasValidOutbounds(root))
+    {
+        QvMessageBoxWarn(this, tr("Routing"), tr("Check outbound protocols and links. Each proxy chain needs at least two connected nodes."));
+        return;
+    }
+    QvDialog::accept();
+}
+
+CONFIGROOT RouteEditor::OpenEditor()
+{
+    if (!routingEditingSupported)
+        return CONFIGROOT(JsonEditor::EditUnsupported(*this, original, true));
+    return exec() == QDialog::Accepted ? root : original;
 }
 
 RouteEditor::~RouteEditor()
@@ -447,7 +429,7 @@ void RouteEditor::on_addOutboundBtn_clicked()
 {
     LOADINGCHECK
     OutboundEditor w(OUTBOUND(), this);
-    auto _result = w.OpenEditor();
+    auto _result = w.OpenEditor(true);
 
     if (w.result() == QDialog::Accepted)
     {
@@ -461,70 +443,39 @@ void RouteEditor::on_domainStrategyCombo_currentIndexChanged(int arg1)
     domainStrategy = domainStrategyCombo->itemText(arg1);
 }
 
-void RouteEditor::on_defaultOutboundCombo_currentTextChanged(const QString &arg1)
-{
-    LOADINGCHECK
-    if (defaultOutboundTag != arg1)
-    {
-        LOG("Default outbound changed:", arg1);
-        defaultOutboundTag = arg1;
-    }
-}
-
 void RouteEditor::on_importExistingBtn_clicked()
 {
-    const auto ImportConnection = [this](const ConnectionId &_id) {
-        const auto root = ConnectionManager->GetConnectionRoot(_id);
-        auto outbound = OUTBOUND(root["outbounds"].toArray()[0].toObject());
-        outbound["tag"] = GetDisplayName(_id);
-        auto _ = nodeDispatcher->CreateOutbound(make_normal_outbound(outbound));
-        Q_UNUSED(_)
-    };
-
-    const auto cid = ConnectionId{ importConnBtn->currentData(Qt::UserRole).toString() };
-    if (cid.toString() == IMPORT_ALL_CONNECTIONS_SEPARATOR)
-        return;
-    if (cid.toString() == IMPORT_ALL_CONNECTIONS_FAKE_ID)
-    {
-        const auto group = GroupId{ importGroupBtn->currentData(Qt::UserRole).toString() };
-        if (QvMessageBoxAsk(this, tr("Importing All Connections"), tr("Do you want to import all the connections?")) != Yes)
-            return;
-        for (const auto &connId : ConnectionManager->GetConnections(group))
-        {
-            ImportConnection(connId);
-        }
-        return;
-    }
-    else
-    {
-        ImportConnection(cid);
-    }
+    addExisting(false);
 }
 
 void RouteEditor::on_linkExistingBtn_clicked()
 {
-    const auto ImportConnection = [this](const ConnectionId &_id) {
-        auto _ = nodeDispatcher->CreateOutbound(make_external_outbound(_id, GetDisplayName(_id)));
-        Q_UNUSED(_)
-    };
+    addExisting(true);
+}
 
-    const auto cid = ConnectionId{ importConnBtn->currentData(Qt::UserRole).toString() };
-    if (cid.toString() == IMPORT_ALL_CONNECTIONS_SEPARATOR)
+void RouteEditor::addExisting(bool link)
+{
+    const auto selected = importConnBtn->currentData().toString();
+    if (selected == IMPORT_ALL_CONNECTIONS_SEPARATOR)
         return;
-    if (cid.toString() == IMPORT_ALL_CONNECTIONS_FAKE_ID)
+    QList<ConnectionId> ids{ ConnectionId{ selected } };
+    if (selected == IMPORT_ALL_CONNECTIONS_FAKE_ID)
     {
-        const auto group = GroupId{ importGroupBtn->currentData(Qt::UserRole).toString() };
-        if (QvMessageBoxAsk(this, tr("Importing All Connections"), tr("Do you want to import all the connections?")) != Yes)
+        if (QvMessageBoxAsk(this, tr("All Connections"), link ? tr("Link all connections?") : tr("Copy all connections?")) != Yes)
             return;
-        for (const auto &connId : ConnectionManager->GetConnections(group))
-        {
-            ImportConnection(connId);
-        }
-        return;
+        ids = ConnectionManager->GetConnections(GroupId{ importGroupBtn->currentData().toString() });
     }
-    else
+    for (const auto &id : ids)
     {
-        ImportConnection(cid);
+        const auto name = GetDisplayName(id);
+        if (link)
+            (void) nodeDispatcher->CreateOutbound(make_external_outbound(id, name));
+        else
+        {
+            OUTBOUND out(ConnectionManager->GetConnectionRoot(id).value("outbounds").toArray().at(0).toObject());
+            out["tag"] = name;
+            (void) nodeDispatcher->CreateOutbound(make_normal_outbound(out));
+        }
     }
 }
 

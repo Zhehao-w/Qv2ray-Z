@@ -39,7 +39,7 @@ void JsonEditor::accept()
     {
         if (requireOutbounds && !HasValidOutbounds(final))
         {
-            jsonValidateStatus->setText(tr("Add at least one outbound and specify a protocol for each outbound."));
+            jsonValidateStatus->setText(tr("Add at least one outbound. Each entry needs a protocol, a linked connection or a proxy chain."));
             return;
         }
         return QDialog::accept();

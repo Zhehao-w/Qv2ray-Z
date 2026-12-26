@@ -45,15 +45,15 @@ void MainWindow::setupSession()
         if (sessionTime.isValid() && ConnectionManager->IsConnected(lastConnected))
             ConnectionManager->StartLatencyTest(lastConnected.connectionId, REALPING);
     });
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id) {
-        if (sessionTime.isValid() && lastConnected.connectionId == id)
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id, bool activeProbe) {
+        if (activeProbe && sessionTime.isValid() && lastConnected.connectionId == id)
         {
             sessionLatency->setEnabled(false);
             sessionLatency->setText(tr("Testing…"));
         }
     });
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, int ms, const QString &error) {
-        if (!sessionTime.isValid() || lastConnected.connectionId != id)
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, int ms, const QString &error, bool activeProbe) {
+        if (!activeProbe || !sessionTime.isValid() || lastConnected.connectionId != id)
             return;
         sessionLatency->setEnabled(true);
         const bool failed = ms < 0 || ms == LATENCY_TEST_VALUE_ERROR;

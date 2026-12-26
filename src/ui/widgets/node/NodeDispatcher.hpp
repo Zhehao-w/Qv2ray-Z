@@ -22,7 +22,6 @@ class NodeDispatcher
     };
 
     explicit NodeDispatcher(QObject *parent = nullptr);
-    ~NodeDispatcher();
     void InitializeScenes(ConfigGraphScene *rule, ConfigGraphScene *chain);
 
   public:
@@ -49,22 +48,10 @@ class NodeDispatcher
     }
 
   public:
-    const inline QStringList GetInboundTags() const
-    {
-        return inbounds.keys();
-    }
-    const inline QStringList GetOutboundTags() const
-    {
-        return outbounds.keys();
-    }
-    const inline QStringList GetRuleTags() const
-    {
-        return rules.keys();
-    }
     const inline QStringList GetRealOutboundTags() const
     {
         QStringList l;
-        for (const auto &[k, v] : outbounds.toStdMap())
+        for (const auto &[k, v] : outbounds.asKeyValueRange())
             if (v->metaType != METAOUTBOUND_BALANCER)
                 l << k;
         return l;
@@ -147,7 +134,6 @@ class NodeDispatcher
     void OnInboundOutboundNodeHovered(const QString &tag, const ProtocolSettingsInfoObject &);
 
   private:
-    QString defaultOutbound;
     QMap<QString, QtNodes::NodeId> inboundNodes;
     QMap<QString, QtNodes::NodeId> outboundNodes;
     QMap<QString, QtNodes::NodeId> ruleNodes;

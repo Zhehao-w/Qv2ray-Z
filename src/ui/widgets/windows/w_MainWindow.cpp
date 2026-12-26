@@ -38,7 +38,7 @@ namespace
     {
         while (!save())
             if (QvMessageBoxAsk(parent, QObject::tr("Could not save connection"),
-                                QObject::tr("Check the configuration directory permissions. Retry saving your changes?")) != Yes)
+                                QObject::tr("Could not write the connection. Check the configuration directory and retry?")) != Yes)
                 return;
     }
 
@@ -305,12 +305,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         qvLogDocument->setDefaultFont(font);
         vCoreLogDocument->setDefaultFont(font);
     }
-    //
-    // Globally invokable signals.
-    //
-    connect(this, &MainWindow::StartConnection, ConnectionManager, &QvConfigHandler::RestartConnection);
-    connect(this, &MainWindow::StopConnection, ConnectionManager, &QvConfigHandler::StopConnection);
-    connect(this, &MainWindow::RestartConnection, ConnectionManager, &QvConfigHandler::RestartConnection);
     //
     // Actions for right click the connection list
     //
@@ -1101,7 +1095,7 @@ void MainWindow::on_newComplexConnectionBtn_clicked()
     RouteEditor w({}, this);
     const auto root = w.OpenEditor();
     if (w.result() == QDialog::Accepted)
-        CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString());
+        CreateConnection(root, OutboundObjectMeta::loadFromOutbound(OUTBOUND(root.value("outbounds").toArray().at(0).toObject())).getDisplayName());
 }
 
 void MainWindow::CreateConnection(const CONFIGROOT &root, const QString &name)

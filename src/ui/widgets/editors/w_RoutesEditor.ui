@@ -136,7 +136,7 @@
           <item>
            <widget class="QLabel" name="label_18">
             <property name="text">
-             <string>Existing</string>
+             <string>Source</string>
             </property>
            </widget>
           </item>
@@ -157,20 +157,20 @@
           <item>
            <widget class="QPushButton" name="importExistingBtn">
             <property name="toolTip">
-             <string>Copy Connection</string>
+             <string>Make an independent copy of the first outbound.</string>
             </property>
             <property name="text">
-             <string>Copy</string>
+             <string>Copy Existing</string>
             </property>
            </widget>
           </item>
           <item>
            <widget class="QPushButton" name="linkExistingBtn">
             <property name="toolTip">
-             <string>Reference Connection</string>
+             <string>Use the saved connection’s first outbound. Changes apply on reconnect.</string>
             </property>
             <property name="text">
-             <string>Reference</string>
+             <string>Link Existing</string>
             </property>
            </widget>
           </item>
@@ -220,6 +220,9 @@
         </item>
         <item row="1" column="1">
          <widget class="QComboBox" name="defaultOutboundCombo">
+          <property name="toolTip">
+           <string>Used when no routing rule matches.</string>
+          </property>
           <property name="sizePolicy">
            <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -236,7 +239,7 @@
    <item row="1" column="0">
     <widget class="QTabWidget" name="nodesTab">
      <property name="currentIndex">
-      <number>3</number>
+      <number>0</number>
      </property>
      <widget class="QWidget" name="tabWidget_3Page1">
       <attribute name="title">
@@ -306,7 +309,7 @@
           <item row="1" column="0">
            <widget class="QLabel" name="label_2">
             <property name="text">
-             <string>:Listening Port</string>
+             <string>Listening Port</string>
             </property>
            </widget>
           </item>
@@ -329,7 +332,7 @@
        <item>
         <widget class="QGroupBox" name="groupBox_7">
          <property name="title">
-          <string> Observatory</string>
+          <string>Observatory</string>
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_4">
           <item>
@@ -444,7 +447,7 @@
         <item row="0" column="0">
          <widget class="QLabel" name="label_12">
           <property name="text">
-           <string>Drag and drop to re-order the rules.</string>
+           <string>Drag rules to change priority.</string>
           </property>
          </widget>
         </item>

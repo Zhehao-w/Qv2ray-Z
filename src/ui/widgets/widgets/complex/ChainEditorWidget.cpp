@@ -32,8 +32,7 @@ ChainEditorWidget::ChainEditorWidget(std::shared_ptr<NodeDispatcher> dispatcher,
     connect(dispatcher.get(), &NodeDispatcher::OnObjectTagChanged, this, &ChainEditorWidget::OnDispatcherObjectTagChanged);
     //
     connect(dispatcher.get(), &NodeDispatcher::OnFullConfigLoadCompleted, this, [this]() {
-        if (!chains.isEmpty())
-            currentChain = chains.first();
+        currentChain = chains.value(chainComboBox->currentText());
         ShowChainLinkedList();
     });
     //
@@ -83,7 +82,10 @@ void ChainEditorWidget::ShowChainLinkedList()
     for (const auto &connection : graph.Connections())
         graph.deleteConnection(connection);
     //
-    // Warn: Some outbound node MAY NOT be created YET!
+    chainComboBox->setVisible(bool(currentChain));
+    view->setEnabled(bool(currentChain));
+    BLACK(statusLabel);
+    statusLabel->setText(currentChain ? currentChain->outboundTags.join(" → ") : tr("Choose Chain under New Outbound, then connect at least two nodes here."));
     if (!currentChain)
         return;
     const auto &outbounds = currentChain->outboundTags;
@@ -110,6 +112,8 @@ void ChainEditorWidget::ShowChainLinkedList()
 std::tuple<bool, QString, QStringList> ChainEditorWidget::VerifyChainLinkedList()
 {
     const auto connections = scene->model().Connections();
+    if (connections.empty())
+        return { true, {}, {} };
     QHash<QtNodes::NodeId, QtNodes::NodeId> next;
     QSet<QtNodes::NodeId> incoming;
     const auto invalid = std::make_tuple(false, tr("There's an error in your connection."), QStringList{});
@@ -147,23 +151,19 @@ void ChainEditorWidget::on_chainComboBox_currentIndexChanged(int arg1)
 
 void ChainEditorWidget::OnGraphChanged()
 {
-    if (connectionSignalBlocked)
+    if (connectionSignalBlocked || !currentChain)
         return;
-    if (!currentChain)
-    {
-        QvMessageBoxWarn(this, tr("Chain Editor"), tr("Please Select a Chain"));
-        return;
-    }
     const auto &[result, errMessage, list] = VerifyChainLinkedList();
     if (!result)
     {
+        currentChain->outboundTags.clear();
         RED(statusLabel);
         statusLabel->setText(errMessage);
     }
     else
     {
         BLACK(statusLabel);
-        statusLabel->setText(list.join(" >> "));
+        statusLabel->setText(list.join(" → "));
         currentChain->outboundTags = list;
     }
 }
@@ -173,8 +173,11 @@ void ChainEditorWidget::OnDispatcherChainedOutboundDeleted(const OutboundObjectM
     const auto displayName = data.getDisplayName();
     if (outboundNodes.contains(displayName))
     {
-        scene->model().deleteNode(outboundNodes[displayName]);
-        outboundNodes.remove(displayName);
+        const QScopedValueRollback blockSignals(connectionSignalBlocked, true);
+        scene->model().deleteNode(outboundNodes.take(displayName));
+        for (const auto &chain : chains)
+            chain->outboundTags.removeAll(displayName);
+        ShowChainLinkedList();
     }
 }
 
@@ -212,9 +215,8 @@ void ChainEditorWidget::OnDispatcherObjectTagChanged(ComplexTagNodeMode mode, co
         }
 
         for (const auto &chain : chains)
-        {
-            if (chain->outboundTags.contains(originalTag))
-                chain->outboundTags.replace(chain->outboundTags.indexOf(originalTag), newTag);
-        }
+            std::replace(chain->outboundTags.begin(), chain->outboundTags.end(), originalTag, newTag);
+        if (currentChain)
+            statusLabel->setText(currentChain->outboundTags.join(" → "));
     }
 }
