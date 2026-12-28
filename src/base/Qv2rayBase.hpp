@@ -75,5 +75,6 @@ using namespace Qv2ray::base::objects::transfer;
 
 #define API_TAG_DEFAULT "QV2RAY_API"
 #define API_TAG_INBOUND "QV2RAY_API_INBOUND"
+#define QV2RAY_CHAIN_RELAY "_QV2RAY_CHAIN_RELAY_"
 
 #define QV2RAY_USE_FPROXY_KEY "_QV2RAY_USE_GLOBAL_FORWARD_PROXY_"

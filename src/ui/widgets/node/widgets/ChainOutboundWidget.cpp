@@ -25,12 +25,5 @@ void ChainOutboundWidget::changeEvent(QEvent *e)
 
 void ChainOutboundWidget::setValue(std::shared_ptr<OutboundObjectMeta> data)
 {
-    chain = data;
     tagLabel->setText(data->getDisplayName());
-    chainPortSB->setValue(data->chainPortAllocation);
-}
-
-void ChainOutboundWidget::on_chainPortSB_valueChanged(int arg1)
-{
-    chain->chainPortAllocation = arg1;
 }

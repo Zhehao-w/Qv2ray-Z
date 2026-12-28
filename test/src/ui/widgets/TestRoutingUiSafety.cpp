@@ -341,10 +341,22 @@ TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray e
     REQUIRE_FALSE(pair.isEmpty());
     CHECK(RouteManager->GenerateFinalConfig(pair, false)["outbounds"].toArray().first().toObject()["protocol"] == "socks");
 
+    CHECK(GetConnectionProtocolString(pair.connectionId) == "Linked");
+    CHECK(GetConnectionAddressString(pair.connectionId) == "127.0.0.1:11001");
+    RouteEditor picker({});
+    auto *sources = Child<QComboBox>(picker, "importConnBtn");
+    REQUIRE(sources->findData(source.connectionId.toString()) >= 0);
+    CHECK(sources->findData(pair.connectionId.toString()) == -1);
+    sources->setCurrentIndex(sources->count() - 1);
+    Child<QPushButton>(picker, "linkExistingBtn")->click();
+    CHECK(Accept(picker).value("outbounds").toArray().size() == 1);
+
     const auto chain = make_chained_outbound({ "direct", "second", "third" }, "zz-chain");
     outbounds.prepend(QJsonObject{ { META_OUTBOUND_KEY_NAME, chain.toJson() } });
     outbounds.append(QJsonObject{ { "tag", "direct" }, { "protocol", "freedom" } });
     outbounds.append(QJsonObject{ { "tag", "third" }, { "protocol", "freedom" } });
+    const auto other = make_chained_outbound({ "third", "second" }, "other");
+    outbounds.append(QJsonObject{ { META_OUTBOUND_KEY_NAME, other.toJson() } });
     root["outbounds"] = outbounds;
     RouteEditor editor(root);
     auto &graph = Graph(editor, "chainEditorUIWidget");
@@ -364,9 +376,15 @@ TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray e
     delete ConnectionManager;
     ConnectionManager = new QvConfigHandler;
     REQUIRE(ConnectionManager->GetConnectionRoot(pair.connectionId) == saved);
+    CHECK(GetConnectionAddressString(pair.connectionId) == "direct → second");
+    GlobalConfig.inboundConfig.httpSettings.port = 15500;
     const auto runtime = RouteManager->GenerateFinalConfig(pair, false);
+    CHECK(GetHttpProxyUrl(runtime).port() == 15500);
+    CHECK(GetSocksProxyUrl(runtime).port() == GlobalConfig.inboundConfig.socksSettings.port);
     const auto hops = runtime.value("outbounds").toArray();
-    REQUIRE(hops.size() == 4);
+    REQUIRE(hops.size() == 5);
+    CHECK(GetOutboundInfo(OUTBOUND(hops.first().toObject())).port == 15501);
+    CHECK(GetOutboundInfo(OUTBOUND(hops.last().toObject())).port == 15502);
     CHECK(hops.first().toObject().value("tag") == "zz-chain");
     CHECK(hops.first().toObject().value("protocol") == "socks");
     if (!qEnvironmentVariableIsEmpty("XRAY_BIN"))

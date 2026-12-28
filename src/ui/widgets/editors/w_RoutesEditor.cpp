@@ -467,12 +467,14 @@ void RouteEditor::addExisting(bool link)
     }
     for (const auto &id : ids)
     {
+        auto out = GetDirectOutbound(ConnectionManager->GetConnectionRoot(id));
+        if (out.isEmpty())
+            continue;
         const auto name = GetDisplayName(id);
         if (link)
             (void) nodeDispatcher->CreateOutbound(make_external_outbound(id, name));
         else
         {
-            OUTBOUND out(ConnectionManager->GetConnectionRoot(id).value("outbounds").toArray().at(0).toObject());
             out["tag"] = name;
             (void) nodeDispatcher->CreateOutbound(make_normal_outbound(out));
         }
@@ -485,7 +487,8 @@ void RouteEditor::on_importGroupBtn_currentIndexChanged(int)
     importConnBtn->clear();
     for (const auto &connId : ConnectionManager->GetConnections(group))
     {
-        importConnBtn->addItem(GetDisplayName(connId), connId.toString());
+        if (!GetDirectOutbound(ConnectionManager->GetConnectionRoot(connId)).isEmpty())
+            importConnBtn->addItem(GetDisplayName(connId), connId.toString());
     }
     importConnBtn->addItem("————————————————", IMPORT_ALL_CONNECTIONS_SEPARATOR);
     importConnBtn->addItem(tr("(All Connections)"), IMPORT_ALL_CONNECTIONS_FAKE_ID);

@@ -42,11 +42,13 @@ namespace Qv2ray::core
     const ProtocolSettingsInfoObject GetConnectionInfo(const ConnectionId &id, bool *status = nullptr);
     const ProtocolSettingsInfoObject GetConnectionInfo(const CONFIGROOT &out, bool *status = nullptr);
     //
+    OUTBOUND GetDirectOutbound(const CONFIGROOT &root);
     bool IsComplexConfig(const CONFIGROOT &root);
     bool HasRoutingScript(const CONFIGROOT &root);
     bool IsComplexConfig(const ConnectionId &id);
     //
     QString ProtocolDisplayName(const QString &protocol);
+    QString GetConnectionAddressString(const ConnectionId &id);
     const QString GetConnectionProtocolString(const ConnectionId &id);
     //
     const QString GetDisplayName(const ConnectionId &id, int limit = -1);
