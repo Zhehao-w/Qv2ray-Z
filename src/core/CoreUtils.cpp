@@ -3,7 +3,6 @@
 #include "base/models/QvComplexConfigModels.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 
-#include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "utils/QvHelpers.hpp"
 
@@ -75,6 +74,16 @@ namespace Qv2ray::core
             return fallback;
         }
     } // namespace
+
+    OUTBOUND GetDirectOutbound(const CONFIGROOT &root)
+    {
+        const auto outbounds = root.value("outbounds").toArray();
+        const OUTBOUND out(outbounds.at(0).toObject());
+        if (outbounds.size() != 1 || out.value("protocol").toString().trimmed().isEmpty() ||
+            OutboundObjectMeta::loadFromOutbound(out).metaType != METAOUTBOUND_ORIGINAL)
+            return OUTBOUND{};
+        return out;
+    }
 
     bool IsComplexConfig(const ConnectionId &id)
     {
@@ -177,16 +186,37 @@ namespace Qv2ray::core
         return names.value(protocol, protocol);
     }
 
+    QString GetConnectionAddressString(const ConnectionId &id)
+    {
+        const auto root = ConnectionManager->GetConnectionRoot(id);
+        auto outbound = OUTBOUND(root.value("outbounds").toArray().at(0).toObject());
+        const auto meta = OutboundObjectMeta::loadFromOutbound(outbound);
+        if (meta.metaType == METAOUTBOUND_CHAIN)
+            return meta.outboundTags.join(" → ");
+        if (meta.metaType == METAOUTBOUND_EXTERNAL)
+            outbound = GetDirectOutbound(ConnectionManager->GetConnectionRoot(meta.connectionId));
+
+        const auto [protocol, host, port] = GetOutboundInfo(outbound);
+        if (host.isEmpty() || port <= 0)
+            return meta.getDisplayName().isEmpty() ? QObject::tr("—") : meta.getDisplayName();
+        const auto address = host.contains(':') && !host.startsWith('[') ? "[" + host + "]" : host;
+        return address + ":" + QString::number(port);
+    }
+
     const QString GetConnectionProtocolString(const ConnectionId &id)
     {
-        // Don't bother with the complex connection configs.
-        if (IsComplexConfig(id))
-        {
-            return QV2RAY_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER;
-        }
-
         const auto root = ConnectionManager->GetConnectionRoot(id);
-        const auto outbound = root["outbounds"].toArray().at(0).toObject();
+        const auto outbounds = root.value("outbounds").toArray();
+        const auto outbound = outbounds.at(0).toObject();
+        if (IsComplexConfig(root))
+        {
+            const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(outbound));
+            if (meta.metaType == METAOUTBOUND_CHAIN)
+                return QObject::tr("Proxy chain");
+            if (outbounds.size() == 1 && meta.metaType == METAOUTBOUND_EXTERNAL)
+                return QObject::tr("Linked");
+            return QObject::tr("Routing");
+        }
 
         QStringList result;
         const auto protocol = outbound["protocol"].toString();

@@ -69,7 +69,7 @@ void InboundOutboundWidget::edit(bool json)
         if (QvMessageBoxAsk(parentWidget(), tr("Linked connection"), tr("Edit the original saved connection?")) != Yes)
             return;
         root = ConnectionManager->GetConnectionRoot(externalId);
-        original = root.value("outbounds").toArray().at(0).toObject();
+        original = GetDirectOutbound(root);
         if (original.isEmpty())
             return;
     }

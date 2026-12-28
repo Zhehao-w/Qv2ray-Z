@@ -79,22 +79,33 @@ namespace Qv2ray::core::handler
         return true;
     }
 
-    bool RouteHandler::ExpandChainedOutbounds(CONFIGROOT &root) const
+    static bool ExpandOutbounds(CONFIGROOT &root)
     {
         // Proxy Chain Expansion
-        const auto outbounds = root["outbounds"].toArray();
+        auto outbounds = root["outbounds"].toArray();
         auto inbounds = root.value("inbounds").toArray();
         auto rules = root.value("routing").toObject().value("rules").toArray();
         QJsonArray newOutbounds;
+        QSet<int> usedPorts;
+        for (const auto &inbound : inbounds)
+            usedPorts.insert(inbound.toObject().value("port").toVariant().toInt());
 
+        // Resolve links before looking up chain members, regardless of their order.
         QMap<QString, QJsonObject> outboundCache;
-        // First pass - Resolve Indexes (tags), build cache
-        for (const auto &singleOutboundVal : outbounds)
+        for (auto entry : outbounds)
         {
-            const auto outbound = singleOutboundVal.toObject();
-            const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(outbound));
+            auto outbound = OUTBOUND(entry.toObject());
+            const auto meta = OutboundObjectMeta::loadFromOutbound(outbound);
+            if (meta.metaType == METAOUTBOUND_EXTERNAL)
+            {
+                outbound = GetDirectOutbound(ConnectionManager->GetConnectionRoot(meta.connectionId));
+                if (outbound.isEmpty())
+                    return false;
+                outbound["tag"] = meta.getDisplayName();
+                entry = outbound;
+            }
             if (meta.metaType != METAOUTBOUND_CHAIN)
-                outboundCache[outbound["tag"].toString()] = outbound;
+                outboundCache[getTag(outbound)] = outbound;
         }
 
         // Second pass - Build Chains
@@ -117,6 +128,12 @@ namespace Qv2ray::core::handler
             auto tag = meta.getDisplayName();
             for (auto i = tags.size() - 1; i > 0; --i, ++port)
             {
+                while (usedPorts.contains(port))
+                    ++port;
+                if (port < 1 || port > 65535)
+                    return false;
+                usedPorts.insert(port);
+
                 auto hop = outboundCache.value(tags[i]);
                 const auto protocol = hop.value("protocol").toString();
                 auto settings = hop.value("settings").toObject();
@@ -136,7 +153,9 @@ namespace Qv2ray::core::handler
                 tag = i == 1 ? tags.first() : meta.displayName + "_" + tags[i - 1] + "_" + QSTRN(port);
                 const auto inboundTag = meta.displayName + ":" + QSTRN(port) + "->" + tag;
                 const auto target = GenerateDokodemoIN(server.value(INFO_SERVER).toString(), server.value(INFO_PORT).toInt(), "tcp,udp");
-                inbounds << GenerateInboundEntry(inboundTag, "dokodemo-door", "127.0.0.1", port, target);
+                auto relay = GenerateInboundEntry(inboundTag, "dokodemo-door", "127.0.0.1", port, target);
+                relay[QV2RAY_CHAIN_RELAY] = true;
+                inbounds << relay;
                 rules.prepend(QJsonObject{ { "type", "field" }, { "inboundTag", QJsonArray{ inboundTag } }, { "outboundTag", tag } });
             }
         }
@@ -148,23 +167,6 @@ namespace Qv2ray::core::handler
             QJsonIO::SetValue(root, rules, "routing", "rules");
         }
         return true;
-    }
-
-    OUTBOUNDS RouteHandler::ExpandExternalConnection(const OUTBOUNDS &outbounds) const
-    {
-        OUTBOUNDS result;
-        for (const auto &out : outbounds)
-        {
-            auto outObject = out.toObject();
-            const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(outObject));
-            if (meta.metaType == METAOUTBOUND_EXTERNAL)
-            {
-                outObject = ConnectionManager->GetConnectionRoot(meta.connectionId)["outbounds"].toArray().at(0).toObject();
-                outObject["tag"] = meta.getDisplayName();
-            }
-            result << outObject;
-        }
-        return result;
     }
 
     std::optional<QString> RouteHandler::GetRuntimeConfigError(const CONFIGROOT &root) const
@@ -253,10 +255,6 @@ namespace Qv2ray::core::handler
                 routing["rules"] = newRules;
                 root["routing"] = routing;
             }
-            root["outbounds"] = ExpandExternalConnection(OUTBOUNDS(root["outbounds"].toArray()));
-            const auto result = ExpandChainedOutbounds(root);
-            if (!result)
-                LOG("Cannot expand chained outbounds!");
         }
         else
         {
@@ -376,12 +374,6 @@ namespace Qv2ray::core::handler
         }
 
         //
-        // API 0 speed issue occured when no tag is configured.
-        FillupTagsFilter(root, "inbounds");
-        FillupTagsFilter(root, "outbounds");
-        RemoveEmptyMuxFilter(root);
-
-        //
         // Let's process some api features.
         if (hasAPI && !QvCoreApplication->StartupArguments.noAPI && GlobalConfig.kernelConfig.enableAPI && !HasRoutingScript(root))
         {
@@ -418,6 +410,16 @@ namespace Qv2ray::core::handler
             // API
             root["api"] = GenerateAPIEntry(API_TAG_DEFAULT);
         }
+
+        // Allocate chain relays only after the user, default and API listeners are known.
+        if (isComplex && !ExpandOutbounds(root))
+            return CONFIGROOT{};
+
+        //
+        // API 0 speed issue occured when no tag is configured.
+        FillupTagsFilter(root, "inbounds");
+        FillupTagsFilter(root, "outbounds");
+        RemoveEmptyMuxFilter(root);
 
         return root;
     }

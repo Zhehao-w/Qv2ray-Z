@@ -466,14 +466,16 @@ namespace Qv2ray::core::handler
             return false;
         }
 
-        CONFIGROOT root = GetConnectionRoot(identifier.connectionId);
-        if (const auto error = RouteManager->GetRuntimeConfigError(root); error)
+        const auto root = GetConnectionRoot(identifier.connectionId);
+        const auto fullConfig = RouteManager->GenerateFinalConfig(root, groups[identifier.groupId].routeConfigId);
+        if (fullConfig.isEmpty())
         {
-            QvMessageBoxWarn(nullptr, tr("Cannot start connection"), *error);
+            const auto error = RouteManager->GetRuntimeConfigError(root);
+            QvMessageBoxWarn(nullptr, tr("Cannot start connection"),
+                             error.value_or(tr("Check linked connections and proxy chains in the routing editor.")));
             return false;
         }
 
-        const auto fullConfig = RouteManager->GenerateFinalConfig(root, groups[identifier.groupId].routeConfigId);
         const auto request = ++startRequest;
         const auto paths = V2RayKernelInstance::ConfiguredKernelPaths();
         const auto routing = RouteManager->GetGroupSettings(GetGroupRoutingId(identifier.groupId));

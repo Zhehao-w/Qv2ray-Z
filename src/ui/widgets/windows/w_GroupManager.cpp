@@ -245,12 +245,14 @@ void GroupManager::onRCMExportConnectionTriggered()
     QList<QPair<QString, QString>> exports;
     for (const auto &id : list)
     {
-        if (const auto error = RouteManager->GetRuntimeConfigError(ConnectionManager->GetConnectionRoot(id)))
+        const auto root = RouteManager->GenerateFinalConfig({ id, currentGroupId }, false);
+        if (root.isEmpty())
         {
-            QvMessageBoxWarn(this, tr("Cannot export connection"), *error);
+            const auto error = RouteManager->GetRuntimeConfigError(ConnectionManager->GetConnectionRoot(id));
+            QvMessageBoxWarn(this, tr("Cannot export connection"),
+                             error.value_or(tr("Check linked connections and proxy chains in the routing editor.")));
             return;
         }
-        const auto root = RouteManager->GenerateFinalConfig({ id, currentGroupId }, false);
         exports.append({ GetDisplayName(id), JsonToString(root) });
     }
 
@@ -345,8 +347,7 @@ void GroupManager::reloadConnectionsList(const GroupId &group)
         displayNameItem->setData(Qt::UserRole, conn.toString());
         auto typeItem = new QTableWidgetItem(GetConnectionProtocolString(conn));
         //
-        const auto [type, host, port] = GetConnectionInfo(conn);
-        auto hostPortItem = new QTableWidgetItem(host + ":" + QSTRN(port));
+        auto hostPortItem = new QTableWidgetItem(GetConnectionAddressString(conn));
         //
         auto groupsItem = new QTableWidgetItem(membership.value(conn).join(", "));
         connectionsTable->setItem(i, 0, displayNameItem);

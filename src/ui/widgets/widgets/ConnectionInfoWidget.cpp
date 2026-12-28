@@ -97,11 +97,7 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         connNameLabel->setText(GetDisplayName(connectionId));
         protocolLabel->setText(GetConnectionProtocolString(connectionId));
         groupLabel->setText(GetDisplayName(groupId, 175));
-
-        auto [protocol, host, port] = GetConnectionInfo(connectionId);
-        Q_UNUSED(protocol)
-        const auto address = host.contains(':') && !host.startsWith('[') ? "[" + host + "]" : host;
-        addressLabel->setText(host.isEmpty() ? tr("—") : port > 0 ? address + ":" + QString::number(port) : address);
+        addressLabel->setText(GetConnectionAddressString(connectionId));
     }
     else
     {

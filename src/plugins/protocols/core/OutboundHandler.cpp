@@ -84,6 +84,13 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
         return Qv2ray::base::hysteria2::SerializeShareLink(alias, obj, objStream);
     if (protocol == "http" || protocol == "socks")
     {
+        // These links only describe a plain proxy endpoint. Use JSON for TLS or other transports.
+        const auto security = objStream.value("security").toString();
+        const auto network = objStream.value("network").toString();
+        if ((!security.isEmpty() && security != "none") || (!network.isEmpty() && network != "tcp" && network != "raw") ||
+            !objStream.value("tlsSettings").toObject().value("serverName").toString().isEmpty())
+            return {};
+
         QUrl url;
         url.setScheme(protocol);
         url.setHost(QJsonIO::GetValue(obj, { "servers", 0, "address" }).toString());

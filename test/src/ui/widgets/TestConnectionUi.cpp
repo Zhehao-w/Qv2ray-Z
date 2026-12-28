@@ -9,6 +9,20 @@
 
 using namespace UiTest;
 
+TEST_CASE("HTTP proxy sharing falls back to JSON for TLS")
+{
+    Fixture fixture;
+    CONFIGROOT root;
+    auto proxy = GenerateOutboundEntry("proxy", "http", GenerateHTTPSOCKSOut("proxy.example", 443, false, {}, {}), {});
+    root["outbounds"] = QJsonArray{ proxy };
+    const auto pair = ConnectionManager->CreateConnection(root, "HTTP", DefaultGroupId);
+    CHECK(ConvertConfigToString(pair) == "http://proxy.example:443");
+    proxy["streamSettings"] = QJsonObject{ { "security", "tls" }, { "tlsSettings", QJsonObject{ { "serverName", "tls.example" } } } };
+    root["outbounds"] = QJsonArray{ proxy };
+    REQUIRE(ConnectionManager->UpdateConnection(pair.connectionId, root));
+    CHECK(ConvertConfigToString(pair).isEmpty());
+}
+
 TEST_CASE("Pinned Xray validates generated Hysteria2 runtime settings")
 {
     const auto binary = qEnvironmentVariable("XRAY_BIN");
