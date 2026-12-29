@@ -326,6 +326,26 @@ TEST_CASE("Editing QtNodes edges preserves unrelated routing rule fields")
     CHECK(saved.value("futureRule").toBool());
 }
 
+TEST_CASE("Copy and Link Existing require a self-contained first outbound")
+{
+    Fixture fixture;
+    auto proxy = GenerateOutboundEntry("proxy", "socks", GenerateHTTPSOCKSOut("127.0.0.1", 11001, false, {}, {}), {});
+    if (GENERATE(false, true))
+        QJsonIO::SetValue(proxy, "entry", "proxySettings", "tag");
+    else
+        QJsonIO::SetValue(proxy, "entry", "streamSettings", "sockopt", "dialerProxy");
+    CONFIGROOT root;
+    root["outbounds"] = QJsonArray{ proxy, QJsonObject{ { "tag", "entry" }, { "protocol", "freedom" } } };
+    const auto source = ConnectionManager->CreateConnection(root, "dependent");
+    REQUIRE_FALSE(source.isEmpty());
+    RouteEditor picker({});
+    CHECK(Child<QComboBox>(picker, "importConnBtn")->findData(source.connectionId.toString()) == -1);
+
+    const auto link = make_external_outbound(source.connectionId, "linked");
+    root["outbounds"] = QJsonArray{ QJsonObject{ { META_OUTBOUND_KEY_NAME, link.toJson() } } };
+    CHECK(RouteManager->GenerateFinalConfig(root, NullRoutingId, false).isEmpty());
+}
+
 TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray expansion")
 {
     Fixture fixture;

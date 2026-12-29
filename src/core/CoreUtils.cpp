@@ -1,5 +1,6 @@
 #include "CoreUtils.hpp"
 
+#include "base/QvJsonIO.hpp"
 #include "base/models/QvComplexConfigModels.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 
@@ -80,6 +81,10 @@ namespace Qv2ray::core
         const auto outbounds = root.value("outbounds").toArray();
         const OUTBOUND out(outbounds.at(0).toObject());
         if (out.value("protocol").toString().trimmed().isEmpty() || OutboundObjectMeta::loadFromOutbound(out).metaType != METAOUTBOUND_ORIGINAL)
+            return OUTBOUND{};
+        // Copy and Link transfer only this outbound, so it must not depend on another tag.
+        if (!QJsonIO::GetValue(out, "proxySettings", "tag").toString().isEmpty() ||
+            !QJsonIO::GetValue(out, "streamSettings", "sockopt", "dialerProxy").toString().isEmpty())
             return OUTBOUND{};
         return out;
     }
