@@ -817,10 +817,7 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
           <item row="2" column="1">
            <widget class="QCheckBox" name="V2RayOutboundStatsCB">
             <property name="toolTip">
-             <string>Currently:
-- vmess/shadowsocks/socks/http will be treated as PROXY.
-- freedom will be treated as DIRECT
-- blackhole will be treated as BLOCK</string>
+             <string>Show proxy traffic separately from direct traffic. Turn off to show inbound traffic instead.</string>
             </property>
             <property name="text">
              <string/>

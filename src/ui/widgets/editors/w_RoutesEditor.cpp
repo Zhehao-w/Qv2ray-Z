@@ -60,7 +60,8 @@ void RouteEditor::updateColorScheme()
     QtNodes::ConnectionStyle::setConnectionStyle(LightConnectionStyle);
 }
 
-RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(parent), root(connection), original(connection)
+RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent, ConnectionId editingId)
+    : QvDialog(parent), editingId(editingId), root(connection), original(connection)
 {
     setupUi(this);
     connect(&UIMessageBus, &QvMessageBus::colorSchemeChanged, this, &RouteEditor::updateColorScheme);
@@ -135,6 +136,8 @@ RouteEditor::RouteEditor(QJsonObject connection, QWidget *parent) : QvDialog(par
                           { "observatory",
                             QJsonObject{ { "subjectSelector", QJsonArray::fromStringList(SplitLines(obSubjectSelectorTxt->toPlainText())) } } } };
 
+    connect(importConnBtn, &QComboBox::currentIndexChanged, this,
+            [this] { linkExistingBtn->setEnabled(importConnBtn->currentData().toString() != this->editingId.toString()); });
     for (const auto &group : ConnectionManager->AllGroups())
     {
         importGroupBtn->addItem(GetDisplayName(group), group.toString());
@@ -229,7 +232,8 @@ void RouteEditor::accept()
     {
         inboundsJson << in;
     }
-    root["inbounds"] = inboundsJson;
+    if (!inboundsJson.isEmpty() || original.contains("inbounds"))
+        root["inbounds"] = inboundsJson;
     //
     // QJsonArray rules
     QJsonArray rulesJsonArray;
@@ -244,6 +248,13 @@ void RouteEditor::accept()
             const auto persistence = nodeDispatcher->GetRuleJsonState(ruleTag);
             const auto ruleJson = persistence.hasOriginal ? MergeManagedRoutingRule(persistence.original, persistence.baseline, managedRule)
                                                           : NormalizeNewRoutingRule(managedRule);
+            if (ruleJson.value("QV2RAY_RULE_ENABLED").toBool(true) && ruleJson.value("outboundTag").toString().isEmpty() &&
+                ruleJson.value("balancerTag").toString().isEmpty())
+            {
+                ruleListWidget->setCurrentRow(i);
+                QvMessageBoxWarn(this, tr("Routing"), tr("Connect rule “%1” to an outbound or balancer before saving.").arg(ruleTag));
+                return;
+            }
             rulesJsonArray << ruleJson;
         }
         else
@@ -266,7 +277,11 @@ void RouteEditor::accept()
     }
 
     const auto originalRouting = original.value("routing").toObject();
-    root["routing"] = MergeRoutingRoot(originalRouting, originalRouting.value("domainStrategy").toString(), domainStrategy, rulesJsonArray, balancersArray);
+    const auto routing =
+        MergeRoutingRoot(originalRouting, originalRouting.value("domainStrategy").toString(), domainStrategy, rulesJsonArray, balancersArray);
+
+    if (!routing.isEmpty() || original.contains("routing"))
+        root["routing"] = routing;
 
     // The combo follows insertion order, unlike the tag-sorted dispatcher map.
     QJsonArray outboundsArray;
@@ -274,7 +289,8 @@ void RouteEditor::accept()
     {
         const auto &out = outbounds[defaultOutboundCombo->itemText(i)];
         auto object = out.realOutbound;
-        object[META_OUTBOUND_KEY_NAME] = out.toJson();
+        if (out.metaType != METAOUTBOUND_ORIGINAL)
+            object[META_OUTBOUND_KEY_NAME] = out.toJson();
         if (i == defaultOutboundCombo->currentIndex())
             outboundsArray.prepend(object);
         else
@@ -467,6 +483,8 @@ void RouteEditor::addExisting(bool link)
     }
     for (const auto &id : ids)
     {
+        if (link && id == editingId)
+            continue;
         auto out = GetDirectOutbound(ConnectionManager->GetConnectionRoot(id));
         if (out.isEmpty())
             continue;

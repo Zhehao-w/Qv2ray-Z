@@ -1,5 +1,6 @@
 #include "CoreUtils.hpp"
 
+#include "base/QvJsonIO.hpp"
 #include "base/models/QvComplexConfigModels.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 
@@ -79,8 +80,11 @@ namespace Qv2ray::core
     {
         const auto outbounds = root.value("outbounds").toArray();
         const OUTBOUND out(outbounds.at(0).toObject());
-        if (outbounds.size() != 1 || out.value("protocol").toString().trimmed().isEmpty() ||
-            OutboundObjectMeta::loadFromOutbound(out).metaType != METAOUTBOUND_ORIGINAL)
+        if (out.value("protocol").toString().trimmed().isEmpty() || OutboundObjectMeta::loadFromOutbound(out).metaType != METAOUTBOUND_ORIGINAL)
+            return OUTBOUND{};
+        // Copy and Link transfer only this outbound, so it must not depend on another tag.
+        if (!QJsonIO::GetValue(out, "proxySettings", "tag").toString().isEmpty() ||
+            !QJsonIO::GetValue(out, "streamSettings", "sockopt", "dialerProxy").toString().isEmpty())
             return OUTBOUND{};
         return out;
     }
@@ -106,9 +110,12 @@ namespace Qv2ray::core
 
     bool GetOutboundInfo(const OUTBOUND &out, QString *host, int *port, QString *protocol)
     {
-        *protocol = out["protocol"].toString(QObject::tr("N/A")).toLower();
+        const auto meta = OutboundObjectMeta::loadFromOutbound(out);
+        const auto outbound =
+            meta.metaType == METAOUTBOUND_EXTERNAL ? GetDirectOutbound(ConnectionManager->GetConnectionRoot(meta.connectionId)) : out;
+        *protocol = outbound["protocol"].toString(QObject::tr("N/A")).toLower();
         bool ok;
-        const auto info = PluginHost->GetOutboundInfo(*protocol, out["settings"].toObject(), ok);
+        const auto info = PluginHost->GetOutboundInfo(*protocol, outbound["settings"].toObject(), ok);
         if (ok)
         {
             *host = info[INFO_SERVER].toString();
@@ -193,8 +200,6 @@ namespace Qv2ray::core
         const auto meta = OutboundObjectMeta::loadFromOutbound(outbound);
         if (meta.metaType == METAOUTBOUND_CHAIN)
             return meta.outboundTags.join(" → ");
-        if (meta.metaType == METAOUTBOUND_EXTERNAL)
-            outbound = GetDirectOutbound(ConnectionManager->GetConnectionRoot(meta.connectionId));
 
         const auto [protocol, host, port] = GetOutboundInfo(outbound);
         if (host.isEmpty() || port <= 0)

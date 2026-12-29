@@ -731,7 +731,7 @@ void MainWindow::Action_EditComplex()
         bool isChanged = false;
         //
         LOG("INFO: Opening route editor.");
-        RouteEditor routeWindow(root, this);
+        RouteEditor routeWindow(root, this, id.connectionId);
         root = routeWindow.OpenEditor();
         isChanged = routeWindow.result() == QDialog::Accepted;
         if (isChanged)
@@ -860,7 +860,7 @@ void MainWindow::OnEditRequested(const ConnectionId &id)
     if (IsComplexConfig(outBoundRoot))
     {
         LOG("INFO: Opening route editor.");
-        RouteEditor routeWindow(outBoundRoot, this);
+        RouteEditor routeWindow(outBoundRoot, this, id);
         root = routeWindow.OpenEditor();
         isChanged = routeWindow.result() == QDialog::Accepted;
     }

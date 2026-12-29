@@ -1,7 +1,5 @@
 #include "RouteHandler.hpp"
 
-#include "components/plugins/QvPluginHost.hpp"
-
 #include "base/models/QvComplexConfigModels.hpp"
 #include "core/CoreUtils.hpp"
 #include "core/connection/Generation.hpp"
@@ -81,91 +79,72 @@ namespace Qv2ray::core::handler
 
     static bool ExpandOutbounds(CONFIGROOT &root)
     {
-        // Proxy Chain Expansion
-        auto outbounds = root["outbounds"].toArray();
-        auto inbounds = root.value("inbounds").toArray();
-        auto rules = root.value("routing").toObject().value("rules").toArray();
-        QJsonArray newOutbounds;
-        QSet<int> usedPorts;
-        for (const auto &inbound : inbounds)
-            usedPorts.insert(inbound.toObject().value("port").toVariant().toInt());
-
-        // Resolve links before looking up chain members, regardless of their order.
-        QMap<QString, QJsonObject> outboundCache;
+        auto outbounds = root.value("outbounds").toArray();
+        QHash<QString, QJsonObject> members;
+        QSet<QString> tags;
+        // Resolve sources once, independently of the order in the editor.
         for (auto entry : outbounds)
         {
             auto outbound = OUTBOUND(entry.toObject());
             const auto meta = OutboundObjectMeta::loadFromOutbound(outbound);
+            const auto tag = meta.getDisplayName();
+            tags.insert(tag);
+            if (meta.metaType == METAOUTBOUND_CHAIN)
+                continue;
             if (meta.metaType == METAOUTBOUND_EXTERNAL)
             {
                 outbound = GetDirectOutbound(ConnectionManager->GetConnectionRoot(meta.connectionId));
                 if (outbound.isEmpty())
                     return false;
-                outbound["tag"] = meta.getDisplayName();
+                outbound["tag"] = tag;
                 entry = outbound;
             }
-            if (meta.metaType != METAOUTBOUND_CHAIN)
-                outboundCache[getTag(outbound)] = outbound;
+            members.insert(tag, outbound);
         }
 
-        // Second pass - Build Chains
-        for (const auto &singleOutboundVal : outbounds)
+        // Xray dials each server through the preceding hop, preserving its address and TLS identity.
+        // Keep private hops separate so standalone uses of the same nodes still count towards traffic.
+        QJsonArray relays;
+        int nextTag = 0;
+        for (auto entry : outbounds)
         {
-            const auto outbound = singleOutboundVal.toObject();
-            const auto meta = OutboundObjectMeta::loadFromOutbound(OUTBOUND(outbound));
-            if (meta.metaType != METAOUTBOUND_CHAIN)
-            {
-                newOutbounds << outbound;
+            const auto chain = OutboundObjectMeta::loadFromOutbound(OUTBOUND(entry.toObject()));
+            if (chain.metaType != METAOUTBOUND_CHAIN)
                 continue;
-            }
-
-            const auto &tags = meta.outboundTags;
-            if (tags.size() < 2 || !outboundCache.contains(tags.first()))
+            if (chain.outboundTags.size() < 2)
                 return false;
 
-            // Only the redirected hops need copies. The final rule uses the existing first node.
-            int port = meta.chainPortAllocation;
-            auto tag = meta.getDisplayName();
-            for (auto i = tags.size() - 1; i > 0; --i, ++port)
+            QString previous;
+            for (int i = 0; i < chain.outboundTags.size(); ++i)
             {
-                while (usedPorts.contains(port))
-                    ++port;
-                if (port < 1 || port > 65535)
+                auto hop = members.value(chain.outboundTags[i]);
+                if (hop.isEmpty())
                     return false;
-                usedPorts.insert(port);
-
-                auto hop = outboundCache.value(tags[i]);
-                const auto protocol = hop.value("protocol").toString();
-                auto settings = hop.value("settings").toObject();
-                bool supported = false;
-                const auto server = PluginHost->GetOutboundInfo(protocol, settings, supported);
-                if (!supported || server.value(INFO_SERVER).toString().isEmpty() || server.value(INFO_PORT).toInt() <= 0)
-                    return false;
-
-                OutboundInfoObject local;
-                local[INFO_SERVER] = "127.0.0.1";
-                local[INFO_PORT] = port;
-                PluginHost->SetOutboundInfo(protocol, local, settings);
-                hop["settings"] = settings;
-                hop["tag"] = tag;
-                newOutbounds << hop;
-
-                tag = i == 1 ? tags.first() : meta.displayName + "_" + tags[i - 1] + "_" + QSTRN(port);
-                const auto inboundTag = meta.displayName + ":" + QSTRN(port) + "->" + tag;
-                const auto target = GenerateDokodemoIN(server.value(INFO_SERVER).toString(), server.value(INFO_PORT).toInt(), "tcp,udp");
-                auto relay = GenerateInboundEntry(inboundTag, "dokodemo-door", "127.0.0.1", port, target);
-                relay[QV2RAY_CHAIN_RELAY] = true;
-                inbounds << relay;
-                rules.prepend(QJsonObject{ { "type", "field" }, { "inboundTag", QJsonArray{ inboundTag } }, { "outboundTag", tag } });
+                if (!previous.isEmpty())
+                {
+                    if (GetOutboundInfo(OUTBOUND(hop)).port <= 0)
+                        return false;
+                    QJsonIO::SetValue(hop, previous, "streamSettings", "sockopt", "dialerProxy");
+                }
+                if (i == chain.outboundTags.size() - 1)
+                {
+                    hop["tag"] = chain.displayName;
+                    entry = hop;
+                }
+                else
+                {
+                    do
+                        previous = QString("_qv_chain_%1").arg(++nextTag);
+                    while (tags.contains(previous));
+                    hop["tag"] = previous;
+                    hop[QV2RAY_CHAIN_RELAY] = true;
+                    relays.append(hop);
+                }
             }
         }
-
-        root["outbounds"] = newOutbounds;
-        if (inbounds.size() != root.value("inbounds").toArray().size())
-        {
-            root["inbounds"] = inbounds;
-            QJsonIO::SetValue(root, rules, "routing", "rules");
-        }
+        for (const auto &relay : relays)
+            outbounds.append(relay);
+        root["outbounds"] = outbounds;
         return true;
     }
 
@@ -411,7 +390,6 @@ namespace Qv2ray::core::handler
             root["api"] = GenerateAPIEntry(API_TAG_DEFAULT);
         }
 
-        // Allocate chain relays only after the user, default and API listeners are known.
         if (isComplex && !ExpandOutbounds(root))
             return CONFIGROOT{};
 
