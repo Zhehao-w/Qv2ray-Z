@@ -177,14 +177,14 @@ namespace Qv2ray::components::plugins
                 auto serializer = plugin.pluginInterface->GetOutboundHandler();
                 bool thisPluginCanHandle = false;
                 for (const auto &prefix : serializer->SupportedLinkPrefixes())
-                    thisPluginCanHandle = thisPluginCanHandle || sharelink.startsWith(prefix);
+                    thisPluginCanHandle = thisPluginCanHandle || sharelink.startsWith(prefix + "://");
                 if (thisPluginCanHandle)
                 {
                     auto opt = plugin.componentObject->property(QV2RAY_PLUGIN_INTERNAL_PROPERTY_KEY).value<Qv2rayPluginOption>();
                     opt[OPTION_SET_TLS_DISABLE_SYSTEM_CERTS] = GlobalConfig.advancedConfig.disableSystemRoot;
                     plugin.componentObject->setProperty(QV2RAY_PLUGIN_INTERNAL_PROPERTY_KEY, QVariant::fromValue(opt));
                     const auto &[protocol, outboundSettings] = serializer->DeserializeOutbound(sharelink, aliasPrefix, errMessage);
-                    if (errMessage->isEmpty())
+                    if (errMessage->isEmpty() && !protocol.isEmpty())
                     {
                         data << std::tuple{ *aliasPrefix, protocol, outboundSettings };
                         ok = true;

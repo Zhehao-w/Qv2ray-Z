@@ -2,14 +2,17 @@
 
 #include "3rdparty/quirc/lib/quirc.h"
 #include "base/Hysteria2Config.hpp"
+#include "base/models/QvComplexConfigModels.hpp"
 
 #include <QClipboard>
 #include <QMessageBox>
+#include <algorithm>
 #include <cstring>
 #include <memory>
 
 #include "core/connection/Serialization.hpp"
 #include "core/handler/ConfigHandler.hpp"
+#include "core/handler/RouteHandler.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "utils/QvHelpers.hpp"
 
@@ -256,19 +259,33 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
         }
         case ADVANCED_PAGE:
         {
-            // From File...
-            bool ImportAsComplex = keepImportedInboundCheckBox->isChecked();
             const auto path = fileLineTxt->text();
-
-            if (const auto &result = V2RayKernelInstance::ValidateConfig(path); result)
+            const GroupId group{ groupCombo->currentData().toString() };
+            const auto config = ConvertConfigFromFile(path, keepImportedInboundCheckBox->isChecked());
+            // Xray only understands the expanded profile. Keep the editable links and chains on disk.
+            const auto outbounds = config.value("outbounds").toArray();
+            const bool needsExpansion = std::any_of(outbounds.begin(), outbounds.end(), [](const auto &entry)
+                                                    { return !entry.toObject().value(META_OUTBOUND_KEY_NAME).toObject().isEmpty(); });
+            std::optional<QString> error;
+            if (needsExpansion)
             {
-                QvMessageBoxWarn(this, tr("Import config file"), *result);
+                const auto runtime = RouteManager->GenerateFinalConfig(config, ConnectionManager->GetGroupRoutingId(group), false);
+                if (runtime.isEmpty())
+                    error = RouteManager->GetRuntimeConfigError(config).value_or(
+                        tr("Check proxy chains and make sure linked connections exist locally."));
+                else
+                    error = V2RayKernelInstance::PrepareConnection(runtime);
+            }
+            else
+                error = V2RayKernelInstance::ValidateConfig(path);
+            if (error)
+            {
+                QvMessageBoxWarn(this, tr("Import config file"), *error);
                 return;
             }
 
             aliasPrefix += "_" + QFileInfo(path).fileName();
-            CONFIGROOT config = ConvertConfigFromFile(path, ImportAsComplex);
-            connectionsToExistingGroup[GroupId{ groupCombo->currentData().toString() }].insert(aliasPrefix, config);
+            connectionsToExistingGroup[group].insert(aliasPrefix, config);
             break;
         }
     }

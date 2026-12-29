@@ -1,5 +1,6 @@
 #include "UiTestFixture.hpp"
 #include "CatchRunner.hpp"
+#include "base/QvJsonIO.hpp"
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
 #include "ui/widgets/node/ConfigGraph.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
@@ -328,10 +329,17 @@ TEST_CASE("Editing QtNodes edges preserves unrelated routing rule fields")
 TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray expansion")
 {
     Fixture fixture;
-    const QJsonObject server{ { "address", "127.0.0.1" }, { "port", 11001 } };
-    const QJsonObject socks{ { "protocol", "socks" }, { "settings", QJsonObject{ { "servers", QJsonArray{ server } } } } };
+    const auto socks = GenerateOutboundEntry("proxy", "socks", GenerateHTTPSOCKSOut("127.0.0.1", 11001, false, {}, {}), {});
     CONFIGROOT root;
     root["outbounds"] = QJsonArray{ socks };
+    const auto current = ConnectionManager->CreateConnection(root, "current", DefaultGroupId);
+    RouteEditor plain(root);
+    CHECK(Accept(plain) == root);
+    Child<QPushButton>(plain, "addRouteBtn")->click();
+    plain.setResult(QDialog::Rejected);
+    plain.accept();
+    CHECK(plain.result() != QDialog::Accepted);
+    root["outbounds"] = QJsonArray{ socks, QJsonObject{ { "tag", "extra" }, { "protocol", "freedom" } } };
     const auto source = ConnectionManager->CreateConnection(root, "source", DefaultGroupId);
     const auto link = make_external_outbound(source.connectionId, "second");
     QJsonArray outbounds{ QJsonObject{ { META_OUTBOUND_KEY_NAME, link.toJson() } } };
@@ -343,13 +351,16 @@ TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray e
 
     CHECK(GetConnectionProtocolString(pair.connectionId) == "Linked");
     CHECK(GetConnectionAddressString(pair.connectionId) == "127.0.0.1:11001");
-    RouteEditor picker({});
+    CHECK(GetConnectionInfo(pair.connectionId).port == 11001);
+    RouteEditor picker(ConnectionManager->GetConnectionRoot(current.connectionId), nullptr, current.connectionId);
     auto *sources = Child<QComboBox>(picker, "importConnBtn");
+    sources->setCurrentIndex(sources->findData(current.connectionId.toString()));
+    CHECK_FALSE(Child<QPushButton>(picker, "linkExistingBtn")->isEnabled());
     REQUIRE(sources->findData(source.connectionId.toString()) >= 0);
     CHECK(sources->findData(pair.connectionId.toString()) == -1);
     sources->setCurrentIndex(sources->count() - 1);
     Child<QPushButton>(picker, "linkExistingBtn")->click();
-    CHECK(Accept(picker).value("outbounds").toArray().size() == 1);
+    CHECK(Accept(picker).value("outbounds").toArray().size() == 2);
 
     const auto chain = make_chained_outbound({ "direct", "second", "third" }, "zz-chain");
     outbounds.prepend(QJsonObject{ { META_OUTBOUND_KEY_NAME, chain.toJson() } });
@@ -378,15 +389,29 @@ TEST_CASE("Linked outbounds and chain edits survive saving, reloading and Xray e
     REQUIRE(ConnectionManager->GetConnectionRoot(pair.connectionId) == saved);
     CHECK(GetConnectionAddressString(pair.connectionId) == "direct → second");
     GlobalConfig.inboundConfig.httpSettings.port = 15500;
-    const auto runtime = RouteManager->GenerateFinalConfig(pair, false);
+    GlobalConfig.kernelConfig.enableAPI = true;
+    const auto runtime = RouteManager->GenerateFinalConfig(pair);
     CHECK(GetHttpProxyUrl(runtime).port() == 15500);
     CHECK(GetSocksProxyUrl(runtime).port() == GlobalConfig.inboundConfig.socksSettings.port);
+    CHECK(runtime.value("inbounds").toArray().size() == 3); // HTTP, SOCKS and API
     const auto hops = runtime.value("outbounds").toArray();
-    REQUIRE(hops.size() == 5);
-    CHECK(GetOutboundInfo(OUTBOUND(hops.first().toObject())).port == 15501);
-    CHECK(GetOutboundInfo(OUTBOUND(hops.last().toObject())).port == 15502);
+    REQUIRE(hops.size() == 7);
     CHECK(hops.first().toObject().value("tag") == "zz-chain");
-    CHECK(hops.first().toObject().value("protocol") == "socks");
+    QSet<QString> dialers, relays;
+    for (const auto &entry : hops)
+    {
+        const auto hop = entry.toObject();
+        const auto dialer = QJsonIO::GetValue(hop, "streamSettings", "sockopt", "dialerProxy").toString();
+        if (!dialer.isEmpty())
+        {
+            CHECK(GetOutboundInfo(OUTBOUND(hop)).port == 11001);
+            dialers.insert(dialer);
+        }
+        if (hop.value(QV2RAY_CHAIN_RELAY).toBool())
+            relays.insert(hop.value("tag").toString());
+    }
+    CHECK(dialers.size() == 2);
+    CHECK(dialers == relays);
     if (!qEnvironmentVariableIsEmpty("XRAY_BIN"))
         fixture.ValidateRuntime(runtime);
 }

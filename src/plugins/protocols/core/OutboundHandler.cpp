@@ -256,6 +256,11 @@ const QPair<QString, QJsonObject> BuiltinSerializer::DeserializeOutbound(const Q
     if (link.startsWith("http://") || link.startsWith("socks://"))
     {
         const QUrl url = link;
+        if (!url.isValid() || url.host().isEmpty() || url.port() <= 0 || url.hasQuery())
+        {
+            *errorMessage = QObject::tr("Expected a proxy host and port without query parameters.");
+            return {};
+        }
         QJsonObject root;
         QJsonIO::SetValue(root, url.host(), "servers", 0, "address");
         QJsonIO::SetValue(root, url.port(), "servers", 0, "port");

@@ -255,7 +255,8 @@ TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
     Fixture fixture;
     ImportConfigWindow dialog;
     auto input = Child<QPlainTextEdit>(dialog, "vmessConnectionStringTxt");
-    const QString text = "hy2://test@server.example:443/#Valid\nhy2://server.example:65536";
+    const QString text =
+        "hy2://test@server.example:443/#Valid\nhy2://server.example:65536\nhttp://proxy.example\nhttp://proxy.example:443?security=tls";
     auto button = Child<QPushButton>(dialog, "beginImportBtn");
     REQUIRE_FALSE(button->isEnabled());
     input->setPlainText(QString("hy2://test@server.example:443/#Repeated\n").repeated(1500));
@@ -265,7 +266,7 @@ TEST_CASE("Cancel after parsing mixed share links leaves the profile untouched")
     REQUIRE_FALSE(button->isEnabled());
     REQUIRE(QTest::qWaitFor([button] { return button->isEnabled(); }));
     REQUIRE(button->text() == "Import 1");
-    REQUIRE(Child<QListWidget>(dialog, "errorsList")->count() == 2);
+    REQUIRE(list->count() == 4);
     bool reviewed = false;
     QTimer::singleShot(0, &dialog, [&] {
         QTimer::singleShot(0, &dialog, [&] {
@@ -403,7 +404,8 @@ TEST_CASE("Repeated and reordered subscriptions keep same-name nodes attached to
     const bool sameEndpoint = GENERATE(false, true);
     const QByteArray b = sameEndpoint ? "hy2://other@a.example:443#Same" : "hy2://pass@b.example:443#Same";
     QHash<ConnectionId, QString> expected;
-    for (const auto &body : { a + "\n" + b, a + "\n" + b, b + "\n" + a, b + "\nhy2://pass@a.example:443#Renamed" })
+    for (const auto &body :
+         { a + "\n" + b, a + "\n" + b, a + "\nhttps://subscription.example/list", b + "\n" + a, b + "\nhy2://pass@a.example:443#Renamed" })
     {
         response = body;
         QEventLoop loop;

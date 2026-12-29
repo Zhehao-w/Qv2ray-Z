@@ -20,7 +20,7 @@ class RouteEditor
     Q_OBJECT
 
   public:
-    explicit RouteEditor(QJsonObject connection, QWidget *parent = nullptr);
+    explicit RouteEditor(QJsonObject connection, QWidget *parent = nullptr, ConnectionId editingId = NullConnectionId);
     ~RouteEditor();
     CONFIGROOT OpenEditor();
     void accept() override;
@@ -64,6 +64,7 @@ class RouteEditor
     QString domainStrategy;
     QJsonObject auxiliaryBaseline;
     //
+    const ConnectionId editingId;
     CONFIGROOT root;
     CONFIGROOT original;
 };

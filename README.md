@@ -138,9 +138,9 @@ The top card shows the selected connection or group. The tabs below follow the r
 
 Hover over a shortened name to see the full text. In the selected connection card, **Edit** opens the graphical editor. If the protocol or routing configuration requires JSON, **Edit** opens the JSON editor directly. Use **•••** to edit JSON or remove the selection. Renaming a connection leaves the running session in place.
 
-In **Route Editor**, choose a group and a source connection. **Copy Existing** makes an independent copy of its first outbound. **Link Existing** uses the saved connection’s first outbound and picks up changes on reconnect. Keep the source connection while the link is in use.
+In **Route Editor**, choose a connection whose first outbound is an ordinary node. **Copy Existing** copies that node. **Link Existing** follows changes to the source on reconnect. Keep the source connection, including when you reimport a linked profile from JSON.
 
-For a proxy chain, add the outbounds, choose **Chain**, then connect at least two nodes in **Chain Editor**. Choose the chain under **Default Outbound** to use it when no routing rule matches. Each ordinary outbound needs a protocol. Qv2ray-Z resolves links and chains when it builds the Xray configuration.
+For a proxy chain, add the outbounds, choose **Chain**, then connect at least two nodes in **Chain Editor**. Choose the chain under **Default Outbound** to use it when no routing rule matches. Xray dials each hop through the previous one without opening extra local ports. Proxy statistics count the chain once at its exit.
 
 In the inbound editor, expand **Advanced settings** for allocation and transport options. In TCP transport settings, select the HTTP header type to edit the request and response.
 

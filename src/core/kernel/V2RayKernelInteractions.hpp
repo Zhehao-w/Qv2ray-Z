@@ -28,6 +28,7 @@ namespace Qv2ray::core::kernel
         }
         //
         static std::optional<QString> ValidateConfig(const QString &path);
+        static std::optional<QString> PrepareConnection(const CONFIGROOT &root, const KernelPaths &paths = ConfiguredKernelPaths());
         static std::pair<bool, std::optional<QString>> ValidateKernel(const QString &vCorePath, const QString &vAssetsPath, bool needsPrivateGeo = false);
         static KernelPaths EffectiveKernelPaths(const QString &configuredExecutable, const QString &configuredAssets);
 #if QV2RAY_FEATURE(kernel_check_permission)
@@ -44,7 +45,6 @@ namespace Qv2ray::core::kernel
         friend class Qv2ray::core::handler::KernelInstanceHandler;
         static KernelPaths ConfiguredKernelPaths();
         static std::optional<QString> ValidateConfig(const QString &path, const KernelPaths &paths);
-        static std::optional<QString> PrepareConnection(const CONFIGROOT &root, const KernelPaths &paths);
         std::optional<QString> StartPreparedConnection(const CONFIGROOT &root, const KernelPaths &paths);
 
         APIWorker *apiWorker;

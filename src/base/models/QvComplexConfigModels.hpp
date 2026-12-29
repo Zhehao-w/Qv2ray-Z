@@ -51,7 +51,6 @@ namespace Qv2ray::base::objects::complex
     };
 
     constexpr auto META_OUTBOUND_KEY_NAME = "QV2RAY_OUTBOUND_METADATA";
-    constexpr auto QV2RAY_CHAINED_OUTBOUND_PORT_ALLOCATION = 15500;
 
     typedef BalancerObject ComplexBalancerObject;
 
@@ -63,7 +62,6 @@ namespace Qv2ray::base::objects::complex
         ConnectionId connectionId;
         QList<QString> outboundTags;
         QString strategyType;
-        int chainPortAllocation = QV2RAY_CHAINED_OUTBOUND_PORT_ALLOCATION;
         //
         safetype::OUTBOUND realOutbound;
         QString getDisplayName() const
@@ -81,7 +79,7 @@ namespace Qv2ray::base::objects::complex
             return meta;
         }
         OutboundObjectMeta() : metaType(METAOUTBOUND_ORIGINAL){};
-        JSONSTRUCT_REGISTER(OutboundObjectMeta, F(metaType, displayName, connectionId, outboundTags, chainPortAllocation, strategyType))
+        JSONSTRUCT_REGISTER(OutboundObjectMeta, F(metaType, displayName, connectionId, outboundTags, strategyType))
     };
 
     inline OutboundObjectMeta make_chained_outbound(const QList<QString> &chain, const QString &tag)

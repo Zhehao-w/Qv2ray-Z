@@ -323,7 +323,7 @@ namespace Qv2ray::core::kernel
             for (const auto &item : root[isOutbound ? "outbounds" : "inbounds"].toArray())
             {
                 const auto tag = item.toObject()["tag"].toString("");
-                if (tag == API_TAG_INBOUND || (!isOutbound && item.toObject().value(QV2RAY_CHAIN_RELAY).toBool()))
+                if (tag == API_TAG_INBOUND || (isOutbound && item.toObject().value(QV2RAY_CHAIN_RELAY).toBool()))
                     continue;
                 if (tag.isEmpty())
                 {
